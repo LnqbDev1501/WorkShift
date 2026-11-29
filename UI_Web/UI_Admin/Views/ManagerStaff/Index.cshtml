@@ -92,7 +92,7 @@ new("Inactive Staff", Model.Items.Count(x => x.Status == "INACTIVE").ToString("N
                                 <td class="px-unit-4 py-2 font-body-md-medium text-body-md-medium @(isActive ? "text-on-surface" : "text-secondary") truncate max-w-[200px]" title="@item.FullName">
                                     @(item.FullName != null && item.FullName.Length > 50 ? item.FullName.Substring(0, 50) + "..." : item.FullName)
                                 </td>
-                                <td class="px-unit-4 py-2 font-body-md text-body-md text-secondary break-all">@item.Email</td>
+                                <td class="px-unit-4 py-2 font-body-md text-body-md text-secondary break-all max-w-[240px]">@item.Email</td>
                                 <td class="px-unit-4 py-2 font-body-md text-body-md text-secondary whitespace-nowrap">@item.Phone</td>
                                 <td class="px-unit-4 py-2 whitespace-nowrap">
                                     @if (isPending)

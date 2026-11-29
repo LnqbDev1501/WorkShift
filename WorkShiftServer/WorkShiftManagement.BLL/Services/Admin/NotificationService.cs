@@ -97,9 +97,19 @@ public class NotificationService : INotificationService
             throw new ArgumentException("Title must not be empty or whitespace.");
         }
 
+        if (request.Title.Trim().Length > 200)
+        {
+            throw new ArgumentException("Title cannot exceed 200 characters.");
+        }
+
         if (string.IsNullOrWhiteSpace(request.Message))
         {
             throw new ArgumentException("Message must not be empty or whitespace.");
+        }
+
+        if (request.Message.Trim().Length > 5000)
+        {
+            throw new ArgumentException("Message cannot exceed 5000 characters.");
         }
 
         var target = NormalizeTarget(request.Target);

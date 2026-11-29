@@ -347,6 +347,11 @@ public class ManagerStaffService : IManagerStaffService
             throw new ArgumentException("Email is required.");
         }
 
+        if (normalized.Length > 254)
+        {
+            throw new ArgumentException("Email cannot exceed 254 characters.");
+        }
+
         try
         {
             _ = new MailAddress(normalized);

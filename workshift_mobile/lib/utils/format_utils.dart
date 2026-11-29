@@ -138,13 +138,17 @@ Widget buildTotalRow(
             color: isTotal ? AppColors.textPrimary : AppColors.textSecondary,
           ),
         ),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: isTotal ? 18 : 14,
-            fontWeight: isTotal ? FontWeight.w800 : FontWeight.w600,
-            color:
-                color ?? (isTotal ? AppColors.primary : AppColors.textPrimary),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              fontSize: isTotal ? 18 : 14,
+              fontWeight: isTotal ? FontWeight.w800 : FontWeight.w600,
+              color:
+                  color ?? (isTotal ? AppColors.primary : AppColors.textPrimary),
+            ),
           ),
         ),
       ],

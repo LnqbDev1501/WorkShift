@@ -165,6 +165,8 @@ public sealed class ProfileService : IProfileService
         var normalized = email?.Trim().ToLowerInvariant() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(normalized))
             throw new ArgumentException("Email address is required.");
+        if (normalized.Length > 254)
+            throw new ArgumentException("Email cannot exceed 254 characters.");
         try
         {
             _ = new MailAddress(normalized);

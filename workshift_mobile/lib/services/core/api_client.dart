@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:developer';
 
 import 'package:flutter/foundation.dart';
@@ -10,7 +12,16 @@ class ApiClient {
   factory ApiClient() => _instance;
 
   late final Dio dio;
+  late final Dio _refreshDio;
+  Completer<bool>? _refreshCompleter;
+
   static const String tokenKey = 'access_token';
+  static const String refreshTokenKey = 'refresh_token';
+  static const String expiresAtKey = 'access_token_expires_at';
+  static const String userProfileKey = 'user_profile';
+
+  /// Callback invoked when refresh token is rejected/expired (401/403)
+  VoidCallback? onSessionExpired;
 
   static const String _configuredBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
@@ -61,28 +72,29 @@ class ApiClient {
   String get baseUrl => dio.options.baseUrl;
 
   ApiClient._internal() {
-    dio = Dio(
-      BaseOptions(
-        baseUrl: defaultBaseUrl.trim(),
-        connectTimeout: const Duration(seconds: 15),
-        receiveTimeout: const Duration(seconds: 15),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          'ngrok-skip-browser-warning': 'true',
-        },
-      ),
+    final baseOptions = BaseOptions(
+      baseUrl: defaultBaseUrl.trim(),
+      connectTimeout: const Duration(seconds: 15),
+      receiveTimeout: const Duration(seconds: 15),
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'ngrok-skip-browser-warning': 'true',
+      },
     );
 
-    // Auto-attach Bearer Token to outgoing requests
+    dio = Dio(baseOptions);
+    _refreshDio = Dio(baseOptions);
+
+    // Auto-attach Bearer Token & refresh proactively when expiring soon
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final prefs = await SharedPreferences.getInstance();
-          final token = prefs.getString(tokenKey);
-
-          if (token != null && token.isNotEmpty) {
-            options.headers['Authorization'] = 'Bearer $token';
+          if (!_isAuthEndpoint(options.path)) {
+            final token = await ensureValidAccessToken();
+            if (token != null && token.isNotEmpty) {
+              options.headers['Authorization'] = 'Bearer $token';
+            }
           }
 
           log('🌐 [HTTP ${options.method}] ${options.uri}');
@@ -92,21 +104,89 @@ class ApiClient {
           log('[HTTP ${response.statusCode}] ${response.requestOptions.path}');
           return handler.next(response);
         },
-        onError: (DioException error, handler) {
-          log(
-            '[HTTP ${error.response?.statusCode}] ${error.requestOptions.path}',
-          );
+        onError: (DioException error, handler) async {
+          final statusCode = error.response?.statusCode;
+          final path = error.requestOptions.path;
+          log('[HTTP $statusCode] $path');
+
+          final alreadyRetried = error.requestOptions.extra['_retried'] == true;
+          if (statusCode == 401 && !alreadyRetried && !_isAuthEndpoint(path)) {
+            final sentAuth = error.requestOptions.headers['Authorization']
+                ?.toString();
+            final latestToken = await getToken();
+
+            // If another concurrent request already rotated the token, retry directly without refreshing again
+            if (latestToken != null &&
+                latestToken.isNotEmpty &&
+                sentAuth != 'Bearer $latestToken') {
+              error.requestOptions.extra['_retried'] = true;
+              error.requestOptions.headers['Authorization'] =
+                  'Bearer $latestToken';
+              try {
+                final retryResponse = await dio.fetch(error.requestOptions);
+                return handler.resolve(retryResponse);
+              } on DioException catch (retryError) {
+                return handler.next(retryError);
+              }
+            }
+
+            final refreshed = await _refreshSession();
+            if (refreshed) {
+              final newToken = await getToken();
+              if (newToken != null && newToken.isNotEmpty) {
+                error.requestOptions.extra['_retried'] = true;
+                error.requestOptions.headers['Authorization'] =
+                    'Bearer $newToken';
+                try {
+                  final retryResponse = await dio.fetch(error.requestOptions);
+                  return handler.resolve(retryResponse);
+                } on DioException catch (retryError) {
+                  return handler.next(retryError);
+                }
+              }
+            }
+          }
+
           return handler.next(error);
         },
       ),
     );
   }
 
-  // Update base URL dynamically if needed
-  void setBaseUrl(String newUrl) =>
-      dio.options.baseUrl = _normalizeBaseUrl(newUrl);
+  static bool _isAuthEndpoint(String path) =>
+      path.toLowerCase().contains('/api/auth/');
 
-  // Token management
+  // Update base URL dynamically if needed
+  void setBaseUrl(String newUrl) {
+    final normalized = _normalizeBaseUrl(newUrl);
+    dio.options.baseUrl = normalized;
+    _refreshDio.options.baseUrl = normalized;
+  }
+
+  // Token & session management
+  Future<void> saveSession({
+    required String accessToken,
+    required String refreshToken,
+    required int expiresIn,
+    Map<String, dynamic>? userProfile,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(tokenKey, accessToken);
+    if (refreshToken.isNotEmpty) {
+      await prefs.setString(refreshTokenKey, refreshToken);
+    }
+    final validSeconds = expiresIn > 0 ? expiresIn : 3600;
+    final expiresAt = DateTime.now()
+        .toUtc()
+        .add(Duration(seconds: validSeconds))
+        .toIso8601String();
+    await prefs.setString(expiresAtKey, expiresAt);
+
+    if (userProfile != null) {
+      await prefs.setString(userProfileKey, jsonEncode(userProfile));
+    }
+  }
+
   Future<void> saveToken(String token) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(tokenKey, token);
@@ -115,11 +195,146 @@ class ApiClient {
   Future<void> clearToken() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(tokenKey);
+    await prefs.remove(refreshTokenKey);
+    await prefs.remove(expiresAtKey);
+    await prefs.remove(userProfileKey);
   }
 
   Future<String?> getToken() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(tokenKey);
+  }
+
+  Future<String?> getRefreshToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(refreshTokenKey);
+  }
+
+  Future<bool> hasStoredSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    final refreshToken = prefs.getString(refreshTokenKey);
+    final accessToken = prefs.getString(tokenKey);
+    return (refreshToken != null && refreshToken.isNotEmpty) ||
+        (accessToken != null && accessToken.isNotEmpty);
+  }
+
+  /// Returns a valid access token, proactively refreshing if it expires within 1 minute.
+  Future<String?> ensureValidAccessToken() async {
+    final prefs = await SharedPreferences.getInstance();
+    final accessToken = prefs.getString(tokenKey);
+    final refreshToken = prefs.getString(refreshTokenKey);
+    final expiresAtRaw = prefs.getString(expiresAtKey);
+
+    if ((accessToken == null || accessToken.isEmpty) &&
+        (refreshToken == null || refreshToken.isEmpty)) {
+      return null;
+    }
+
+    final expiresAt = expiresAtRaw != null
+        ? DateTime.tryParse(expiresAtRaw)?.toUtc()
+        : null;
+    final needsRefresh =
+        accessToken == null ||
+        accessToken.isEmpty ||
+        expiresAt == null ||
+        DateTime.now().toUtc().isAfter(
+          expiresAt.subtract(const Duration(minutes: 1)),
+        );
+
+    if (!needsRefresh) {
+      return accessToken;
+    }
+
+    if (refreshToken == null || refreshToken.isEmpty) {
+      return accessToken;
+    }
+
+    final refreshed = await _refreshSession();
+    if (refreshed) {
+      return await getToken();
+    }
+
+    // If refresh failed due to network error while token hasn't expired yet, keep token
+    if (expiresAt != null && DateTime.now().toUtc().isBefore(expiresAt)) {
+      return accessToken;
+    }
+    return null;
+  }
+
+  /// Single-flight token refresh matching Web's SemaphoreSlim pattern.
+  Future<bool> _refreshSession() async {
+    if (_refreshCompleter != null) {
+      return await _refreshCompleter!.future;
+    }
+
+    final completer = Completer<bool>();
+    _refreshCompleter = completer;
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final refreshToken = prefs.getString(refreshTokenKey);
+      if (refreshToken == null || refreshToken.trim().isEmpty) {
+        await clearToken();
+        completer.complete(false);
+        return false;
+      }
+
+      log('🔄 [Auth] Refreshing access token...');
+      final response = await _refreshDio.post(
+        '/api/auth/refresh',
+        data: {'refreshToken': refreshToken},
+      );
+
+      final data = response.data;
+      if (data is! Map) {
+        completer.complete(false);
+        return false;
+      }
+
+      final newAccessToken = data['accessToken']?.toString() ?? '';
+      final newRefreshToken = data['refreshToken']?.toString() ?? '';
+      final newExpiresIn = (data['expiresIn'] as num?)?.toInt() ?? 3600;
+
+      if (newAccessToken.isEmpty) {
+        completer.complete(false);
+        return false;
+      }
+
+      final userProfile = <String, dynamic>{
+        'userId': data['userId']?.toString() ?? '',
+        'email': data['email']?.toString() ?? '',
+        'fullName': data['fullName']?.toString() ?? '',
+        'role': data['role']?.toString() ?? '',
+      };
+
+      await saveSession(
+        accessToken: newAccessToken,
+        refreshToken: newRefreshToken.isNotEmpty
+            ? newRefreshToken
+            : refreshToken,
+        expiresIn: newExpiresIn,
+        userProfile: userProfile,
+      );
+
+      log('✅ [Auth] Access token refreshed successfully (expiresIn=${newExpiresIn}s)');
+      completer.complete(true);
+      return true;
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      log('❌ [Auth] Refresh token failed (status=$status): ${e.message}');
+      if (status == 400 || status == 401 || status == 403) {
+        await clearToken();
+        onSessionExpired?.call();
+      }
+      completer.complete(false);
+      return false;
+    } catch (e) {
+      log('❌ [Auth] Unexpected refresh error: $e');
+      completer.complete(false);
+      return false;
+    } finally {
+      _refreshCompleter = null;
+    }
   }
 
   // HTTP Helper Methods

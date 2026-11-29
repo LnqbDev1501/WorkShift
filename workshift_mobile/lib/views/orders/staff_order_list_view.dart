@@ -545,12 +545,18 @@ class _StaffOrderListViewState extends State<StaffOrderListView> {
                                                       TextOverflow.ellipsis,
                                                 ),
                                               ),
-                                              Text(
-                                                '${item.quantity} × ${formatCurrency(item.unitPrice)}',
-                                                style: TextStyle(
-                                                  fontSize: 13,
-                                                  color:
-                                                      AppColors.textSecondary,
+                                              const SizedBox(width: 8),
+                                              Flexible(
+                                                child: Text(
+                                                  '${item.quantity} × ${formatCurrency(item.unitPrice)}',
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  textAlign: TextAlign.right,
+                                                  style: TextStyle(
+                                                    fontSize: 13,
+                                                    color:
+                                                        AppColors.textSecondary,
+                                                  ),
                                                 ),
                                               ),
                                             ],
@@ -568,11 +574,15 @@ class _StaffOrderListViewState extends State<StaffOrderListView> {
                                           fontWeight: FontWeight.w600,
                                         ),
                                       ),
-                                      Text(
-                                        formatCurrency(order.totalAmount),
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          color: AppColors.primary,
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          formatCurrency(order.totalAmount),
+                                          textAlign: TextAlign.right,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            color: AppColors.primary,
+                                          ),
                                         ),
                                       ),
                                     ],

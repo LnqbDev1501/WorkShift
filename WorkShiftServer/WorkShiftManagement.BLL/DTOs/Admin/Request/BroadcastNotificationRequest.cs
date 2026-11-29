@@ -9,6 +9,7 @@ public class BroadcastNotificationRequest
     public string Title { get; set; } = null!;
 
     [Required]
+    [StringLength(5000, ErrorMessage = "Message cannot exceed 5000 characters.")]
     public string Message { get; set; } = null!;
 
     [Required]

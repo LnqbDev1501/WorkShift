@@ -21,22 +21,35 @@ class AuthService {
       response.data as Map<String, dynamic>,
     );
 
-    // 3. Tự động lưu Access Token vào máy để các request sau tự động có Token
-    await _apiClient.saveToken(loginResponse.accessToken);
-
-    // 4. Lưu thông tin cơ bản của User vào máy
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      userProfileKey,
-      jsonEncode({
+    // 3. Lưu Access Token, Refresh Token, thời hạn hết hạn và thông tin User vào máy
+    await _apiClient.saveSession(
+      accessToken: loginResponse.accessToken,
+      refreshToken: loginResponse.refreshToken,
+      expiresIn: loginResponse.expiresIn,
+      userProfile: {
         'userId': loginResponse.userId,
         'email': loginResponse.email,
         'fullName': loginResponse.fullName,
         'role': loginResponse.role,
-      }),
+      },
     );
 
     return loginResponse;
+  }
+
+  /// Khôi phục phiên đăng nhập khi mở lại app (tự refresh token nếu cần)
+  Future<Map<String, dynamic>?> restoreSession() async {
+    final hasSession = await _apiClient.hasStoredSession();
+    if (!hasSession) {
+      return null;
+    }
+
+    final validToken = await _apiClient.ensureValidAccessToken();
+    if (validToken == null || validToken.isEmpty) {
+      return null;
+    }
+
+    return await getSavedUser();
   }
 
   /// Gọi API Quên mật khẩu: POST /api/auth/forgot-password

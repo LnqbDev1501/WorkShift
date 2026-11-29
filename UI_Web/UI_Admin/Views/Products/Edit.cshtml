@@ -25,7 +25,7 @@
                 <div class="flex flex-col gap-unit-2">
                     <label class="font-label-md text-label-md text-on-surface font-semibold">Product Code</label>
                     <div>
-                        <span class="font-code-num text-code-num text-primary font-semibold bg-surface-container px-2.5 py-1 rounded-lg">@Model.ProductCode</span>
+                        <span class="font-code-num text-code-num text-primary font-semibold bg-surface-container px-2.5 py-1 rounded-lg break-all [overflow-wrap:anywhere]">@Model.ProductCode</span>
                     </div>
                 </div>
 
@@ -40,19 +40,19 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-unit-4">
                     <div class="flex flex-col gap-unit-2">
                         <label asp-for="ProductName" class="font-label-md text-label-md text-on-surface font-semibold">Product Name <span class="text-error">*</span></label>
-                        <input asp-for="ProductName" class="w-full h-[40px] px-unit-3 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md focus:outline-none focus:ring-1 focus:ring-primary-container" type="text" />
+                        <input asp-for="ProductName" maxlength="150" class="w-full h-[40px] px-unit-3 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md focus:outline-none focus:ring-1 focus:ring-primary-container" type="text" />
                         <span asp-validation-for="ProductName" class="text-error font-body-sm text-body-sm"></span>
                     </div>
                     <div class="flex flex-col gap-unit-2">
                         <label asp-for="Price" class="font-label-md text-label-md text-on-surface font-semibold">Price <span class="text-error">*</span></label>
-                        <input asp-for="Price" asp-format="{0:0}" class="w-full h-[40px] px-unit-3 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md focus:outline-none focus:ring-1 focus:ring-primary-container" type="number" step="1" min="1000" value="@Model.Price.ToString("0")" />
+                        <input asp-for="Price" asp-format="{0:0}" class="w-full h-[40px] px-unit-3 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md focus:outline-none focus:ring-1 focus:ring-primary-container" type="number" step="1" min="1000" max="9999999999999999" value="@Model.Price.ToString("0")" />
                         <span asp-validation-for="Price" class="text-error font-body-sm text-body-sm"></span>
                     </div>
                 </div>
 
                 <div class="flex flex-col gap-unit-2">
                     <label asp-for="Description" class="font-label-md text-label-md text-on-surface font-semibold">Description</label>
-                    <textarea asp-for="Description" rows="3" class="w-full px-unit-3 py-2 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md focus:outline-none focus:ring-1 focus:ring-primary-container"></textarea>
+                    <textarea asp-for="Description" rows="3" maxlength="500" class="w-full px-unit-3 py-2 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md focus:outline-none focus:ring-1 focus:ring-primary-container"></textarea>
                     <span asp-validation-for="Description" class="text-error font-body-sm text-body-sm"></span>
                 </div>
 

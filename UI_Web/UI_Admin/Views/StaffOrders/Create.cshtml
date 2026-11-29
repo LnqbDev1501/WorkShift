@@ -60,16 +60,16 @@
                                     <input type="checkbox" class="product-checkbox mt-1" value="@product.ProductId" />
                                     <div class="flex-1 min-w-0">
                                         <h3 class="font-body-md-medium text-body-md text-on-surface truncate">@product.ProductName</h3>
-                                        <p class="font-code-num text-code-num text-primary text-sm mt-1">@product.ProductCode</p>
-                                        <p class="font-body-sm text-secondary mt-1">@UI_Admin.Helpers.CurrencyHelper.FormatVnd(product.Price) / unit</p>
+                                        <p class="font-code-num text-code-num text-primary text-sm mt-1 truncate" title="@product.ProductCode">@product.ProductCode</p>
+                                        <p class="font-body-sm text-secondary mt-1 break-all">@UI_Admin.Helpers.CurrencyHelper.FormatVnd(product.Price) / unit</p>
                                     </div>
                                 </div>
                                 <div class="quantity-controls mt-3 hidden flex items-center gap-2" id="qty-@product.ProductId">
                                     <label class="font-label-sm text-secondary">Qty:</label>
                                     <input type="number"
-                                           class="w-16 h-8 px-2 border border-surface-container-high rounded-lg text-on-surface font-body-md text-center"
+                                           class="w-20 h-8 px-2 border border-surface-container-high rounded-lg text-on-surface font-body-md text-center"
                                            min="1"
-                                           max="999"
+                                           max="999999"
                                            value="1"
                                            name="Items[@Model.Items.Count].Quantity"
                                            data-product-id="@product.ProductId" />
@@ -99,7 +99,7 @@
             <!-- Order Note -->
             <div class="flex flex-col gap-unit-2">
                 <label asp-for="Note" class="font-label-md text-label-md text-on-surface">Note (Optional)</label>
-                <textarea asp-for="Note" rows="3" class="w-full px-unit-3 py-2 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md placeholder:text-secondary focus:outline-none focus:ring-1 focus:ring-primary-container" placeholder="Special instructions, delivery notes, etc."></textarea>
+                <textarea asp-for="Note" rows="3" maxlength="500" class="w-full px-unit-3 py-2 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md placeholder:text-secondary focus:outline-none focus:ring-1 focus:ring-primary-container" placeholder="Special instructions, delivery notes, etc."></textarea>
                 <span asp-validation-for="Note" class="text-error font-body-sm text-body-sm"></span>
             </div>
 
@@ -158,11 +158,15 @@
                     subtotal += lineTotal;
 
                     const div = document.createElement('div');
-                    div.className = 'flex items-center justify-between gap-2 text-sm';
-                    div.innerHTML = `
-                        <span class="truncate">${name} x ${qty}</span>
-                        <span class="font-code-num text-primary">${new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(lineTotal)}</span>
-                    `;
+                    div.className = 'flex items-center justify-between gap-2 text-sm min-w-0';
+                    const nameSpan = document.createElement('span');
+                    nameSpan.className = 'truncate min-w-0 flex-1';
+                    nameSpan.textContent = `${name} x ${qty}`;
+                    const totalSpan = document.createElement('span');
+                    totalSpan.className = 'font-code-num text-primary shrink-0 text-right';
+                    totalSpan.textContent = new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(lineTotal);
+                    div.appendChild(nameSpan);
+                    div.appendChild(totalSpan);
                     selectedItemsList.appendChild(div);
                 });
 
