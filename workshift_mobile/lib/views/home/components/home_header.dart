@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../theme/app_colors.dart';
 
 /// Staff identity and daily welcome on the home screen.
-class HomeHeader extends StatelessWidget {
+class HomeHeader extends StatefulWidget {
   final String userName;
   final String branchName;
   final String? avatarUrl;
@@ -21,6 +21,23 @@ class HomeHeader extends StatelessWidget {
   });
 
   @override
+  State<HomeHeader> createState() => _HomeHeaderState();
+}
+
+class _HomeHeaderState extends State<HomeHeader> {
+  bool _imageLoadFailed = false;
+
+  @override
+  void didUpdateWidget(covariant HomeHeader oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.avatarUrl != widget.avatarUrl) {
+      setState(() {
+        _imageLoadFailed = false;
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final greeting = now.hour < 12
@@ -29,7 +46,7 @@ class HomeHeader extends StatelessWidget {
         ? 'Good afternoon'
         : 'Good evening';
     final date = MaterialLocalizations.of(context).formatFullDate(now);
-    final hasAvatar = avatarUrl?.isNotEmpty == true;
+    final hasAvatar = (widget.avatarUrl?.isNotEmpty == true) && !_imageLoadFailed;
 
     return Container(
       padding: const EdgeInsets.all(24),
@@ -79,7 +96,7 @@ class HomeHeader extends StatelessWidget {
               ),
               IconButton(
                 tooltip: 'Logout',
-                onPressed: onLogoutTap,
+                onPressed: widget.onLogoutTap,
                 icon: const Icon(
                   Icons.logout_rounded,
                   color: Colors.white70,
@@ -89,8 +106,16 @@ class HomeHeader extends StatelessWidget {
               CircleAvatar(
                 radius: 21,
                 backgroundColor: Colors.white.withValues(alpha: 0.18),
-                backgroundImage: hasAvatar ? NetworkImage(avatarUrl!) : null,
-                onBackgroundImageError: hasAvatar ? (_, _) {} : null,
+                backgroundImage: hasAvatar ? NetworkImage(widget.avatarUrl!) : null,
+                onBackgroundImageError: hasAvatar
+                    ? (_, _) {
+                        if (mounted) {
+                          setState(() {
+                            _imageLoadFailed = true;
+                          });
+                        }
+                      }
+                    : null,
                 child: hasAvatar
                     ? null
                     : const Icon(
@@ -98,19 +123,19 @@ class HomeHeader extends StatelessWidget {
                         color: Colors.white,
                       ),
               ),
-              if (onNotificationTap != null)
+              if (widget.onNotificationTap != null)
                 Stack(
                   children: [
                     IconButton(
                       tooltip: 'Notification',
-                      onPressed: onNotificationTap,
+                      onPressed: widget.onNotificationTap,
                       icon: const Icon(
                         Icons.notifications_none_rounded,
                         color: Colors.white70,
                         size: 20,
                       ),
                     ),
-                    if (unreadCount > 0)
+                    if (widget.unreadCount > 0)
                       Positioned(
                         right: 2,
                         top: 2,
@@ -130,7 +155,7 @@ class HomeHeader extends StatelessWidget {
                           ),
                           child: Center(
                             child: Text(
-                              unreadCount > 99 ? '99+' : '$unreadCount',
+                              widget.unreadCount > 99 ? '99+' : '${widget.unreadCount}',
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 10,
@@ -152,7 +177,7 @@ class HomeHeader extends StatelessWidget {
           ),
           const SizedBox(height: 5),
           Text(
-            userName,
+            widget.userName,
             style: const TextStyle(
               color: Colors.white,
               fontSize: 30,
@@ -180,7 +205,7 @@ class HomeHeader extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  branchName,
+                  widget.branchName,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 12,
