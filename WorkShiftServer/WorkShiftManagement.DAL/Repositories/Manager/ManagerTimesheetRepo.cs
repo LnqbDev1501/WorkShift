@@ -996,7 +996,15 @@ public sealed class ManagerTimesheetRepo : IManagerTimesheetRepo
 
             if (attendance.CheckInTime.HasValue && attendance.CheckOutTime.HasValue)
             {
-                attendance.ActualWorkingMinutes = Math.Max(0, (int)Math.Floor((attendance.CheckOutTime.Value - attendance.CheckInTime.Value).TotalMinutes));
+                var effectiveStart = attendance.CheckInTime.Value > attendance.ShiftStartAtSnapshot
+                    ? attendance.CheckInTime.Value
+                    : attendance.ShiftStartAtSnapshot;
+                var effectiveEnd = attendance.CheckOutTime.Value < attendance.ShiftEndAtSnapshot
+                    ? attendance.CheckOutTime.Value
+                    : attendance.ShiftEndAtSnapshot;
+                attendance.ActualWorkingMinutes = effectiveEnd > effectiveStart
+                    ? (int)Math.Floor((effectiveEnd - effectiveStart).TotalMinutes)
+                    : 0;
 
                 // 1. Read rules and penalty definitions from RuleSnapshotJson if available
                 AttendanceRuleSnapshotRoot? snapshot = null;

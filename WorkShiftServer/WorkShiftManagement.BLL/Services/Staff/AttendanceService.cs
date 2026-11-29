@@ -1873,8 +1873,16 @@ public class AttendanceService : IAttendanceService
             ? Math.Round(request.LivenessScore.Value, 4)
             : 1.0000m;
 
-        // 6. Calculate Actual Working Time
-        int actualWorkingMinutes = Math.Max(0, (int)Math.Floor((nowUtc - attendance.CheckInTime.Value).TotalMinutes));
+        // 6. Calculate Actual Working Time (Capped by scheduled shift boundary)
+        var effectiveStart = attendance.CheckInTime.Value > assignment.Shift.ScheduledStartAt
+            ? attendance.CheckInTime.Value
+            : assignment.Shift.ScheduledStartAt;
+        var effectiveEnd = nowUtc < assignment.Shift.ScheduledEndAt
+            ? nowUtc
+            : assignment.Shift.ScheduledEndAt;
+        int actualWorkingMinutes = effectiveEnd > effectiveStart
+            ? (int)Math.Floor((effectiveEnd - effectiveStart).TotalMinutes)
+            : 0;
         decimal workingHours = Math.Round((decimal)actualWorkingMinutes / 60m, 2);
 
         // 7. Execute DB Transaction

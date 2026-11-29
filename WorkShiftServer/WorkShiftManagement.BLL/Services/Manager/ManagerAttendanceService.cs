@@ -52,8 +52,19 @@ public class ManagerAttendanceService : IManagerAttendanceService
             IsCurrentWeek = w.WeekStartDate <= today && today <= w.WeekEndDate
         }).ToList();
 
+        // Default to current week (or most recent week) if no week or date is specified
+        int? effectiveScheduleWeekId = query.ScheduleWeekId;
+        if (!effectiveScheduleWeekId.HasValue && !query.Date.HasValue)
+        {
+            var currentWeek = availableWeeks.FirstOrDefault(w => w.IsCurrentWeek) ?? availableWeeks.FirstOrDefault();
+            if (currentWeek != null)
+            {
+                effectiveScheduleWeekId = currentWeek.ScheduleWeekId;
+            }
+        }
+
         // 2. Fetch available shifts for filter
-        var shifts = await _attendanceRepo.GetShiftsForBranchAsync(branchId, query.ScheduleWeekId, query.Date, cancellationToken);
+        var shifts = await _attendanceRepo.GetShiftsForBranchAsync(branchId, effectiveScheduleWeekId, query.Date, cancellationToken);
         var availableShifts = shifts.Select(s => new DailyAttendanceShiftLookupDto
         {
             ShiftId = s.ShiftId,
@@ -65,7 +76,7 @@ public class ManagerAttendanceService : IManagerAttendanceService
         // 3. Fetch assignments matching filters
         var assignments = await _attendanceRepo.GetDailyAssignmentsWithDetailsAsync(
             branchId,
-            query.ScheduleWeekId,
+            effectiveScheduleWeekId,
             query.Date,
             query.Search,
             query.ShiftId,
@@ -194,7 +205,7 @@ public class ManagerAttendanceService : IManagerAttendanceService
         {
             BranchId = branchId,
             BranchName = manager.Branch?.BranchName ?? $"Branch {branchId}",
-            SelectedScheduleWeekId = query.ScheduleWeekId,
+            SelectedScheduleWeekId = effectiveScheduleWeekId,
             Date = query.Date,
             TotalCount = totalCount,
             PageIndex = pageIndex,
