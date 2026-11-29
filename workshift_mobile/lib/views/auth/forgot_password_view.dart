@@ -351,10 +351,14 @@ class _ForgotPasswordViewState extends State<ForgotPasswordView>
             controller: _emailController,
             keyboardType: TextInputType.emailAddress,
             prefixIcon: Icons.email_outlined,
+            maxLength: 254,
             onChanged: (_) => _authController.clearError(),
             validator: (val) {
               if (val == null || val.trim().isEmpty) {
                 return 'Please enter your email';
+              }
+              if (val.trim().length > 254) {
+                return 'Email cannot exceed 254 characters';
               }
               if (!val.contains('@') || !val.contains('.')) {
                 return 'Please enter a valid email address';

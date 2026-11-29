@@ -9,6 +9,7 @@ public class ChangePasswordViewModel
     private string _confirmPassword = string.Empty;
 
     [Required(ErrorMessage = "Please enter your current password.")]
+    [StringLength(128, ErrorMessage = "Current password cannot exceed 128 characters.")]
     [DataType(DataType.Password)]
     [Display(Name = "Current Password")]
     public string CurrentPassword

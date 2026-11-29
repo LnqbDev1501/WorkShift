@@ -29,6 +29,16 @@ class _ChangeEmailViewState extends State<ChangeEmailView> {
   Future<void> _handleRequestEmailChange() async {
     final newEmail = _newEmailController.text.trim();
     if (newEmail.isEmpty) return;
+    if (newEmail.length > 254) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Email cannot exceed 254 characters.'),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
 
     final success = await _controller.requestEmailChange(newEmail);
     if (mounted && success) {
@@ -126,6 +136,13 @@ class _ChangeEmailViewState extends State<ChangeEmailView> {
                   TextFormField(
                     controller: _newEmailController,
                     keyboardType: TextInputType.emailAddress,
+                    maxLength: 254,
+                    buildCounter: (
+                      context, {
+                      required currentLength,
+                      required isFocused,
+                      maxLength,
+                    }) => null,
                     style: const TextStyle(
                       fontSize: 14,
                       color: AppColors.textPrimary,

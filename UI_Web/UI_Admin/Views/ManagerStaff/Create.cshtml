@@ -21,13 +21,13 @@
 
                 <div class="flex flex-col gap-unit-2">
                     <label asp-for="FullName" class="font-label-md text-label-md text-on-surface">Full Name <span class="text-error">*</span></label>
-                    <input asp-for="FullName" class="w-full h-[40px] px-unit-3 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md placeholder:text-secondary focus:outline-none focus:ring-1 focus:ring-primary-container" placeholder="e.g. Nguyen Van A" type="text" />
+                    <input asp-for="FullName" maxlength="150" class="w-full h-[40px] px-unit-3 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md placeholder:text-secondary focus:outline-none focus:ring-1 focus:ring-primary-container" placeholder="e.g. Nguyen Van A" type="text" />
                     <span asp-validation-for="FullName" class="text-error font-body-sm text-body-sm"></span>
                 </div>
 
                 <div class="flex flex-col gap-unit-2">
                     <label asp-for="Email" class="font-label-md text-label-md text-on-surface">Email <span class="text-error">*</span></label>
-                    <input asp-for="Email" class="w-full h-[40px] px-unit-3 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md placeholder:text-secondary focus:outline-none focus:ring-1 focus:ring-primary-container" placeholder="e.g. staff@workshift.com" type="email" />
+                    <input asp-for="Email" maxlength="254" class="w-full h-[40px] px-unit-3 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md placeholder:text-secondary focus:outline-none focus:ring-1 focus:ring-primary-container" placeholder="e.g. staff@workshift.com" type="email" />
                     <span asp-validation-for="Email" class="text-error font-body-sm text-body-sm"></span>
                 </div>
 
@@ -71,7 +71,7 @@
 
                 <div class="flex flex-col gap-unit-2">
                     <label asp-for="Address" class="font-label-md text-label-md text-on-surface">Address <span class="text-error">*</span></label>
-                    <textarea asp-for="Address" rows="3" class="w-full px-unit-3 py-2 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md placeholder:text-secondary focus:outline-none focus:ring-1 focus:ring-primary-container" placeholder="e.g. 123 Nguyen Hue, Quan 1, TP.HCM"></textarea>
+                    <textarea asp-for="Address" rows="3" maxlength="500" class="w-full px-unit-3 py-2 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md placeholder:text-secondary focus:outline-none focus:ring-1 focus:ring-primary-container" placeholder="e.g. 123 Nguyen Hue, Quan 1, TP.HCM"></textarea>
                     <span asp-validation-for="Address" class="text-error font-body-sm text-body-sm"></span>
                 </div>
 

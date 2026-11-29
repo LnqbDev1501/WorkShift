@@ -14,6 +14,10 @@ namespace WorkShiftManagement.BLL.Services.Admin;
 
 public class OrderService : IOrderService
 {
+    private const int MaxOrderNoteLength = 500;
+    private const int MaxItemQuantity = 999999;
+    private const decimal MaxOrderMoney = 9999999999999999.99m;
+
     private readonly IOrderRepo _orderRepo;
     private readonly AppDbContext _context;
 
@@ -119,6 +123,8 @@ public class OrderService : IOrderService
         if (request.Items == null || request.Items.Count == 0)
             throw new ArgumentException("Order must contain at least one item.");
 
+        var normalizedNote = NormalizeOrderNote(request.Note, "Order note");
+
         // Validate all products exist and are active in the branch
         var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
         var products = await _context.Products
@@ -126,22 +132,16 @@ public class OrderService : IOrderService
             .Where(p => productIds.Contains(p.ProductId) && p.BranchId == branchId && p.Status == "ACTIVE")
             .ToDictionaryAsync(p => p.ProductId);
 
-        foreach (var item in request.Items)
-        {
-            if (!products.TryGetValue(item.ProductId, out var product))
-                throw new InvalidOperationException($"Product with ID {item.ProductId} not found, inactive, or not in your branch.");
-
-            if (item.Quantity < 1)
-                throw new ArgumentException($"Quantity for product {product.ProductName} must be at least 1.");
-
-            if (item.DiscountAmount < 0)
-                throw new ArgumentException("Discount amount cannot be negative.");
-        }
+        var now = DateTime.UtcNow;
+        var (orderItems, subtotal, totalAmount) = BuildValidatedOrderItems(
+            request.Items.Select(i => ((int?)null, i.ProductId, i.Quantity, i.DiscountAmount, i.Note)),
+            products,
+            orderId: 0,
+            now);
 
         // Generate order number
         var orderNumber = await GenerateOrderNumberAsync(branchId);
 
-        var now = DateTime.UtcNow;
         var order = new Order
         {
             OrderNumber = orderNumber,
@@ -152,33 +152,17 @@ public class OrderService : IOrderService
             Status = "PENDING",
             PaymentStatus = "PAID",
             PaidAt = now,
-            Note = request.Note?.Trim() ?? string.Empty,
+            Note = normalizedNote,
+            Subtotal = subtotal,
+            TotalAmount = totalAmount,
             CreatedAt = now,
             UpdatedAt = now
         };
 
-        // Create order items
-        foreach (var item in request.Items)
+        foreach (var orderItem in orderItems)
         {
-            var product = products[item.ProductId];
-            var unitPrice = product.Price;
-            var totalAmount = unitPrice * item.Quantity - item.DiscountAmount;
-
-            order.OrderItems.Add(new OrderItem
-            {
-                ProductId = item.ProductId,
-                ProductNameSnapshot = product.ProductName,
-                UnitPrice = unitPrice,
-                Quantity = item.Quantity,
-                DiscountAmount = item.DiscountAmount,
-                TotalAmount = totalAmount,
-                Note = item.Note?.Trim() ?? string.Empty,
-                CreatedAt = now
-            });
+            order.OrderItems.Add(orderItem);
         }
-
-        order.Subtotal = order.OrderItems.Sum(i => i.UnitPrice * i.Quantity);
-        order.TotalAmount = order.OrderItems.Sum(i => i.TotalAmount);
 
         var created = await _orderRepo.CreateAsync(order);
         // Fetch the full detail with items
@@ -197,6 +181,8 @@ public class OrderService : IOrderService
         if (request.Items == null || request.Items.Count == 0)
             throw new ArgumentException("Order must contain at least one item.");
 
+        var normalizedNote = NormalizeOrderNote(request.Note, "Order note");
+
         var existing = await _orderRepo.GetByIdWithBranchAsync(id, branchId);
         if (existing == null)
             return null;
@@ -211,40 +197,13 @@ public class OrderService : IOrderService
             .Where(p => productIds.Contains(p.ProductId) && p.BranchId == branchId && p.Status == "ACTIVE")
             .ToDictionaryAsync(p => p.ProductId);
 
-        foreach (var item in request.Items)
-        {
-            if (!products.TryGetValue(item.ProductId, out var product))
-                throw new InvalidOperationException($"Product with ID {item.ProductId} not found, inactive, or not in your branch.");
+        var (orderItems, _, _) = BuildValidatedOrderItems(
+            request.Items.Select(i => (i.OrderItemId, i.ProductId, i.Quantity, i.DiscountAmount, i.Note)),
+            products,
+            orderId: id,
+            DateTime.UtcNow);
 
-            if (item.Quantity < 1)
-                throw new ArgumentException($"Quantity for product {product.ProductName} must be at least 1.");
-
-            if (item.DiscountAmount < 0)
-                throw new ArgumentException("Discount amount cannot be negative.");
-        }
-
-        var orderItems = request.Items.Select(item =>
-        {
-            var product = products[item.ProductId];
-            var unitPrice = product.Price;
-            var totalAmount = unitPrice * item.Quantity - item.DiscountAmount;
-
-            return new OrderItem
-            {
-                OrderItemId = item.OrderItemId ?? 0,
-                OrderId = id,
-                ProductId = item.ProductId,
-                ProductNameSnapshot = product.ProductName,
-                UnitPrice = unitPrice,
-                Quantity = item.Quantity,
-                DiscountAmount = item.DiscountAmount,
-                TotalAmount = totalAmount,
-                Note = item.Note?.Trim() ?? string.Empty,
-                CreatedAt = DateTime.UtcNow
-            };
-        }).ToList();
-
-        var updated = await _orderRepo.UpdateAsync(id, orderItems, request.Note?.Trim());
+        var updated = await _orderRepo.UpdateAsync(id, orderItems, normalizedNote);
         if (updated == null)
             return null;
         var detail = await _orderRepo.GetByIdAsync(id);
@@ -367,23 +326,23 @@ public class OrderService : IOrderService
 
                         foreach (var item in order.Items)
                         {
-                            table.Cell().Element(BodyCell).Text(item.ProductName);
-                            table.Cell().Element(BodyCell).AlignRight().Text($"{item.UnitPrice:N0}");
+                            table.Cell().Element(BodyCell).Text(WrapUnbrokenTokens(item.ProductName, 28));
+                            table.Cell().Element(BodyCell).AlignRight().Text(WrapUnbrokenTokens($"{item.UnitPrice:N0}", 18));
                             table.Cell().Element(BodyCell).AlignCenter().Text(item.Quantity.ToString());
-                            table.Cell().Element(BodyCell).AlignRight().Text($"{item.TotalAmount:N0}");
+                            table.Cell().Element(BodyCell).AlignRight().Text(WrapUnbrokenTokens($"{item.TotalAmount:N0}", 18));
                         }
                     });
 
                     col.Item().PaddingTop(10).AlignRight().Column(totals =>
                     {
-                        totals.Item().Text($"Subtotal: {order.Subtotal:N0} VND").FontSize(10);
-                        totals.Item().Text($"Total: {order.TotalAmount:N0} VND").Bold().FontSize(13).FontColor(Colors.Indigo.Darken3);
+                        totals.Item().Text(WrapUnbrokenTokens($"Subtotal: {order.Subtotal:N0} VND", 40)).FontSize(10);
+                        totals.Item().Text(WrapUnbrokenTokens($"Total: {order.TotalAmount:N0} VND", 40)).Bold().FontSize(13).FontColor(Colors.Indigo.Darken3);
                     });
 
                     if (!string.IsNullOrWhiteSpace(order.Note))
                     {
                         col.Item().PaddingTop(14).Text("Note:").Bold().FontSize(10);
-                        col.Item().PaddingTop(3).Background(Colors.Grey.Lighten4).Padding(8).Text(order.Note).FontSize(9);
+                        col.Item().PaddingTop(3).Background(Colors.Grey.Lighten4).Padding(8).Text(WrapUnbrokenTokens(order.Note, 72)).FontSize(9);
                     }
 
                     col.Item().PaddingTop(20).Text("Thank you for your business!").Italic().FontSize(9).FontColor(Colors.Grey.Darken1);
@@ -411,7 +370,121 @@ public class OrderService : IOrderService
     private static void AddInfoRow(TableDescriptor table, string label, string value)
     {
         table.Cell().PaddingVertical(2).Text(label).Bold().FontSize(9);
-        table.Cell().PaddingVertical(2).Text(value ?? "—").FontSize(9);
+        table.Cell().PaddingVertical(2).Text(string.IsNullOrWhiteSpace(value) ? "—" : WrapUnbrokenTokens(value, 24)).FontSize(9);
+    }
+
+    private static string NormalizeOrderNote(string? note, string fieldLabel)
+    {
+        var trimmed = note?.Trim() ?? string.Empty;
+        if (trimmed.Length > MaxOrderNoteLength)
+            throw new ArgumentException($"{fieldLabel} cannot exceed {MaxOrderNoteLength} characters.");
+        return trimmed;
+    }
+
+    private static (List<OrderItem> Items, decimal Subtotal, decimal TotalAmount) BuildValidatedOrderItems(
+        IEnumerable<(int? OrderItemId, int ProductId, int Quantity, decimal DiscountAmount, string? Note)> requestedItems,
+        IReadOnlyDictionary<int, Product> products,
+        int orderId,
+        DateTime createdAt)
+    {
+        var orderItems = new List<OrderItem>();
+        decimal subtotal = 0m;
+        decimal totalAmount = 0m;
+
+        foreach (var item in requestedItems)
+        {
+            if (!products.TryGetValue(item.ProductId, out var product))
+                throw new InvalidOperationException($"Product with ID {item.ProductId} not found, inactive, or not in your branch.");
+
+            if (item.Quantity < 1 || item.Quantity > MaxItemQuantity)
+                throw new ArgumentException($"Quantity for product {product.ProductName} must be between 1 and {MaxItemQuantity:N0}.");
+
+            if (item.DiscountAmount < 0 || item.DiscountAmount > MaxOrderMoney)
+                throw new ArgumentException($"Discount amount must be between 0 and {MaxOrderMoney:N2}.");
+
+            if (decimal.Round(item.DiscountAmount, 2) != item.DiscountAmount)
+                throw new ArgumentException("Discount amount cannot have more than 2 decimal places.");
+
+            var normalizedItemNote = NormalizeOrderNote(item.Note, "Order item note");
+            var unitPrice = product.Price;
+
+            decimal lineSubtotal;
+            try
+            {
+                lineSubtotal = checked(unitPrice * item.Quantity);
+            }
+            catch (OverflowException)
+            {
+                throw new ArgumentException($"Line subtotal for product {product.ProductName} exceeds the maximum allowed amount.");
+            }
+
+            if (lineSubtotal > MaxOrderMoney)
+                throw new ArgumentException($"Line subtotal for product {product.ProductName} exceeds the maximum allowed amount.");
+
+            if (item.DiscountAmount > lineSubtotal)
+                throw new ArgumentException($"Discount amount for product {product.ProductName} cannot exceed line subtotal.");
+
+            var lineTotal = lineSubtotal - item.DiscountAmount;
+
+            try
+            {
+                subtotal = checked(subtotal + lineSubtotal);
+                totalAmount = checked(totalAmount + lineTotal);
+            }
+            catch (OverflowException)
+            {
+                throw new ArgumentException("Order total exceeds the maximum allowed amount.");
+            }
+
+            if (subtotal > MaxOrderMoney || totalAmount > MaxOrderMoney)
+                throw new ArgumentException("Order total exceeds the maximum allowed amount.");
+
+            orderItems.Add(new OrderItem
+            {
+                OrderItemId = item.OrderItemId ?? 0,
+                OrderId = orderId,
+                ProductId = item.ProductId,
+                ProductNameSnapshot = product.ProductName,
+                UnitPrice = unitPrice,
+                Quantity = item.Quantity,
+                DiscountAmount = item.DiscountAmount,
+                TotalAmount = lineTotal,
+                Note = normalizedItemNote,
+                CreatedAt = createdAt
+            });
+        }
+
+        return (orderItems, subtotal, totalAmount);
+    }
+
+    private static string WrapUnbrokenTokens(string? value, int maxTokenLength)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length <= maxTokenLength)
+            return value ?? string.Empty;
+
+        var sb = new System.Text.StringBuilder(value.Length + value.Length / maxTokenLength);
+        var runLength = 0;
+
+        foreach (var ch in value)
+        {
+            if (char.IsWhiteSpace(ch))
+            {
+                runLength = 0;
+                sb.Append(ch);
+                continue;
+            }
+
+            if (runLength >= maxTokenLength)
+            {
+                sb.Append(' ');
+                runLength = 0;
+            }
+
+            sb.Append(ch);
+            runLength++;
+        }
+
+        return sb.ToString();
     }
 
     private async Task<(string Role, int? BranchId)> GetActorAsync(Guid actorId)

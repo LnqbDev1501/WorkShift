@@ -74,6 +74,7 @@ class _ChangePasswordViewState extends State<ChangePasswordView> {
     required bool obscure,
     required VoidCallback onToggle,
     required String? Function(String?)? validator,
+    int maxLength = 16,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -90,6 +91,13 @@ class _ChangePasswordViewState extends State<ChangePasswordView> {
         TextFormField(
           controller: controller,
           obscureText: obscure,
+          maxLength: maxLength,
+          buildCounter: (
+            context, {
+            required currentLength,
+            required isFocused,
+            maxLength,
+          }) => null,
           validator: validator,
           style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
           decoration: InputDecoration(
@@ -279,6 +287,7 @@ class _ChangePasswordViewState extends State<ChangePasswordView> {
                     controller: _currentPasswordController,
                     label: 'Current Password *',
                     obscure: _obscureCurrent,
+                    maxLength: 128,
                     onToggle: () =>
                         setState(() => _obscureCurrent = !_obscureCurrent),
                     validator: (v) => v == null || v.isEmpty

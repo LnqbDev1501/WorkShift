@@ -795,6 +795,7 @@ class _StaffProfileViewState extends State<StaffProfileView> {
                       label: 'FULL NAME',
                       hint: 'Enter full name',
                       controller: _fullNameController,
+                      maxLength: 150,
                     ),
                     _buildInfoItem(
                       'EMAIL',
@@ -824,6 +825,7 @@ class _StaffProfileViewState extends State<StaffProfileView> {
                       label: 'RESIDENTIAL ADDRESS',
                       hint: 'Enter address',
                       controller: _addressController,
+                      maxLength: 500,
                       maxLines: 2,
                     ),
                   ]

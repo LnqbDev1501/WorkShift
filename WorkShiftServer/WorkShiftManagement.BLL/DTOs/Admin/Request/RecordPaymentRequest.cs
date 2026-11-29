@@ -5,7 +5,7 @@ namespace WorkShiftManagement.BLL.DTOs.Admin.Request;
 public class RecordPaymentRequest
 {
     [Required]
-    [Range(0.01, double.MaxValue, ErrorMessage = "Amount must be greater than 0.")]
+    [Range(typeof(decimal), "0.01", "9999999999999999.99", ErrorMessage = "Amount must be between 0.01 and 9,999,999,999,999,999.99.")]
     public decimal Amount { get; set; }
 
     [Required]

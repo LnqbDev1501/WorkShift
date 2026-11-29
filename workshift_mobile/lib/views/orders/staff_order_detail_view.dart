@@ -203,16 +203,21 @@ class _StaffOrderDetailViewState extends State<StaffOrderDetailView> {
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          Text(
-                            '${item.quantity} × ${formatCurrency(item.unitPrice)}',
-                            style: TextStyle(color: AppColors.textSecondary),
+                          Expanded(
+                            child: Text(
+                              '${item.quantity} × ${formatCurrency(item.unitPrice)}',
+                              style: TextStyle(color: AppColors.textSecondary),
+                            ),
                           ),
-                          const Spacer(),
-                          Text(
-                            formatCurrency(item.totalAmount),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.primary,
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              formatCurrency(item.totalAmount),
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                              ),
                             ),
                           ),
                         ],

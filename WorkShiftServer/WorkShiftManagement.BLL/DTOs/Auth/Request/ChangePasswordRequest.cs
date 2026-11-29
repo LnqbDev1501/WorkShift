@@ -8,6 +8,7 @@ public class ChangePasswordRequest
     private string _password = string.Empty;
 
     [Required(ErrorMessage = "Current password is required.")]
+    [StringLength(128, ErrorMessage = "Current password cannot exceed 128 characters.")]
     [DataType(DataType.Password)]
     [Display(Name = "Current Password")]
     public string CurrentPassword

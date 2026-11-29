@@ -7,6 +7,7 @@ public sealed class ForgotPasswordViewModel
     private string _email = string.Empty;
 
     [Required, EmailAddress]
+    [StringLength(254, ErrorMessage = "Email cannot exceed 254 characters.")]
     public string Email
     {
         get => _email;

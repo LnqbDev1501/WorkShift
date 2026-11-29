@@ -81,7 +81,7 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-unit-4">
         <!-- General Info -->
-        <div class="bg-surface-container-lowest rounded-xl shadow-sm p-unit-6">
+        <div class="bg-surface-container-lowest rounded-xl shadow-sm p-unit-6 min-w-0">
             <div class="flex items-center gap-2.5 pb-unit-4 border-b border-surface-container-highest">
                 <span class="p-2 rounded-lg bg-surface-container text-primary flex items-center justify-center">
                     <span class="material-symbols-outlined text-[20px]">receipt_long</span>
@@ -89,33 +89,33 @@
                 <h2 class="font-title-md text-title-md text-on-surface">Order Information</h2>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-y-unit-4 gap-x-unit-6 pt-unit-4">
-                <div class="flex flex-col">
+                <div class="flex flex-col min-w-0">
                     <span class="font-label-sm text-secondary uppercase tracking-wider text-[11px]">Order Number</span>
                     <div class="mt-0.5">
-                        <span class="font-code-num text-code-num text-primary font-semibold bg-surface-container px-2 py-1 rounded">@Model.OrderNumber</span>
+                        <span class="font-code-num text-code-num text-primary font-semibold bg-surface-container px-2 py-1 rounded inline-block max-w-full break-words break-all [overflow-wrap:anywhere]">@Model.OrderNumber</span>
                     </div>
                 </div>
-                <div class="flex flex-col">
+                <div class="flex flex-col min-w-0">
                     <span class="font-label-sm text-secondary uppercase tracking-wider text-[11px]">Order Date</span>
                     <span class="font-body-md-medium text-on-surface text-body-md mt-0.5">@Model.OrderDate.ToString("dd/MM/yyyy HH:mm")</span>
                 </div>
-                <div class="flex flex-col sm:col-span-2">
+                <div class="flex flex-col sm:col-span-2 min-w-0">
                     <span class="font-label-sm text-secondary uppercase tracking-wider text-[11px]">Status</span>
                     <span class="font-body-md-medium text-body-md mt-0.5 font-semibold @(isCompleted ? "text-emerald-700" : isCancelled ? "text-secondary" : "text-blue-700")">@Model.Status</span>
                 </div>
-                <div class="flex flex-col">
+                <div class="flex flex-col min-w-0">
                     <span class="font-label-sm text-secondary uppercase tracking-wider text-[11px]">Payment Status</span>
                     <span class="font-body-md-medium text-body-md mt-0.5 font-semibold @(isPaid ? "text-emerald-700" : "text-amber-700")">@Model.PaymentStatus</span>
                 </div>
-                <div class="flex flex-col sm:col-span-2">
+                <div class="flex flex-col sm:col-span-2 min-w-0">
                     <span class="font-label-sm text-secondary uppercase tracking-wider text-[11px]">Note</span>
-                    <span class="font-body-md text-on-surface text-body-md mt-0.5">@(string.IsNullOrWhiteSpace(Model.Note) ? "No notes provided." : Model.Note)</span>
+                    <span class="font-body-md text-on-surface text-body-md mt-0.5 break-words break-all [overflow-wrap:anywhere]">@(string.IsNullOrWhiteSpace(Model.Note) ? "No notes provided." : Model.Note)</span>
                 </div>
             </div>
         </div>
 
         <!-- Financial Summary -->
-        <div class="bg-surface-container-lowest rounded-xl shadow-sm p-unit-6">
+        <div class="bg-surface-container-lowest rounded-xl shadow-sm p-unit-6 min-w-0">
             <div class="flex items-center gap-2.5 pb-unit-4 border-b border-surface-container-highest">
                 <span class="p-2 rounded-lg bg-surface-container text-primary flex items-center justify-center">
                     <span class="material-symbols-outlined text-[20px]">payments</span>
@@ -123,13 +123,13 @@
                 <h2 class="font-title-md text-title-md text-on-surface">Financial Summary</h2>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-y-unit-4 gap-x-unit-6 pt-unit-4">
-                <div class="flex flex-col">
+                <div class="flex flex-col min-w-0">
                     <span class="font-label-sm text-secondary uppercase tracking-wider text-[11px]">Subtotal</span>
-                    <span class="font-body-md-medium text-on-surface text-body-md mt-0.5 font-code-num font-semibold">@UI_Admin.Helpers.CurrencyHelper.FormatVnd(Model.Subtotal)</span>
+                    <span class="font-body-md-medium text-on-surface text-body-md mt-0.5 font-code-num font-semibold break-all [overflow-wrap:anywhere]">@UI_Admin.Helpers.CurrencyHelper.FormatVnd(Model.Subtotal)</span>
                 </div>
-                <div class="flex flex-col">
+                <div class="flex flex-col min-w-0">
                     <span class="font-label-sm text-secondary uppercase tracking-wider text-[11px]">Total Amount</span>
-                    <span class="font-display-md text-display-md text-primary mt-0.5 font-code-num font-bold">@UI_Admin.Helpers.CurrencyHelper.FormatVnd(Model.TotalAmount)</span>
+                    <span class="font-display-md text-display-md text-primary mt-0.5 font-code-num font-bold break-all [overflow-wrap:anywhere]">@UI_Admin.Helpers.CurrencyHelper.FormatVnd(Model.TotalAmount)</span>
                 </div>
                 @if (Model.PaidAt.HasValue)
                 {

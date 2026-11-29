@@ -17,6 +17,7 @@ public sealed class PersonalNotificationListQuery
     [RegularExpression("^(asc|desc)$", ErrorMessage = "SortOrder must be asc or desc.")]
     public string SortOrder { get; set; } = "desc";
 
+    [StringLength(200, ErrorMessage = "Search query cannot exceed 200 characters.")]
     public string? Search { get; set; }
 }
 

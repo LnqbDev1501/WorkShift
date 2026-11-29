@@ -168,12 +168,14 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                               color: AppColors.primary,
                             ),
                             const SizedBox(width: 4),
-                            Text(
-                              _product!.branchName,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.primary,
+                            Flexible(
+                              child: Text(
+                                _product!.branchName,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.primary,
+                                ),
                               ),
                             ),
                           ],
@@ -265,12 +267,16 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                             fontWeight: FontWeight.w500,
                           ),
                         ),
-                        Text(
-                          formatCurrency(_product!.price),
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.primary,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            formatCurrency(_product!.price),
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.primary,
+                            ),
                           ),
                         ),
                       ],
