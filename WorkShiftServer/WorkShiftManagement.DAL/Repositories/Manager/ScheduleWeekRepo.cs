@@ -33,7 +33,10 @@ public sealed class ScheduleWeekRepo(AppDbContext context) : IScheduleWeekRepo
         if (toDate.HasValue)
             query = query.Where(week => week.WeekStartDate <= toDate.Value);
 
-        if (status != null)
+        // A closed week can be returned as completed after the service evaluates its dates.
+        if (status == "COMPLETED")
+            query = query.Where(week => week.Status == "COMPLETED" || week.Status == "REGISTRATION_CLOSED");
+        else if (status != null)
             query = query.Where(week => week.Status == status);
 
         return query
