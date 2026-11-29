@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
-import '../../controllers/profile/profile_controller.dart';
-import '../../models/auth/user_model.dart';
-import '../../services/auth/auth_service.dart';
-import '../../services/core/realtime_service.dart';
-import '../../theme/app_colors.dart';
-import '../../views/auth/login_view.dart';
-import 'profile/change_email_view.dart';
-import 'profile/change_password_view.dart';
-import 'contracts/staff_contract_list_view.dart';
+import '../../../controllers/profile/profile_controller.dart';
+import '../../../models/auth/user_model.dart';
+import '../../../services/auth/auth_service.dart';
+import '../../../services/core/realtime_service.dart';
+import '../../../theme/app_colors.dart';
+import '../auth/login_view.dart';
+import 'change_email_view.dart';
+import 'change_password_view.dart';
+import '../contracts/staff_contract_list_view.dart';
 
 /// Màn hình Profile của nhân viên - đầy đủ các tính năng như bên Web
 class StaffProfileView extends StatefulWidget {

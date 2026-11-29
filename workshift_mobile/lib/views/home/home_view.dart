@@ -20,8 +20,8 @@ import '../attendance/attendance_history_view.dart';
 import '../shifts/my_shifts_view.dart';
 
 import '../face_registration/face_registration_modal.dart';
-import '../staff_notifications_view.dart';
-import '../staff_profile_view.dart';
+import '../notifications/staff_notifications_view.dart';
+import '../profile/staff_profile_view.dart';
 import '../requests/staff_request_list_view.dart';
 import '../timesheet/staff_timesheet_view.dart';
 import '../payroll/payroll_home_view.dart';

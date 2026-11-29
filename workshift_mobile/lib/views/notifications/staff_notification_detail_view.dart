@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import '../../controllers/notifications/notification_controller.dart';
-import '../../models/notifications/notification_model.dart';
-import '../../theme/app_colors.dart';
-import 'shifts/available_shifts_view.dart';
-import 'payroll/payroll_home_view.dart';
+import '../../../controllers/notifications/notification_controller.dart';
+import '../../../models/notifications/notification_model.dart';
+import '../../../theme/app_colors.dart';
+import '../shifts/available_shifts_view.dart';
+import '../payroll/payroll_home_view.dart';
 
 /// Màn hình chi tiết thông báo - hiển thị toàn bộ nội dung thư thông báo
 class StaffNotificationDetailView extends StatefulWidget {
