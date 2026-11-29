@@ -85,7 +85,8 @@ class RealtimeService {
       log('🔄 [SignalR] Connecting to $hubUrl for user $userId...');
 
       final httpOptions = HttpConnectionOptions(
-        accessTokenFactory: () async => await apiClient.getToken() ?? '',
+        accessTokenFactory: () async =>
+            await apiClient.ensureValidAccessToken() ?? '',
       );
 
       _hubConnection = HubConnectionBuilder()

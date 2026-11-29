@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../controllers/profile/profile_controller.dart';
 import '../../models/auth/user_model.dart';
 import '../../services/auth/auth_service.dart';
+import '../../services/core/realtime_service.dart';
 import '../../theme/app_colors.dart';
 import '../../views/auth/login_view.dart';
 import 'profile/change_email_view.dart';
@@ -362,6 +363,7 @@ class _StaffProfileViewState extends State<StaffProfileView> {
     );
 
     if (confirm == true && mounted) {
+      await RealtimeService.instance.disconnect();
       await _authService.logout();
       if (mounted) {
         Navigator.pushAndRemoveUntil(
@@ -795,6 +797,7 @@ class _StaffProfileViewState extends State<StaffProfileView> {
                       label: 'FULL NAME',
                       hint: 'Enter full name',
                       controller: _fullNameController,
+                      maxLength: 150,
                     ),
                     _buildInfoItem(
                       'EMAIL',
@@ -824,6 +827,7 @@ class _StaffProfileViewState extends State<StaffProfileView> {
                       label: 'RESIDENTIAL ADDRESS',
                       hint: 'Enter address',
                       controller: _addressController,
+                      maxLength: 500,
                       maxLines: 2,
                     ),
                   ]

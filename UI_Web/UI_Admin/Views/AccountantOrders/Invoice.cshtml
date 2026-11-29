@@ -36,17 +36,17 @@
         </div>
 
         <div class="grid grid-cols-2 gap-4 py-5 text-sm border-b border-slate-100">
-            <div>
+            <div class="min-w-0">
                 <span class="block text-xs uppercase tracking-wider text-slate-400 font-semibold">Branch</span>
-                <span class="font-medium text-slate-900">@Model.BranchName</span>
+                <span class="font-medium text-slate-900 break-words break-all [overflow-wrap:anywhere]">@Model.BranchName</span>
             </div>
-            <div>
+            <div class="min-w-0">
                 <span class="block text-xs uppercase tracking-wider text-slate-400 font-semibold">Date</span>
                 <span class="font-medium text-slate-900">@Model.OrderDate.ToString("dd/MM/yyyy HH:mm")</span>
             </div>
-            <div>
+            <div class="min-w-0">
                 <span class="block text-xs uppercase tracking-wider text-slate-400 font-semibold">Staff</span>
-                <span class="font-medium text-slate-900">@Model.CreatedByName</span>
+                <span class="font-medium text-slate-900 break-words break-all [overflow-wrap:anywhere]">@Model.CreatedByName</span>
             </div>
             <div>
                 <span class="block text-xs uppercase tracking-wider text-slate-400 font-semibold">Payment</span>
@@ -67,7 +67,7 @@
                 @foreach (var item in Model.Items)
                 {
                     <tr>
-                        <td class="py-3 font-medium text-slate-900 break-words max-w-xs" title="@item.ProductName">@(item.ProductName != null && item.ProductName.Length > 50 ? item.ProductName.Substring(0, 50) + "..." : item.ProductName)</td>
+                        <td class="py-3 font-medium text-slate-900 break-words break-all [overflow-wrap:anywhere] max-w-xs" title="@item.ProductName">@(item.ProductName != null && item.ProductName.Length > 50 ? item.ProductName.Substring(0, 50) + "..." : item.ProductName)</td>
                         <td class="py-3 text-right text-slate-600">@CurrencyHelper.FormatVnd(item.UnitPrice)</td>
                         <td class="py-3 text-center text-slate-600">@item.Quantity</td>
                         <td class="py-3 text-right font-semibold text-slate-900">@CurrencyHelper.FormatVnd(item.TotalAmount)</td>
@@ -77,13 +77,13 @@
         </table>
 
         <div class="flex flex-col items-end gap-1.5 mt-5 pt-4 border-t border-slate-200 text-sm">
-            <div class="flex justify-between w-64">
-                <span class="text-slate-500">Subtotal</span>
-                <span class="font-medium">@CurrencyHelper.FormatVnd(Model.Subtotal)</span>
+            <div class="flex justify-between gap-4 min-w-[16rem] max-w-full">
+                <span class="text-slate-500 shrink-0">Subtotal</span>
+                <span class="font-medium text-right break-all [overflow-wrap:anywhere]">@CurrencyHelper.FormatVnd(Model.Subtotal)</span>
             </div>
-            <div class="flex justify-between w-64 text-base font-bold">
-                <span>Total</span>
-                <span class="text-indigo-600">@CurrencyHelper.FormatVnd(Model.TotalAmount)</span>
+            <div class="flex justify-between gap-4 min-w-[16rem] max-w-full text-base font-bold">
+                <span class="shrink-0">Total</span>
+                <span class="text-indigo-600 text-right break-all [overflow-wrap:anywhere]">@CurrencyHelper.FormatVnd(Model.TotalAmount)</span>
             </div>
         </div>
 
@@ -91,7 +91,7 @@
         {
             <div class="mt-6 pt-4 border-t border-slate-100">
                 <span class="block text-xs uppercase tracking-wider text-slate-400 font-semibold mb-1">Notes</span>
-                <p class="text-sm text-slate-600">@Model.Note</p>
+                <p class="text-sm text-slate-600 break-words break-all [overflow-wrap:anywhere]">@Model.Note</p>
             </div>
         }
 

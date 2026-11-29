@@ -389,13 +389,18 @@ class _StaffPenaltyListViewState extends State<StaffPenaltyListView> {
                                     mainAxisAlignment:
                                         MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Text(
-                                        'Period: ${item.periodCode}',
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          color: AppColors.textMuted,
+                                      Expanded(
+                                        child: Text(
+                                          'Period: ${item.periodCode}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: AppColors.textMuted,
+                                          ),
                                         ),
                                       ),
+                                      const SizedBox(width: 8),
                                       if (item.createdAt != null)
                                         Text(
                                           formatVietnamDate(item.createdAt),

@@ -59,7 +59,7 @@ public class CreateProductViewModel
     public string ProductName { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Price is required.")]
-    [Range(1000, 999999999999999999.99, ErrorMessage = "Price must be at least 1,000 VND.")]
+    [Range(typeof(decimal), "1000", "9999999999999999.99", ErrorMessage = "Price must be between 1,000 and 9,999,999,999,999,999.99 VND.")]
     public decimal Price { get; set; }
 
     [StringLength(500, ErrorMessage = "Description cannot exceed 500 characters.")]
@@ -88,7 +88,7 @@ public class EditProductViewModel
     public string ProductName { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "Price is required.")]
-    [Range(1000, 999999999999999999.99, ErrorMessage = "Price must be at least 1,000 VND.")]
+    [Range(typeof(decimal), "1000", "9999999999999999.99", ErrorMessage = "Price must be between 1,000 and 9,999,999,999,999,999.99 VND.")]
     public decimal Price { get; set; }
 
     [StringLength(500, ErrorMessage = "Description cannot exceed 500 characters.")]

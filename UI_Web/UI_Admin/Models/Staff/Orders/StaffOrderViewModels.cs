@@ -40,9 +40,12 @@ public class StaffOrderItemViewModel
     public int ProductId { get; set; }
     public string ProductName { get; set; } = string.Empty;
     public decimal Price { get; set; }
+    [Range(1, 999999, ErrorMessage = "Quantity must be between 1 and 999,999.")]
     public int Quantity { get; set; } = 1;
+    [Range(typeof(decimal), "0", "9999999999999999.99")]
     public decimal DiscountAmount { get; set; } = 0;
     public decimal TotalAmount => Price * Quantity - DiscountAmount;
+    [StringLength(500, ErrorMessage = "Item note cannot exceed 500 characters.")]
     public string? Note { get; set; }
 }
 

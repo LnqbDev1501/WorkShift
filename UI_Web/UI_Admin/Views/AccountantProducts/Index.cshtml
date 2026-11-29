@@ -86,12 +86,12 @@ User.IsInRole("ADMIN") ? new("Catalog coverage", $"{Model.Categories.Count:N0} /
                             var isActive = item.Status.Equals("ACTIVE", StringComparison.OrdinalIgnoreCase);
                             <tr class="h-[56px] hover:bg-surface-container-low transition-colors group @(!isActive ? "bg-surface-container-lowest/70" : "")">
                                 <td class="px-unit-5 py-2">
-                                    <span class="font-code-num text-code-num @(isActive ? "text-primary" : "text-secondary") font-semibold bg-surface-container px-2 py-1 rounded">@item.ProductCode</span>
+                                    <span class="font-code-num text-code-num @(isActive ? "text-primary" : "text-secondary") font-semibold bg-surface-container px-2 py-1 rounded inline-block max-w-[160px] truncate align-middle" title="@item.ProductCode">@item.ProductCode</span>
                                 </td>
                                 <td class="px-unit-4 py-2 font-body-md-medium text-body-md-medium max-w-xs break-words @(isActive ? "text-on-surface" : "text-secondary")" title="@item.ProductName">
                                     @(item.ProductName != null && item.ProductName.Length > 50 ? item.ProductName.Substring(0, 50) + "..." : item.ProductName)
                                 </td>
-                                <td class="px-unit-4 py-2 font-body-md text-body-md text-secondary whitespace-nowrap">
+                                <td class="px-unit-4 py-2 font-body-md text-body-md text-secondary max-w-[160px] truncate" title="@item.BranchName">
                                     @item.BranchName
                                 </td>
                                 <td class="px-unit-4 py-2 font-body-md text-body-md text-secondary whitespace-nowrap max-w-xs truncate" title="@item.CategoryName">

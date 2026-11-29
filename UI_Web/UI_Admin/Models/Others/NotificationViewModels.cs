@@ -122,7 +122,7 @@ public sealed class SendNotificationViewModel
     [Display(Name = "Notification title")]
     public string Title { get; set; } = string.Empty;
 
-    [Required]
+    [Required, StringLength(5000, ErrorMessage = "Message cannot exceed 5000 characters.")]
     [Display(Name = "Message")]
     public string Message { get; set; } = string.Empty;
 

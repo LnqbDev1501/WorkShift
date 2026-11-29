@@ -1,7 +1,10 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace WorkShiftManagement.BLL.DTOs.Admin.Request;
 
 public class CategoryListQuery
 {
+    [StringLength(200, ErrorMessage = "Search query cannot exceed 200 characters.")]
     public string? Search { get; set; }
     public string? Status { get; set; }
     public int? BranchId { get; set; }

@@ -8,6 +8,7 @@ public sealed class LoginViewModel
     private string _password = string.Empty;
 
     [Required, EmailAddress]
+    [StringLength(254, ErrorMessage = "Email cannot exceed 254 characters.")]
     public string Email
     {
         get => _email;
@@ -15,6 +16,7 @@ public sealed class LoginViewModel
     }
 
     [Required, DataType(DataType.Password)]
+    [StringLength(128, ErrorMessage = "Password cannot exceed 128 characters.")]
     public string Password
     {
         get => _password;

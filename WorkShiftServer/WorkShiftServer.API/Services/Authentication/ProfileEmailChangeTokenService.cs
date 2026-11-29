@@ -10,7 +10,7 @@ namespace WorkShiftServer.API.Services;
 /// </summary>
 public sealed class ProfileEmailChangeTokenService
 {
-    public static readonly TimeSpan TokenLifetime = TimeSpan.FromMinutes(3);
+    public static readonly TimeSpan TokenLifetime = TimeSpan.FromMinutes(15);
 
     private readonly ITimeLimitedDataProtector _protector;
 

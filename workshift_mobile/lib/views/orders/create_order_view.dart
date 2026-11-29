@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../models/orders/order_model.dart';
 import '../../models/catalog/product_model.dart';
 import '../../services/orders/staff_order_service.dart';
@@ -109,6 +110,24 @@ class _CreateOrderViewState extends State<CreateOrderView> {
         setState(() {});
         return;
       }
+      if (_items[i].noteController.text.trim().length > 500) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Item note cannot exceed 500 characters.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+        return;
+      }
+    }
+    if (_noteController.text.trim().length > 500) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Order note cannot exceed 500 characters.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
     }
     setState(() => _isLoading = true);
     try {
@@ -355,11 +374,15 @@ class _CreateOrderViewState extends State<CreateOrderView> {
                                         ],
                                       ),
                                     ),
-                                    Text(
-                                      formatCurrency(item.product!.price),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.primary,
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: Text(
+                                        formatCurrency(item.product!.price),
+                                        textAlign: TextAlign.right,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.primary,
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(width: 4),
@@ -390,6 +413,8 @@ class _CreateOrderViewState extends State<CreateOrderView> {
                             hintText: 'Special requests',
                             controller: item.noteController,
                             prefixIcon: Icons.note_alt_outlined,
+                            maxLength: 500,
+                            showCounter: true,
                             onChanged: (_) => setState(() {}),
                           ),
                           const SizedBox(height: 8),
@@ -431,6 +456,8 @@ class _CreateOrderViewState extends State<CreateOrderView> {
                   hintText: 'Special instructions, delivery info',
                   controller: _noteController,
                   prefixIcon: Icons.note_alt_outlined,
+                  maxLength: 500,
+                  showCounter: true,
                 ),
                 const SizedBox(height: 24),
                 Card(
@@ -515,6 +542,10 @@ class _CreateOrderViewState extends State<CreateOrderView> {
         TextFormField(
           initialValue: value.toString(),
           keyboardType: TextInputType.number,
+          inputFormatters: [
+            FilteringTextInputFormatter.digitsOnly,
+            LengthLimitingTextInputFormatter(6),
+          ],
           decoration: InputDecoration(
             errorText: error,
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -527,11 +558,13 @@ class _CreateOrderViewState extends State<CreateOrderView> {
           ),
           onChanged: (val) {
             final p = int.tryParse(val) ?? 0;
-            if (p >= min) onChanged(p);
+            if (p >= min && p <= 999999) onChanged(p);
           },
           validator: (val) {
             final p = int.tryParse(val ?? '');
-            if (p == null || p < min) return 'Invalid';
+            if (p == null || p < min || p > 999999) {
+              return 'Must be $min - 999,999';
+            }
             return null;
           },
         ),
@@ -553,8 +586,8 @@ class _ItemBuilder {
     if (productId == null) {
       ok = false;
     }
-    if (quantity < 1) {
-      quantityError = 'Must be ≥ 1';
+    if (quantity < 1 || quantity > 999999) {
+      quantityError = 'Must be 1 - 999,999';
       ok = false;
     } else {
       quantityError = null;
@@ -802,17 +835,27 @@ class _ProductPickerSheetState extends State<_ProductPickerSheet> {
                               ),
                               title: Text(
                                 product.productName,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontWeight: FontWeight.w600),
                               ),
                               subtitle: Text(
                                 product.categoryName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(color: AppColors.textSecondary),
                               ),
-                              trailing: Text(
-                                formatCurrency(product.price),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.primary,
+                              trailing: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 130),
+                                child: Text(
+                                  formatCurrency(product.price),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.right,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primary,
+                                  ),
                                 ),
                               ),
                               onTap: () => Navigator.pop(context, product),

@@ -244,6 +244,8 @@ public class ProductService : IProductService
 
         if (price < 1000m)
             throw new ArgumentException("Price must be at least 1,000 VND.");
+        if (price > 9999999999999999.99m)
+            throw new ArgumentException("Price cannot exceed 9,999,999,999,999,999.99 VND.");
         if (decimal.Round(price, 2) != price)
             throw new ArgumentException("Price cannot have more than 2 decimal places.");
 

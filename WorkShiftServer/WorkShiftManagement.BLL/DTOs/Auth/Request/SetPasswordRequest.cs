@@ -8,8 +8,10 @@ public class SetPasswordRequest
     private string _password = string.Empty;
 
     [Required(ErrorMessage = "Access token is required.")]
+    [StringLength(2048, ErrorMessage = "Access token is invalid.")]
     public string AccessToken { get; set; } = string.Empty;
 
+    [StringLength(128, ErrorMessage = "Current password cannot exceed 128 characters.")]
     [DataType(DataType.Password)]
     public string? CurrentPassword
     {

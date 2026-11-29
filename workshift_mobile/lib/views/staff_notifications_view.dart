@@ -185,6 +185,13 @@ class _StaffNotificationsViewState extends State<StaffNotificationsView> {
             color: AppColors.background,
             child: TextField(
               controller: _searchController,
+              maxLength: 200,
+              buildCounter: (
+                context, {
+                required currentLength,
+                required isFocused,
+                maxLength,
+              }) => null,
               onChanged: (value) {
                 setState(() {
                   _searchQuery = value;
