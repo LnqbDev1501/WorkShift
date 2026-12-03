@@ -354,17 +354,7 @@ public class ManagerAttendanceService : IManagerAttendanceService
             LateArrivalRequest = lateReqSummary,
             EarlyLeaveRequest = earlyReqSummary,
             LeaveRequest = leaveRequestSummary,
-            Penalties = att?.AttendancePenaltyRecords
-                .OrderByDescending(p => p.CreatedAt)
-                .Select(p => new AttendancePenaltyDto
-                {
-                    AttendancePenaltyId = p.AttendancePenaltyId,
-                    ViolationType = p.ViolationType,
-                    ViolationMinutes = p.ViolationMinutes,
-                    PenaltyAmount = p.PenaltyAmount,
-                    Status = p.Status,
-                    CreatedAt = p.CreatedAt
-                }).ToList() ?? new()
+            Penalties = new()
         };
     }
 

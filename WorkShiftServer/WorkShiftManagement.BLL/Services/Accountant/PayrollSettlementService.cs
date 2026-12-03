@@ -1,4 +1,4 @@
-﻿using WorkShiftManagement.BLL.DTOs.Accountant.PayrollSettlement;
+using WorkShiftManagement.BLL.DTOs.Accountant.PayrollSettlement;
 using WorkShiftManagement.BLL.Interfaces.Accountant;
 using WorkShiftManagement.DAL.Entities;
 using WorkShiftManagement.DAL.Interfaces.Accountant;
@@ -186,7 +186,7 @@ public sealed class PayrollSettlementService(IPayrollSettlementRepo repo, IPayro
             SourceDetailType = c.SourcePayrollDetail.Type,
             SourceDetailDescription = c.SourcePayrollDetail.Description,
             SourceDetailNote = c.SourcePayrollDetail.Note,
-            PenaltyId = c.SourcePayrollDetail.RewardPenaltyId ?? c.SourcePayrollDetail.AttendancePenaltyId,
+            PenaltyId = c.SourcePayrollDetail.RewardPenaltyId,
             SourceDeductionAmount = c.SourcePayrollDetail.Amount,
             SourceAppliedAmount = c.SourcePayrollDetail.AppliedAmount ?? 0,
             OriginalAmount = c.OriginalAmount,

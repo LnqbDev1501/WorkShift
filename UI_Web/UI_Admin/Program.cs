@@ -82,7 +82,6 @@ builder.Services.AddHttpClient<AttendanceRuleApiService>(client => client.Timeou
 builder.Services.AddHttpClient<EmployeeRequestApiService>(client => client.Timeout = TimeSpan.FromSeconds(20)).AddHttpMessageHandler<ApiBearerTokenHandler>();
 builder.Services.AddHttpClient<ManagerEmployeeRequestApiService>(client => client.Timeout = TimeSpan.FromSeconds(20)).AddHttpMessageHandler<ApiBearerTokenHandler>();
 builder.Services.AddHttpClient<StaffEmployeeRequestApiService>(client => client.Timeout = TimeSpan.FromSeconds(20)).AddHttpMessageHandler<ApiBearerTokenHandler>();
-builder.Services.AddHttpClient<AttendancePenaltyRuleApiService>(client => client.Timeout = TimeSpan.FromSeconds(15)).AddHttpMessageHandler<ApiBearerTokenHandler>();
 builder.Services.AddHttpClient<IVietMapService, VietMapService>(client => client.Timeout = TimeSpan.FromSeconds(10));
 
 var app = builder.Build();

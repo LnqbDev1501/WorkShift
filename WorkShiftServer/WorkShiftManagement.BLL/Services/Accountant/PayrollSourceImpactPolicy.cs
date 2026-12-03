@@ -12,7 +12,7 @@ public static class PayrollSourceImpactPolicy
         // Increasing work pay may change deduction allocation without changing its source.
         static string OtherSources(Payroll p) => JsonSerializer.Serialize(p.PayrollDetails.Where(d => d.Type != "WORK")
             .OrderBy(d => d.Type).ThenBy(d => d.ItemCode).Select(d => new { d.Type, d.ItemCode, d.RewardPenaltyId,
-                d.AttendancePenaltyId, d.CarryForwardId, d.Quantity, d.Rate, d.Multiplier, d.Amount }));
+                d.CarryForwardId, d.Quantity, d.Rate, d.Multiplier, d.Amount }));
         if (OtherSources(before) != OtherSources(after)) return false;
         // A coincident attendance edit is not authorized by a holiday/rate correction.
         if (before.TimesheetId != after.TimesheetId || before.TotalWorkHours != after.TotalWorkHours) return false;
@@ -44,7 +44,7 @@ public static class PayrollSourceImpactPolicy
     {
         static string Lines(Payroll p, string type) => JsonSerializer.Serialize(p.PayrollDetails.Where(d => d.Type == type)
             .OrderBy(d => d.ItemCode).Select(d => new { d.ItemCode, d.SalaryHistoryId, d.PublicHolidayId, d.HolidayPayRuleId,
-                d.RewardPenaltyId, d.AttendancePenaltyId, d.CarryForwardId, d.WorkFrom, d.WorkTo, d.Quantity, d.Rate, d.Multiplier, d.Amount, d.AppliedAmount }));
+                d.RewardPenaltyId, d.CarryForwardId, d.WorkFrom, d.WorkTo, d.Quantity, d.Rate, d.Multiplier, d.Amount, d.AppliedAmount }));
         var changes = new List<string>();
         foreach (var type in new[] { "WORK", "REWARD", "PENALTY", "ATTENDANCE_DEDUCTION", "CARRY_FORWARD_DEDUCTION" })
             if (Lines(before, type) != Lines(after, type)) changes.Add(type);

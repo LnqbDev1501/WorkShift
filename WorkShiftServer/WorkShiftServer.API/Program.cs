@@ -241,8 +241,6 @@ builder.Services.AddScoped<IWorkingTimeRuleRepo, WorkingTimeRuleRepo>();
 builder.Services.AddScoped<IWorkingTimeRuleService, WorkingTimeRuleService>();
 builder.Services.AddScoped<IAttendanceRuleRepo, AttendanceRuleRepo>();
 builder.Services.AddScoped<IAttendanceRuleService, AttendanceRuleService>();
-builder.Services.AddScoped<IAttendancePenaltyRuleRepo, AttendancePenaltyRuleRepo>();
-builder.Services.AddScoped<IAttendancePenaltyRuleService, AttendancePenaltyRuleService>();
 builder.Services.AddScoped<IRegionRepo, RegionRepo>();
 
 builder.Services.AddScoped<IEmployeeTypeRepo, EmployeeTypeRepo>();
@@ -421,13 +419,6 @@ try
     app.Services.GetRequiredService<IRecurringJobManager>()
         .AddOrUpdate<IAttendanceRuleService>(
             "attendance-rules-activation",
-            service => service.ActivateDueAsync(CancellationToken.None),
-            Cron.Hourly());
-
-    // attendance-penalty-rules-activation: 30 phút → 1 giờ
-    app.Services.GetRequiredService<IRecurringJobManager>()
-        .AddOrUpdate<IAttendancePenaltyRuleService>(
-            "attendance-penalty-rules-activation",
             service => service.ActivateDueAsync(CancellationToken.None),
             Cron.Hourly());
 

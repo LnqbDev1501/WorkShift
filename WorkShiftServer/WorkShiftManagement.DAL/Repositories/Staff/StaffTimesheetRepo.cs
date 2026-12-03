@@ -138,15 +138,7 @@ public sealed class StaffTimesheetRepo : IStaffTimesheetRepo
                         ChargeableEarlyLeaveMinutes = a.Attendance.ChargeableEarlyLeaveMinutes,
                         LateArrivalRequestId = a.Attendance.LateArrivalRequestId,
                         EarlyLeaveRequestId = a.Attendance.EarlyLeaveRequestId,
-                        AttendancePenaltyRecords = a.Attendance.AttendancePenaltyRecords.OrderByDescending(p => p.CreatedAt).Select(p => new StaffAttendancePenaltyReadModel
-                        {
-                            AttendancePenaltyId = p.AttendancePenaltyId,
-                            ViolationType = p.ViolationType,
-                            ViolationMinutes = p.ViolationMinutes,
-                            PenaltyAmount = p.PenaltyAmount,
-                            Status = p.Status,
-                            CreatedAt = p.CreatedAt
-                        }).ToList()
+                        AttendancePenaltyRecords = new List<StaffAttendancePenaltyReadModel>()
                     }
                 }
             }).ToListAsync(cancellationToken);
@@ -323,7 +315,6 @@ public sealed class StaffTimesheetRepo : IStaffTimesheetRepo
 
         var assignments = await _context.ShiftAssignments
             .Include(a => a.Attendance)
-                .ThenInclude(att => att!.AttendancePenaltyRecords)
             .Include(a => a.Shift)
             .Where(a => a.UserId == staffId &&
                         a.Shift.ScheduleWeekId == scheduleWeekId &&
@@ -373,13 +364,6 @@ public sealed class StaffTimesheetRepo : IStaffTimesheetRepo
 
             var branch = await _context.Branches.FindAsync(new object[] { week.BranchId }, cancellationToken);
 
-            var activePenaltyRule = await _context.AttendancePenaltyRules
-                .Include(r => r.AttendancePenaltyLevels)
-                .Where(r => r.Status == "ACTIVE" || r.Status == "PUBLISHED")
-                .OrderByDescending(r => r.Status == "ACTIVE")
-                .ThenByDescending(r => r.EffectiveFrom)
-                .FirstOrDefaultAsync(cancellationToken);
-
             var snapshotObj = new
             {
                 AttendanceRule = new
@@ -392,19 +376,6 @@ public sealed class StaffTimesheetRepo : IStaffTimesheetRepo
                     activeRule.CheckOutAfterMinutes,
                     activeRule.MaxAttendanceDistanceMeters
                 },
-                AttendancePenaltyRule = activePenaltyRule != null ? new
-                {
-                    activePenaltyRule.PenaltyRuleId,
-                    activePenaltyRule.RuleName,
-                    PenaltyLevels = activePenaltyRule.AttendancePenaltyLevels.Select(l => new
-                    {
-                        l.PenaltyLevelId,
-                        l.ViolationType,
-                        l.FromMinutes,
-                        l.ToMinutes,
-                        l.PenaltyAmount
-                    }).ToList()
-                } : null,
                 SnapshottedAt = now
             };
             string initialRuleSnapshot = JsonSerializer.Serialize(snapshotObj);
@@ -653,8 +624,6 @@ public sealed class StaffTimesheetRepo : IStaffTimesheetRepo
             .Include(r => r.Attendance)
                 .ThenInclude(a => a.Assignment)
                     .ThenInclude(ass => ass.Shift)
-            .Include(r => r.Attendance)
-                .ThenInclude(a => a.AttendancePenaltyRecords)
             .FirstOrDefaultAsync(r => r.AdjustmentRequestId == adjustmentRequestId && r.UserId == staffId, cancellationToken);
 
         if (request == null)
@@ -799,18 +768,6 @@ public sealed class StaffTimesheetRepo : IStaffTimesheetRepo
         if (attendance.ExcusedEarlyLeaveMinutes != 0) { attendance.ExcusedEarlyLeaveMinutes = 0; changed = true; }
         if (attendance.ChargeableEarlyLeaveMinutes != 0) { attendance.ChargeableEarlyLeaveMinutes = 0; changed = true; }
         if (attendance.CompletedAt.HasValue) { attendance.CompletedAt = null; changed = true; }
-
-        if (attendance.AttendancePenaltyRecords != null)
-        {
-            foreach (var penalty in attendance.AttendancePenaltyRecords)
-            {
-                if (string.Equals(penalty.Status, "APPLIED", StringComparison.OrdinalIgnoreCase))
-                {
-                    penalty.Status = "CANCELLED";
-                    changed = true;
-                }
-            }
-        }
 
         if (changed)
         {

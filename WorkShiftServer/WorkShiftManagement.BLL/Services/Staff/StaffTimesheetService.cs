@@ -255,17 +255,7 @@ public sealed class StaffTimesheetService : IStaffTimesheetService
                 CheckInLockReason = checkInLockReason,
                 IsCheckOutLocked = isCheckOutLocked,
                 CheckOutLockReason = checkOutLockReason,
-                Penalties = att?.AttendancePenaltyRecords
-                    .OrderByDescending(p => p.CreatedAt)
-                    .Select(p => new StaffShiftAttendancePenaltyDto
-                    {
-                        AttendancePenaltyId = p.AttendancePenaltyId,
-                        ViolationType = p.ViolationType,
-                        ViolationMinutes = p.ViolationMinutes,
-                        PenaltyAmount = p.PenaltyAmount,
-                        Status = p.Status,
-                        CreatedAt = p.CreatedAt
-                    }).ToList() ?? new()
+                Penalties = new()
             };
         }).ToList();
 

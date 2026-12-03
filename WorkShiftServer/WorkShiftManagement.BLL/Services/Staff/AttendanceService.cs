@@ -103,45 +103,8 @@ public class AttendanceService : IAttendanceService
         return snapshot;
     }
 
-    private async Task<CachedAttendancePenaltyRule?> GetCachedActiveAttendancePenaltyRuleAsync(CancellationToken cancellationToken)
-    {
-        if (_memoryCache != null &&
-            _memoryCache.TryGetValue(WorkShiftCacheKeys.ActiveAttendancePenaltyRule, out CachedAttendancePenaltyRule? cached) &&
-            cached != null)
-        {
-            return cached;
-        }
-
-        var penaltyRule = await _attendanceRepo.GetActiveAttendancePenaltyRuleWithLevelsAsync(cancellationToken);
-        if (penaltyRule == null)
-        {
-            return null;
-        }
-
-        var levels = Array.AsReadOnly(penaltyRule.AttendancePenaltyLevels
-            .Select(l => new CachedAttendancePenaltyLevel(
-                l.PenaltyLevelId,
-                l.ViolationType,
-                l.FromMinutes,
-                l.ToMinutes,
-                l.PenaltyAmount))
-            .ToArray());
-
-        var snapshot = new CachedAttendancePenaltyRule(
-            penaltyRule.PenaltyRuleId,
-            penaltyRule.RuleName,
-            penaltyRule.EffectiveFrom,
-            penaltyRule.EffectiveTo,
-            penaltyRule.Status,
-            levels);
-
-        _memoryCache?.Set(WorkShiftCacheKeys.ActiveAttendancePenaltyRule, snapshot, WorkShiftCacheKeys.DefaultTtl);
-        return snapshot;
-    }
-
     private static string BuildRuleSnapshotJson(
         CachedAttendanceRule rule,
-        CachedAttendancePenaltyRule? penaltyRule,
         DateTime snapshottedAt)
     {
         var ruleSnapshotObj = new
@@ -159,22 +122,6 @@ public class AttendanceService : IAttendanceService
                 rule.EffectiveTo,
                 rule.Status
             },
-            AttendancePenaltyRule = penaltyRule != null ? new
-            {
-                penaltyRule.PenaltyRuleId,
-                penaltyRule.RuleName,
-                penaltyRule.EffectiveFrom,
-                penaltyRule.EffectiveTo,
-                penaltyRule.Status,
-                PenaltyLevels = penaltyRule.Levels.Select(l => new
-                {
-                    l.PenaltyLevelId,
-                    l.ViolationType,
-                    l.FromMinutes,
-                    l.ToMinutes,
-                    l.PenaltyAmount
-                }).ToList()
-            } : null,
             SnapshottedAt = snapshottedAt
         };
         return JsonSerializer.Serialize(ruleSnapshotObj);
@@ -277,18 +224,6 @@ public class AttendanceService : IAttendanceService
         if (attendance.ChargeableEarlyLeaveMinutes != 0) { attendance.ChargeableEarlyLeaveMinutes = 0; changed = true; }
         if (attendance.CompletedAt.HasValue) { attendance.CompletedAt = null; changed = true; }
 
-        if (attendance.AttendancePenaltyRecords != null)
-        {
-            foreach (var penalty in attendance.AttendancePenaltyRecords)
-            {
-                if (string.Equals(penalty.Status, "APPLIED", StringComparison.OrdinalIgnoreCase))
-                {
-                    penalty.Status = "CANCELLED";
-                    changed = true;
-                }
-            }
-        }
-
         if (changed)
         {
             attendance.UpdatedAt = nowUtc;
@@ -306,7 +241,6 @@ public class AttendanceService : IAttendanceService
             return 0;
         }
 
-        var penaltyRule = await GetCachedActiveAttendancePenaltyRuleAsync(cancellationToken);
         var nowUtc = DateTime.UtcNow;
         var candidates = await _attendanceRepo.GetExpiredAssignmentsPendingFinalizationAsync(nowUtc, cancellationToken);
         if (candidates.Count == 0)
@@ -316,7 +250,7 @@ public class AttendanceService : IAttendanceService
 
         var assignmentIds = candidates.Select(c => c.AssignmentId).Distinct().ToList();
         var approvedLates = await _attendanceRepo.GetApprovedLateArrivalsForAssignmentsAsync(assignmentIds, cancellationToken);
-        var ruleSnapshotJson = BuildRuleSnapshotJson(rule, penaltyRule, nowUtc);
+        var ruleSnapshotJson = BuildRuleSnapshotJson(rule, nowUtc);
 
         int ProcessBatch(
             List<ShiftAssignment> items,
@@ -438,7 +372,6 @@ public class AttendanceService : IAttendanceService
 
         var rule = await GetCachedActiveAttendanceRuleAsync(cancellationToken)
             ?? throw new InvalidOperationException("No active attendance rule is configured in the system.");
-        var penaltyRule = await GetCachedActiveAttendancePenaltyRuleAsync(cancellationToken);
 
         var assignmentIds = assignments.Select(a => a.AssignmentId).Distinct().ToList();
         var approvedLates = await _attendanceRepo.GetApprovedLateArrivalsForAssignmentsAsync(assignmentIds, cancellationToken);
@@ -580,7 +513,7 @@ public class AttendanceService : IAttendanceService
 
                 if (canMutateDb && assignment.Attendance == null && nowUtc > shiftEndUtc && nowUtc > cutoffTimeUtc)
                 {
-                    ruleSnapshotJson ??= BuildRuleSnapshotJson(rule, penaltyRule, nowUtc);
+                    ruleSnapshotJson ??= BuildRuleSnapshotJson(rule, nowUtc);
                     var absentAtt = CreateAbsentAttendance(assignment, rule, ruleSnapshotJson, nowUtc);
                     _attendanceRepo.AddAttendance(absentAtt);
                     assignment.Attendance = absentAtt;
@@ -656,7 +589,6 @@ public class AttendanceService : IAttendanceService
 
         var rule = await GetCachedActiveAttendanceRuleAsync(cancellationToken)
             ?? throw new InvalidOperationException("No active attendance rule is configured in the system.");
-        var penaltyRule = await GetCachedActiveAttendancePenaltyRuleAsync(cancellationToken);
 
         var assignmentIds = assignments.Select(a => a.AssignmentId).Distinct().ToList();
         var approvedLates = await _attendanceRepo.GetApprovedLateArrivalsForAssignmentsAsync(assignmentIds, cancellationToken);
@@ -792,7 +724,7 @@ public class AttendanceService : IAttendanceService
 
                         if (canMutateDb && attendance == null && nowUtc > shiftEndUtc && nowUtc > cutoffTimeUtc)
                         {
-                            ruleSnapshotJson ??= BuildRuleSnapshotJson(rule, penaltyRule, nowUtc);
+                            ruleSnapshotJson ??= BuildRuleSnapshotJson(rule, nowUtc);
                             var absentAtt = CreateAbsentAttendance(assignment, rule, ruleSnapshotJson, nowUtc);
                             _attendanceRepo.AddAttendance(absentAtt);
                             assignment.Attendance = absentAtt;
@@ -1042,17 +974,7 @@ public class AttendanceService : IAttendanceService
             EarlyLeaveRequest = earlyReqSummary,
             LeaveRequest = leaveRequestSummary,
             TimesheetAdjustment = timesheetAdjSummary,
-            Penalties = att?.AttendancePenaltyRecords?
-                .OrderByDescending(p => p.CreatedAt)
-                .Select(p => new AttendancePenaltyDto
-                {
-                    AttendancePenaltyId = p.AttendancePenaltyId,
-                    ViolationType = p.ViolationType,
-                    ViolationMinutes = p.ViolationMinutes,
-                    PenaltyAmount = p.PenaltyAmount,
-                    Status = p.Status,
-                    CreatedAt = p.CreatedAt
-                }).ToList() ?? new()
+            Penalties = new()
         };
     }
 
@@ -1265,8 +1187,6 @@ public class AttendanceService : IAttendanceService
         var rule = await GetCachedActiveAttendanceRuleAsync(cancellationToken)
             ?? throw new InvalidOperationException("No active attendance rule is configured in the system.");
 
-        var penaltyRule = await GetCachedActiveAttendancePenaltyRuleAsync(cancellationToken);
-
         var nowUtc = DateTime.UtcNow;
         var shiftStartUtc = shift.ScheduledStartAt;
         var shiftEndUtc = shift.ScheduledEndAt;
@@ -1431,7 +1351,7 @@ public class AttendanceService : IAttendanceService
             : 1.0000m;
 
         // 7. Serialize Rule Snapshot JSON
-        string ruleSnapshotJson = BuildRuleSnapshotJson(rule, penaltyRule, DateTime.UtcNow);
+        string ruleSnapshotJson = BuildRuleSnapshotJson(rule, DateTime.UtcNow);
 
         // 8. Execute DB Transaction
         await using var transaction = await _attendanceRepo.BeginTransactionAsync(cancellationToken);
@@ -1478,28 +1398,6 @@ public class AttendanceService : IAttendanceService
                 CreatedAt = nowUtc,
                 UpdatedAt = nowUtc
             };
-
-            if (chargeableLateMinutes > 0 && penaltyRule != null)
-            {
-                var matchedLevel = penaltyRule.Levels
-                    .FirstOrDefault(l => l.ViolationType == "LATE" &&
-                                         chargeableLateMinutes >= l.FromMinutes &&
-                                         (!l.ToMinutes.HasValue || chargeableLateMinutes <= l.ToMinutes.Value));
-
-                if (matchedLevel != null)
-                {
-                    attendance.AttendancePenaltyRecords.Add(new AttendancePenaltyRecord
-                    {
-                        PenaltyRuleId = penaltyRule.PenaltyRuleId,
-                        PenaltyLevelId = matchedLevel.PenaltyLevelId,
-                        ViolationType = "LATE",
-                        ViolationMinutes = chargeableLateMinutes,
-                        PenaltyAmount = matchedLevel.PenaltyAmount,
-                        Status = "APPLIED",
-                        CreatedAt = nowUtc
-                    });
-                }
-            }
 
             await _attendanceRepo.CreateAttendanceAsync(attendance, cancellationToken);
 
@@ -1727,27 +1625,6 @@ public class AttendanceService : IAttendanceService
         int checkOutGraceMinutes = snapshot?.AttendanceRule?.CheckOutGraceMinutes ?? fallbackRule?.CheckOutGraceMinutes ?? 0;
         int maxDistanceMeters = snapshot?.AttendanceRule?.MaxAttendanceDistanceMeters ?? fallbackRule?.MaxAttendanceDistanceMeters ?? 100;
 
-        int? penaltyRuleId = snapshot?.AttendancePenaltyRule?.PenaltyRuleId;
-        List<AttendancePenaltyLevelSnapshotItem>? penaltyLevels = snapshot?.AttendancePenaltyRule?.PenaltyLevels;
-
-        // If snapshot had no penalty rule, fallback to current active penalty rule
-        if (penaltyRuleId == null || penaltyLevels == null)
-        {
-            var fallbackPenalty = await GetCachedActiveAttendancePenaltyRuleAsync(cancellationToken);
-            if (fallbackPenalty != null)
-            {
-                penaltyRuleId = fallbackPenalty.PenaltyRuleId;
-                penaltyLevels = fallbackPenalty.Levels.Select(l => new AttendancePenaltyLevelSnapshotItem
-                {
-                    PenaltyLevelId = l.PenaltyLevelId,
-                    ViolationType = l.ViolationType,
-                    FromMinutes = l.FromMinutes,
-                    ToMinutes = l.ToMinutes,
-                    PenaltyAmount = l.PenaltyAmount
-                }).ToList();
-            }
-        }
-
         var nowUtc = DateTime.UtcNow;
 
         // Anti-accidental click guard
@@ -1934,28 +1811,6 @@ public class AttendanceService : IAttendanceService
             attendance.ChargeableEarlyLeaveMinutes = chargeableEarlyLeaveMinutes;
             attendance.CompletedAt = nowUtc;
             attendance.UpdatedAt = nowUtc;
-
-            if (chargeableEarlyLeaveMinutes > 0 && penaltyRuleId.HasValue && penaltyLevels != null)
-            {
-                var matchedLevel = penaltyLevels
-                    .FirstOrDefault(l => l.ViolationType == "EARLY_LEAVE" &&
-                                         chargeableEarlyLeaveMinutes >= l.FromMinutes &&
-                                         (!l.ToMinutes.HasValue || chargeableEarlyLeaveMinutes <= l.ToMinutes.Value));
-
-                if (matchedLevel != null)
-                {
-                    attendance.AttendancePenaltyRecords.Add(new AttendancePenaltyRecord
-                    {
-                        PenaltyRuleId = penaltyRuleId.Value,
-                        PenaltyLevelId = matchedLevel.PenaltyLevelId,
-                        ViolationType = "EARLY_LEAVE",
-                        ViolationMinutes = chargeableEarlyLeaveMinutes,
-                        PenaltyAmount = matchedLevel.PenaltyAmount,
-                        Status = "APPLIED",
-                        CreatedAt = nowUtc
-                    });
-                }
-            }
 
             assignment.Status = "COMPLETED";
             assignment.UpdatedAt = nowUtc;

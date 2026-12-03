@@ -512,7 +512,6 @@ public static class PayrollPeriodExcelReport
                     if (d.PublicHolidayId.HasValue) sources.Add($"Holiday #{d.PublicHolidayId}");
                     if (d.HolidayPayRuleId.HasValue) sources.Add($"Rule #{d.HolidayPayRuleId}");
                     if (d.RewardPenaltyId.HasValue) sources.Add($"Reward/Penalty #{d.RewardPenaltyId}");
-                    if (d.AttendancePenaltyId.HasValue) sources.Add($"Attendance #{d.AttendancePenaltyId}");
                     if (d.CarryForwardId.HasValue) sources.Add($"CF #{d.CarryForwardId}");
 
                     ws.Cell(currentRow, 11).Value = sources.Count > 0 ? string.Join(" | ", sources) : "—";
@@ -708,7 +707,6 @@ public static class PayrollPeriodExcelReport
 
                 string sourceRef = "—";
                 if (d.RewardPenaltyId.HasValue) sourceRef = $"Reward/Penalty #{d.RewardPenaltyId}";
-                else if (d.AttendancePenaltyId.HasValue) sourceRef = $"Attendance Penalty #{d.AttendancePenaltyId}";
                 else if (d.CarryForwardId.HasValue) sourceRef = $"Carry Forward #{d.CarryForwardId}";
 
                 string appStatus;

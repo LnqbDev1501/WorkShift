@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace WorkShiftManagement.DAL.Entities;
@@ -23,8 +23,6 @@ public partial class PayrollDetail
 
     public int? RewardPenaltyId { get; set; }
 
-    public int? AttendancePenaltyId { get; set; }
-
     public DateOnly? WorkFrom { get; set; }
 
     public DateOnly? WorkTo { get; set; }
@@ -46,8 +44,6 @@ public partial class PayrollDetail
     public decimal? AppliedAmount { get; set; }
 
     public int? CarryForwardId { get; set; }
-
-    public virtual AttendancePenaltyRecord? AttendancePenalty { get; set; }
 
     public virtual PayrollCarryForwardDeduction? CarryForward { get; set; }
 

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 
 namespace WorkShiftManagement.DAL.Entities;
@@ -88,8 +88,6 @@ public partial class Attendance
     public virtual ShiftAssignment Assignment { get; set; } = null!;
 
     public virtual ICollection<AttendanceAdjustmentHistory> AttendanceAdjustmentHistories { get; set; } = new List<AttendanceAdjustmentHistory>();
-
-    public virtual ICollection<AttendancePenaltyRecord> AttendancePenaltyRecords { get; set; } = new List<AttendancePenaltyRecord>();
 
     public virtual AttendanceRule AttendanceRule { get; set; } = null!;
 

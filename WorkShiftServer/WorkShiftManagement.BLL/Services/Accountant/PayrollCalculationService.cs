@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using WorkShiftManagement.BLL.DTOs.Accountant.PayrollCalculation;
 using WorkShiftManagement.BLL.DTOs.Admin.Response;
 using WorkShiftManagement.BLL.Interfaces.Accountant;
@@ -77,10 +77,6 @@ public sealed class PayrollCalculationService(IPayrollCalculationRepo repo) : IP
                 Status = a.Attendance?.Status ?? "MISSING_ATTENDANCE", WorkDate = DateOnly.FromDateTime(a.Shift.ScheduledStartAt.AddHours(7)),
                 StartAt = a.Shift.ScheduledStartAt, EndAt = a.Shift.ScheduledEndAt,
                 CheckIn = a.Attendance?.CheckInTime, CheckOut = a.Attendance?.CheckOutTime, Minutes = a.Attendance?.ActualWorkingMinutes });
-            foreach (var penalty in (a.Attendance?.AttendancePenaltyRecords ?? [])
-                .Where(p => string.Equals(p.Status, "APPLIED", StringComparison.OrdinalIgnoreCase)))
-                result.Sources.Add(new() { Type = "ATTENDANCE_DEDUCTION", SourceId = penalty.AttendancePenaltyId,
-                    Description = penalty.ViolationType, Amount = penalty.PenaltyAmount, Status = penalty.Status });
         }
         foreach (var salary in input.Salaries.Where(s => s.UserId == userId).OrderBy(s => s.EffectiveFrom))
             result.Sources.Add(new() { Type = "SALARY", SourceId = salary.SalaryHistoryId, Description = salary.Reason ?? "Hourly salary rate",
@@ -221,7 +217,7 @@ public sealed class PayrollCalculationService(IPayrollCalculationRepo repo) : IP
             WorkFrom = d.WorkFrom, WorkTo = d.WorkTo, Quantity = d.Quantity, Rate = d.Rate, Multiplier = d.Multiplier,
             Amount = d.Amount, AppliedAmount = d.AppliedAmount, SalaryHistoryId = d.SalaryHistoryId,
             PublicHolidayId = d.PublicHolidayId, HolidayPayRuleId = d.HolidayPayRuleId,
-            RewardPenaltyId = d.RewardPenaltyId, AttendancePenaltyId = d.AttendancePenaltyId,
+            RewardPenaltyId = d.RewardPenaltyId, AttendancePenaltyId = null,
             CarryForwardId = d.CarryForwardId, DisplayOrder = d.DisplayOrder, Note = d.Note
         }).ToList();
 }

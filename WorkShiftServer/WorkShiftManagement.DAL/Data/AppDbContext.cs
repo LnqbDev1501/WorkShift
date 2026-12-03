@@ -20,12 +20,6 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<AttendanceAdjustmentHistory> AttendanceAdjustmentHistories { get; set; }
 
-    public virtual DbSet<AttendancePenaltyLevel> AttendancePenaltyLevels { get; set; }
-
-    public virtual DbSet<AttendancePenaltyRecord> AttendancePenaltyRecords { get; set; }
-
-    public virtual DbSet<AttendancePenaltyRule> AttendancePenaltyRules { get; set; }
-
     public virtual DbSet<AttendanceRule> AttendanceRules { get; set; }
 
     public virtual DbSet<AuditLog> AuditLogs { get; set; }
@@ -324,132 +318,6 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.AttendanceId)
                 .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("attendance_adjustment_histories_attendance_id_fkey");
-        });
-
-        modelBuilder.Entity<AttendancePenaltyLevel>(entity =>
-        {
-            entity.HasKey(e => e.PenaltyLevelId).HasName("attendance_penalty_levels_pkey");
-
-            entity.ToTable("attendance_penalty_levels");
-
-            entity.HasIndex(e => new { e.PenaltyRuleId, e.ViolationType, e.FromMinutes, e.ToMinutes }, "ix_penalty_levels_lookup");
-
-            entity.HasIndex(e => new { e.PenaltyRuleId, e.ViolationType, e.FromMinutes }, "uq_penalty_level_start").IsUnique();
-
-            entity.Property(e => e.PenaltyLevelId).HasColumnName("penalty_level_id");
-            entity.Property(e => e.CreatedAt)
-                .HasDefaultValueSql("now()")
-                .HasColumnName("created_at");
-            entity.Property(e => e.FromMinutes).HasColumnName("from_minutes");
-            entity.Property(e => e.PenaltyAmount)
-                .HasPrecision(18, 2)
-                .HasColumnName("penalty_amount");
-            entity.Property(e => e.PenaltyRuleId).HasColumnName("penalty_rule_id");
-            entity.Property(e => e.ToMinutes).HasColumnName("to_minutes");
-            entity.Property(e => e.UpdatedAt)
-                .HasDefaultValueSql("now()")
-                .HasColumnName("updated_at");
-            entity.Property(e => e.ViolationType)
-                .HasMaxLength(20)
-                .HasColumnName("violation_type");
-
-            entity.HasOne(d => d.PenaltyRule).WithMany(p => p.AttendancePenaltyLevels)
-                .HasForeignKey(d => d.PenaltyRuleId)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName("attendance_penalty_levels_penalty_rule_id_fkey");
-        });
-
-        modelBuilder.Entity<AttendancePenaltyRecord>(entity =>
-        {
-            entity.HasKey(e => e.AttendancePenaltyId).HasName("attendance_penalty_records_pkey");
-
-            entity.ToTable("attendance_penalty_records");
-
-            entity.HasIndex(e => new { e.AttendanceId, e.ViolationType }, "uq_attendance_penalty_type_applied")
-                .IsUnique()
-                .HasFilter("((status)::text = 'APPLIED'::text)");
-
-            entity.Property(e => e.AttendancePenaltyId).HasColumnName("attendance_penalty_id");
-            entity.Property(e => e.AttendanceId).HasColumnName("attendance_id");
-            entity.Property(e => e.CreatedAt)
-                .HasDefaultValueSql("now()")
-                .HasColumnName("created_at");
-            entity.Property(e => e.PenaltyAmount)
-                .HasPrecision(18, 2)
-                .HasColumnName("penalty_amount");
-            entity.Property(e => e.PenaltyLevelId).HasColumnName("penalty_level_id");
-            entity.Property(e => e.PenaltyRuleId).HasColumnName("penalty_rule_id");
-            entity.Property(e => e.Status)
-                .HasMaxLength(20)
-                .HasDefaultValueSql("'APPLIED'::character varying")
-                .HasColumnName("status");
-            entity.Property(e => e.ViolationMinutes).HasColumnName("violation_minutes");
-            entity.Property(e => e.ViolationType)
-                .HasMaxLength(20)
-                .HasColumnName("violation_type");
-
-            entity.HasOne(d => d.Attendance).WithMany(p => p.AttendancePenaltyRecords)
-                .HasForeignKey(d => d.AttendanceId)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName("attendance_penalty_records_attendance_id_fkey");
-
-            entity.HasOne(d => d.PenaltyLevel).WithMany(p => p.AttendancePenaltyRecords)
-                .HasForeignKey(d => d.PenaltyLevelId)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName("attendance_penalty_records_penalty_level_id_fkey");
-
-            entity.HasOne(d => d.PenaltyRule).WithMany(p => p.AttendancePenaltyRecords)
-                .HasForeignKey(d => d.PenaltyRuleId)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName("attendance_penalty_records_penalty_rule_id_fkey");
-        });
-
-        modelBuilder.Entity<AttendancePenaltyRule>(entity =>
-        {
-            entity.HasKey(e => e.PenaltyRuleId).HasName("attendance_penalty_rules_pkey");
-
-            entity.ToTable("attendance_penalty_rules");
-
-            entity.HasIndex(e => new { e.Status, e.EffectiveFrom }, "ix_attendance_penalty_rules_due").HasFilter("((status)::text = 'SCHEDULED'::text)");
-
-            entity.Property(e => e.PenaltyRuleId).HasColumnName("penalty_rule_id");
-            entity.Property(e => e.CancellationReason).HasColumnName("cancellation_reason");
-            entity.Property(e => e.CancelledAt).HasColumnName("cancelled_at");
-            entity.Property(e => e.CancelledBy).HasColumnName("cancelled_by");
-            entity.Property(e => e.CreatedAt)
-                .HasDefaultValueSql("now()")
-                .HasColumnName("created_at");
-            entity.Property(e => e.CreatedBy).HasColumnName("created_by");
-            entity.Property(e => e.Description).HasColumnName("description");
-            entity.Property(e => e.EffectiveFrom).HasColumnName("effective_from");
-            entity.Property(e => e.EffectiveTo).HasColumnName("effective_to");
-            entity.Property(e => e.PublishedAt).HasColumnName("published_at");
-            entity.Property(e => e.PublishedBy).HasColumnName("published_by");
-            entity.Property(e => e.RuleName)
-                .HasMaxLength(150)
-                .HasColumnName("rule_name");
-            entity.Property(e => e.Status)
-                .HasMaxLength(20)
-                .HasDefaultValueSql("'DRAFT'::character varying")
-                .HasColumnName("status");
-            entity.Property(e => e.UpdatedAt)
-                .HasDefaultValueSql("now()")
-                .HasColumnName("updated_at");
-
-            entity.HasOne(d => d.CancelledByNavigation).WithMany(p => p.AttendancePenaltyRuleCancelledByNavigations)
-                .HasForeignKey(d => d.CancelledBy)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName("attendance_penalty_rules_cancelled_by_fkey");
-
-            entity.HasOne(d => d.CreatedByNavigation).WithMany(p => p.AttendancePenaltyRuleCreatedByNavigations)
-                .HasForeignKey(d => d.CreatedBy)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName("attendance_penalty_rules_created_by_fkey");
-
-            entity.HasOne(d => d.PublishedByNavigation).WithMany(p => p.AttendancePenaltyRulePublishedByNavigations)
-                .HasForeignKey(d => d.PublishedBy)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName("attendance_penalty_rules_published_by_fkey");
         });
 
         modelBuilder.Entity<AttendanceRule>(entity =>
@@ -1619,14 +1487,9 @@ public partial class AppDbContext : DbContext
                 .IsUnique()
                 .HasFilter("(reward_penalty_id IS NOT NULL)");
 
-            entity.HasIndex(e => new { e.PayrollId, e.AttendancePenaltyId }, "uq_payroll_detail_attendance_penalty")
-                .IsUnique()
-                .HasFilter("(attendance_penalty_id IS NOT NULL)");
-
             entity.Property(e => e.PayrollDetailId).HasColumnName("payroll_detail_id");
             entity.Property(e => e.Amount).HasColumnName("amount");
             entity.Property(e => e.AppliedAmount).HasColumnName("applied_amount");
-            entity.Property(e => e.AttendancePenaltyId).HasColumnName("attendance_penalty_id");
             entity.Property(e => e.CarryForwardId).HasColumnName("carry_forward_id");
             entity.Property(e => e.CreatedAt)
                 .HasDefaultValueSql("now()")
@@ -1658,11 +1521,6 @@ public partial class AppDbContext : DbContext
                 .HasColumnName("type");
             entity.Property(e => e.WorkFrom).HasColumnName("work_from");
             entity.Property(e => e.WorkTo).HasColumnName("work_to");
-
-            entity.HasOne(d => d.AttendancePenalty).WithMany(p => p.PayrollDetails)
-                .HasForeignKey(d => d.AttendancePenaltyId)
-                .OnDelete(DeleteBehavior.Restrict)
-                .HasConstraintName("payroll_details_attendance_penalty_id_fkey");
 
             entity.HasOne(d => d.CarryForward).WithMany(p => p.PayrollDetails)
                 .HasForeignKey(d => d.CarryForwardId)
