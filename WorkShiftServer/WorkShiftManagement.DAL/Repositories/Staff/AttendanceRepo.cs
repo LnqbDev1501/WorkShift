@@ -148,7 +148,6 @@ public class AttendanceRepo : IAttendanceRepo
                     .ThenInclude(w => w.Branch)
             .Include(a => a.User)
             .Include(a => a.Attendance)
-                .ThenInclude(att => att!.AttendancePenaltyRecords)
             .Where(a =>
                 a.UserId == userId &&
                 (a.Status == "ASSIGNED" || a.Status == "IN_PROGRESS" || a.Status == "COMPLETED") &&
@@ -171,7 +170,6 @@ public class AttendanceRepo : IAttendanceRepo
                     .ThenInclude(w => w.Branch)
             .Include(a => a.User)
             .Include(a => a.Attendance)
-                .ThenInclude(att => att!.AttendancePenaltyRecords)
             .Where(a =>
                 a.UserId == userId &&
                 a.Shift.Status != "CANCELLED" &&
@@ -190,7 +188,6 @@ public class AttendanceRepo : IAttendanceRepo
                 .ThenInclude(s => s.ScheduleWeek)
                     .ThenInclude(w => w.Branch)
             .Include(sa => sa.Attendance)
-                .ThenInclude(att => att!.AttendancePenaltyRecords)
             .Where(sa =>
                 sa.Status != "CANCELLED" &&
                 sa.Shift.Status != "CANCELLED" &&
@@ -206,8 +203,7 @@ public class AttendanceRepo : IAttendanceRepo
                      (!sa.Attendance.CheckInTime.HasValue || !sa.Attendance.CheckOutTime.HasValue) &&
                      (sa.Attendance.ActualWorkingMinutes != 0 ||
                       sa.Attendance.TotalLateMinutes != 0 ||
-                      sa.Attendance.TotalEarlyLeaveMinutes != 0 ||
-                      sa.Attendance.AttendancePenaltyRecords.Any(p => p.Status == "APPLIED")))
+                      sa.Attendance.TotalEarlyLeaveMinutes != 0))
                 ) &&
                 (sa.Shift.ScheduleWeek.PayrollPeriod == null ||
                  !sa.Shift.ScheduleWeek.PayrollPeriod.Timesheets.Any(t =>
@@ -396,8 +392,6 @@ public class AttendanceRepo : IAttendanceRepo
             .Include(sa => sa.Attendance)
                 .ThenInclude(a => a!.CheckOutFaceSession)
             .Include(sa => sa.Attendance)
-                .ThenInclude(a => a!.AttendancePenaltyRecords)
-            .Include(sa => sa.Attendance)
                 .ThenInclude(a => a!.LateArrivalRequest)
                     .ThenInclude(r => r!.Request)
             .Include(sa => sa.Attendance)
@@ -419,7 +413,6 @@ public class AttendanceRepo : IAttendanceRepo
                         .ThenInclude(b => b.Branch)
             .Include(a => a.Assignment)
                 .ThenInclude(s => s.User)
-            .Include(a => a.AttendancePenaltyRecords)
             .FirstOrDefaultAsync(a => a.AssignmentId == assignmentId, cancellationToken);
     }
 
@@ -503,18 +496,6 @@ public class AttendanceRepo : IAttendanceRepo
             .OrderByDescending(r => r.Status == "ACTIVE")
             .ThenByDescending(r => r.PublishedAt ?? DateTime.MinValue)
             .ThenByDescending(r => r.AttendanceRuleId)
-            .FirstOrDefaultAsync(cancellationToken);
-    }
-
-    public Task<AttendancePenaltyRule?> GetActiveAttendancePenaltyRuleWithLevelsAsync(CancellationToken cancellationToken = default)
-    {
-        return _context.AttendancePenaltyRules
-            .AsNoTracking()
-            .Include(r => r.AttendancePenaltyLevels)
-            .Where(r => r.Status == "ACTIVE" || r.Status == "PUBLISHED")
-            .OrderByDescending(r => r.Status == "ACTIVE")
-            .ThenByDescending(r => r.PublishedAt ?? DateTime.MinValue)
-            .ThenByDescending(r => r.PenaltyRuleId)
             .FirstOrDefaultAsync(cancellationToken);
     }
 

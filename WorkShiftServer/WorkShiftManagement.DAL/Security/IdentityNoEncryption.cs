@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -6,7 +6,7 @@ using System.Threading;
 namespace WorkShiftManagement.DAL.Security;
 
 /// <summary>
-/// Deterministic authenticated AES-256-GCM encryption for User.IdentityNo.
+/// Deterministic authenticated AES-256-GCM encryption for User.IdentityNo. 
 /// Existing unencrypted rows remain readable and are encrypted when created or updated.
 /// </summary>
 public static class IdentityNoEncryption

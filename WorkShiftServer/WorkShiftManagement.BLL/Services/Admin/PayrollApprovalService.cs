@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using WorkShiftManagement.BLL.Interfaces.Accountant;
 using System.Text.Json.Nodes;
 using WorkShiftManagement.DAL;
@@ -305,7 +305,7 @@ namespace WorkShiftManagement.BLL.Services.Admin
                                 Rate = detail.Rate,
                                 Amount = detail.Amount,
                                 AppliedAmount = detail.AppliedAmount, SalaryHistoryId = detail.SalaryHistoryId,
-                                RewardPenaltyId = detail.RewardPenaltyId, AttendancePenaltyId = detail.AttendancePenaltyId,
+                                RewardPenaltyId = detail.RewardPenaltyId, AttendancePenaltyId = null,
                                 CarryForwardId = detail.CarryForwardId, PublicHolidayId = detail.PublicHolidayId,
                                 HolidayPayRuleId = detail.HolidayPayRuleId,
                                 DisplayOrder = detail.DisplayOrder,
@@ -404,7 +404,6 @@ namespace WorkShiftManagement.BLL.Services.Admin
                 d.PublicHolidayId,
                 d.HolidayPayRuleId,
                 d.RewardPenaltyId,
-                d.AttendancePenaltyId,
                 d.CarryForwardId
             });
             return !before.PayrollDetails.Select(Signature).OrderBy(s => s, StringComparer.Ordinal)

@@ -91,9 +91,12 @@
                             <option value="">All Shifts (@Model.AvailableShifts.Count)</option>
                             @foreach (var s in Model.AvailableShifts)
                             {
-                                var timeRange = $"{s.ScheduledStartAt.AddHours(7):HH:mm} - {s.ScheduledEndAt.AddHours(7):HH:mm}";
+                                var localStart = s.ScheduledStartAt.AddHours(7);
+                                var localEnd = s.ScheduledEndAt.AddHours(7);
+                                var dateStr = localStart.ToString("dd/MM");
+                                var timeRange = $"{localStart:HH:mm} - {localEnd:HH:mm}";
                                 <option value="@s.ShiftId" selected="@(Model.ShiftId == s.ShiftId)">
-                                    @s.ShiftName (@timeRange)
+                                    [@dateStr] @s.ShiftName (@timeRange)
                                 </option>
                             }
                         </select></div>

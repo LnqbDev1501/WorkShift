@@ -297,17 +297,7 @@ public sealed class ManagerTimesheetService : IManagerTimesheetService
                     AssignmentStatus = x.Assignment.Status,
                     IsExcusedLeave = isExcusedLeave,
                     LeaveReason = leaveReason,
-                    Penalties = att?.AttendancePenaltyRecords?
-                        .OrderBy(p => p.CreatedAt)
-                        .Select(p => new WorkShiftManagement.BLL.DTOs.Manager.Attendance.AttendancePenaltyDto
-                        {
-                            AttendancePenaltyId = p.AttendancePenaltyId,
-                            ViolationType = p.ViolationType,
-                            ViolationMinutes = p.ViolationMinutes,
-                            PenaltyAmount = p.PenaltyAmount,
-                            Status = p.Status,
-                            CreatedAt = p.CreatedAt
-                        }).ToList() ?? new()
+                    Penalties = new()
                 };
             }).ToList();
         }

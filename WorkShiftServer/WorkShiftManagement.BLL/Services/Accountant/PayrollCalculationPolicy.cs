@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using WorkShiftManagement.DAL.Entities;
 using WorkShiftManagement.DAL.Interfaces.Accountant;
 
@@ -58,8 +58,7 @@ public static class PayrollCalculationPolicy
             throw new InvalidOperationException("Shift and attendance details are incomplete compared to approved Timesheet.");
         if (assignments.Any(a => a.Attendance!.ActualWorkingMinutes < 0
             || a.Attendance.UpdatedAt > sheet.ReviewedAt || a.UpdatedAt > sheet.ReviewedAt
-            || a.Shift.UpdatedAt > sheet.ReviewedAt
-            || a.Attendance.AttendancePenaltyRecords.Any(p => p.CreatedAt > sheet.ReviewedAt)))
+            || a.Shift.UpdatedAt > sheet.ReviewedAt))
             throw new InvalidOperationException("Shift or attendance data has changed after review or contains invalid minutes; cannot be used as snapshot.");
         if (assignments.Sum(a => (long)a.Attendance!.ActualWorkingMinutes) != sheet.TotalWorkMinutes
             || assignments.Sum(a => (long)a.Attendance!.TotalLateMinutes) != sheet.TotalLateMinutes
@@ -176,12 +175,6 @@ public static class PayrollCalculationPolicy
             Deduct(new PayrollDetail { Type = "PENALTY", RewardPenaltyId = penalty.RewardPenaltyId,
                 ItemCode = $"PENALTY-{penalty.RewardPenaltyId}", Description = penalty.AdjustmentName,
                 Note = penalty.Reason, Amount = penalty.Amount });
-        foreach (var penalty in assignments.SelectMany(a => a.Attendance!.AttendancePenaltyRecords)
-            .Where(p => string.Equals(p.Status, "APPLIED", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(p => p.CreatedAt).ThenBy(p => p.AttendancePenaltyId))
-            Deduct(new PayrollDetail { Type = "ATTENDANCE_DEDUCTION", AttendancePenaltyId = penalty.AttendancePenaltyId,
-                ItemCode = $"ATTENDANCE-{penalty.AttendancePenaltyId}",
-                Description = $"{penalty.ViolationType}: {penalty.ViolationMinutes} mins", Amount = penalty.PenaltyAmount });
         payroll.TotalPenalty = Money(payroll.PayrollDetails.Where(d => d.Type == "PENALTY").Sum(d => d.Amount));
         payroll.AttendanceDeduction = Money(payroll.PayrollDetails.Where(d => d.Type == "ATTENDANCE_DEDUCTION").Sum(d => d.Amount));
         payroll.CarryForwardDeduction = payroll.PayrollDetails.Where(d => d.Type == "CARRY_FORWARD_DEDUCTION").Sum(d => d.AppliedAmount ?? 0);

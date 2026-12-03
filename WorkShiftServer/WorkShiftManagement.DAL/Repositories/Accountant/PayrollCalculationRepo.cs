@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -29,7 +29,7 @@ public sealed class PayrollCalculationRepo(AppDbContext db) : IPayrollCalculatio
         var timesheets = await db.Timesheets.AsNoTracking().Include(t => t.User).Include(t => t.TimesheetAdjustmentRequests)
             .Where(t => t.PayrollPeriodId == period.PayrollPeriodId).ToListAsync(ct);
         var assignments = await db.ShiftAssignments.AsNoTracking().Include(a => a.Shift).Include(a => a.User)
-            .Include(a => a.Attendance).ThenInclude(a => a!.AttendancePenaltyRecords)
+            .Include(a => a.Attendance)
             .Where(a => a.Shift.ScheduleWeekId == period.ScheduleWeekId
                 && a.Status != "CANCELLED" && a.Shift.Status != "CANCELLED").AsSplitQuery().ToListAsync(ct);
         var ids = timesheets.Select(t => t.UserId).Union(assignments.Select(a => a.UserId)).ToList();
@@ -72,7 +72,7 @@ public sealed class PayrollCalculationRepo(AppDbContext db) : IPayrollCalculatio
             // Match approval lock order. Serialize retries, settlement and configuration changes.
             await db.Database.ExecuteSqlRawAsync("LOCK TABLE public.payroll_periods, public.payrolls IN SHARE ROW EXCLUSIVE MODE", ct);
             await db.Database.ExecuteSqlRawAsync("LOCK TABLE public.payroll_feedback_requests, public.payroll_correction_requests, public.payslips, public.payroll_carry_forward_deductions, public.payroll_carry_forward_applications IN SHARE ROW EXCLUSIVE MODE", ct);
-            await db.Database.ExecuteSqlRawAsync("LOCK TABLE public.timesheets, public.shift_assignments, public.work_shifts, public.attendances, public.attendance_penalty_records, public.staff_salary_history, public.employment_contracts, public.employee_rewards_penalties, public.public_holiday_configs, public.holiday_pay_rules IN SHARE MODE", ct);
+            await db.Database.ExecuteSqlRawAsync("LOCK TABLE public.timesheets, public.shift_assignments, public.work_shifts, public.attendances, public.staff_salary_history, public.employment_contracts, public.employee_rewards_penalties, public.public_holiday_configs, public.holiday_pay_rules IN SHARE MODE", ct);
             return tx;
         }
         catch { await tx.DisposeAsync(); throw; }

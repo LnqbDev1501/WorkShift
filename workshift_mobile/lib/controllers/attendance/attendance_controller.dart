@@ -44,6 +44,18 @@ class AttendanceController extends ChangeNotifier {
   CheckOutSessionResponse? checkOutSession;
   int remainingSeconds = 90;
   Timer? _countdownTimer;
+  Timer? _faceLostTimer;
+  DateTime? _resetWarningUntil;
+
+  bool get _isShowingResetWarning =>
+      _resetWarningUntil != null &&
+      DateTime.now().isBefore(_resetWarningUntil!);
+
+  // Blink State Machine (2-phase: must detect open eyes before closure)
+  bool _hasSeenEyesOpen = false;
+
+  // Anti-Spoofing: ML Kit Continuous Tracking ID to prevent photo swapping
+  int? _lockedTrackingId;
 
   // Location
   double? currentLat;
@@ -181,6 +193,7 @@ class AttendanceController extends ChangeNotifier {
       options: FaceDetectorOptions(
         enableClassification: true, // Necessary for blink and smile detection
         enableLandmarks: true,
+        enableTracking: true, // Assigns unique trackingId to continuous face
         minFaceSize: 0.1,
         performanceMode: FaceDetectorMode.accurate,
       ),
@@ -266,6 +279,46 @@ class AttendanceController extends ChangeNotifier {
     }
   }
 
+  /// Helper: Handle face lost or improperly framed.
+  /// If face is continuously absent for > 200ms while past Step 1, reset to Step 1.
+  void _onFaceLost() {
+    isFaceFramedProperly = false;
+    _hasSeenEyesOpen = false;
+    if (_challengeHoldStartTime != null) {
+      _challengeHoldStartTime = null;
+      challengeHoldProgress = 0.0;
+      remainingHoldSeconds = 2.0;
+    }
+
+    if (currentChallengeIndex > 0 &&
+        (_faceLostTimer == null || !_faceLostTimer!.isActive)) {
+      _faceLostTimer = Timer(const Duration(milliseconds: 200), () {
+        if (!isDetecting || isSubmitting || isSuccess) return;
+        HapticFeedback.heavyImpact();
+        currentChallengeIndex = 0;
+        _challengeScores.clear();
+        _challengeHoldStartTime = null;
+        challengeHoldProgress = 0.0;
+        remainingHoldSeconds = 2.0;
+        _hasSeenEyesOpen = false;
+        _lockedTrackingId = null;
+        _resetWarningUntil = DateTime.now().add(
+          const Duration(milliseconds: 2500),
+        );
+        detectionStatus = '⚠️ FACE LOST! Reset to Step 1';
+        notifyListeners();
+      });
+    }
+  }
+
+  /// Helper: Handle face properly framed. Cancels any pending reset timer.
+  void _onFaceValid() {
+    _faceLostTimer?.cancel();
+    _faceLostTimer = null;
+    isFaceFramedProperly = true;
+    _resetWarningUntil = null;
+  }
+
   /// Process camera frame through Google ML Kit
   Future<void> _processCameraFrame(CameraImage image) async {
     // Guard 1: Immediate lock if session expired or shift closed
@@ -287,8 +340,10 @@ class AttendanceController extends ChangeNotifier {
 
       final faces = await _faceDetector!.processImage(inputImage);
       if (faces.isEmpty) {
-        isFaceFramedProperly = false;
-        detectionStatus = 'No face detected. Please face the camera.';
+        _onFaceLost();
+        if (!_isShowingResetWarning) {
+          detectionStatus = 'No face detected. Please face the camera.';
+        }
         notifyListeners();
         return;
       }
@@ -308,15 +363,19 @@ class AttendanceController extends ChangeNotifier {
 
       // 1. Validate Face Distance (Relaxed natural range)
       if (faceWidthRatio < 0.15) {
-        isFaceFramedProperly = false;
-        detectionStatus = 'Please move closer to the camera';
+        _onFaceLost();
+        if (!_isShowingResetWarning) {
+          detectionStatus = 'Please move closer to the camera';
+        }
         notifyListeners();
         return;
       }
 
       if (faceWidthRatio > 0.90) {
-        isFaceFramedProperly = false;
-        detectionStatus = 'Please step back slightly';
+        _onFaceLost();
+        if (!_isShowingResetWarning) {
+          detectionStatus = 'Please step back slightly';
+        }
         notifyListeners();
         return;
       }
@@ -326,14 +385,40 @@ class AttendanceController extends ChangeNotifier {
           centerXRatio > 0.85 ||
           centerYRatio < 0.15 ||
           centerYRatio > 0.85) {
-        isFaceFramedProperly = false;
-        detectionStatus = 'Please align your face inside the oval frame';
+        _onFaceLost();
+        if (!_isShowingResetWarning) {
+          detectionStatus = 'Please align your face inside the oval frame';
+        }
         notifyListeners();
         return;
       }
 
       // 3. Face is properly centered and sized!
-      isFaceFramedProperly = true;
+      _onFaceValid();
+
+      // Anti-Spoofing: Lock face trackingId across challenges to prevent photo swapping
+      if (face.trackingId != null) {
+        if (_lockedTrackingId == null) {
+          _lockedTrackingId = face.trackingId;
+        } else if (_lockedTrackingId != face.trackingId) {
+          // Detected a different face or swapped photo!
+          HapticFeedback.heavyImpact();
+          currentChallengeIndex = 0;
+          _challengeScores.clear();
+          _challengeHoldStartTime = null;
+          challengeHoldProgress = 0.0;
+          remainingHoldSeconds = 2.0;
+          _hasSeenEyesOpen = false;
+          _lockedTrackingId = face.trackingId;
+          _resetWarningUntil = DateTime.now().add(
+            const Duration(milliseconds: 2500),
+          );
+          detectionStatus = '⚠️ FACE SWAPPED! Reset to Step 1';
+          notifyListeners();
+          return;
+        }
+      }
+
       _evaluateChallenge(face);
     } catch (e) {
       // Ignore frame errors
@@ -365,13 +450,28 @@ class AttendanceController extends ChangeNotifier {
 
     switch (action) {
       case 'BLINK':
-        // Blink detected when both eyes are closed (< 0.20)
+        // 2-Phase State Machine:
+        // Phase 1: Verify eyes are open (> 0.65)
         if (leftEye != null &&
             rightEye != null &&
-            (leftEye < 0.20 && rightEye < 0.20)) {
+            leftEye > 0.65 &&
+            rightEye > 0.65) {
+          _hasSeenEyesOpen = true;
+        }
+
+        // Phase 2: After eyes were open, detect closure (< 0.20)
+        if (_hasSeenEyesOpen &&
+            leftEye != null &&
+            rightEye != null &&
+            leftEye < 0.20 &&
+            rightEye < 0.20) {
           isPassed = true;
         } else {
-          detectionStatus = 'Please blink your eyes';
+          if (!_isShowingResetWarning) {
+            detectionStatus = !_hasSeenEyesOpen
+                ? 'Keep eyes open, then blink'
+                : 'Now blink your eyes';
+          }
         }
         break;
 
@@ -380,7 +480,9 @@ class AttendanceController extends ChangeNotifier {
         if (smile != null && smile > 0.50) {
           isPassed = true;
         } else {
-          detectionStatus = 'Please smile at the camera';
+          if (!_isShowingResetWarning) {
+            detectionStatus = 'Please smile at the camera';
+          }
         }
         break;
 
@@ -389,7 +491,9 @@ class AttendanceController extends ChangeNotifier {
         if (eulerY > 10) {
           isPassed = true;
         } else {
-          detectionStatus = 'Turn head to the left';
+          if (!_isShowingResetWarning) {
+            detectionStatus = 'Turn head to the left';
+          }
         }
         break;
 
@@ -398,7 +502,9 @@ class AttendanceController extends ChangeNotifier {
         if (eulerY < -10) {
           isPassed = true;
         } else {
-          detectionStatus = 'Turn head to the right';
+          if (!_isShowingResetWarning) {
+            detectionStatus = 'Turn head to the right';
+          }
         }
         break;
 
@@ -406,7 +512,9 @@ class AttendanceController extends ChangeNotifier {
         if (eulerX < -10) {
           isPassed = true;
         } else {
-          detectionStatus = 'Please nod your head slightly';
+          if (!_isShowingResetWarning) {
+            detectionStatus = 'Please nod your head slightly';
+          }
         }
         break;
 
@@ -415,7 +523,9 @@ class AttendanceController extends ChangeNotifier {
         if (eulerY.abs() < 10 && eulerZ.abs() < 10) {
           isPassed = true;
         } else {
-          detectionStatus = 'Look straight at the camera';
+          if (!_isShowingResetWarning) {
+            detectionStatus = 'Look straight at the camera';
+          }
         }
         break;
     }
@@ -431,6 +541,7 @@ class AttendanceController extends ChangeNotifier {
 
       // Instant pass for blink challenge as requested
       if (action == 'BLINK') {
+        _hasSeenEyesOpen = false;
         _challengeHoldStartTime = null;
         challengeHoldProgress = 1.0;
         remainingHoldSeconds = 0.0;
@@ -485,10 +596,20 @@ class AttendanceController extends ChangeNotifier {
     challengeHoldProgress = 1.0;
     remainingHoldSeconds = 0.0;
 
-    detectionStatus = '✓ $action Completed!';
+    // Khoảng nghỉ: Nếu vừa hoàn thành xong 2 thử thách đầu, cho người dùng nghỉ 1.5s để chuẩn bị nhìn thẳng
+    final isTransitionToStep3 =
+        (currentChallengeIndex == challenges.length - 2);
+    final restDurationMs = isTransitionToStep3 ? 1500 : 500;
+
+    if (isTransitionToStep3) {
+      HapticFeedback.lightImpact();
+      detectionStatus = '✓ Step 2 Completed! Get ready to look straight...';
+    } else {
+      detectionStatus = '✓ $action Completed!';
+    }
     notifyListeners();
 
-    Timer(const Duration(milliseconds: 500), () async {
+    Timer(Duration(milliseconds: restDurationMs), () async {
       _stepCooldown = false;
       if (isSessionExpired ||
           isShiftWindowClosed ||
@@ -498,16 +619,19 @@ class AttendanceController extends ChangeNotifier {
       }
       challengeHoldProgress = 0.0;
       remainingHoldSeconds = 2.0;
+      _hasSeenEyesOpen = false;
 
       if (currentChallengeIndex < challenges.length - 1) {
         currentChallengeIndex++;
         detectionStatus = currentChallenge?.instruction ?? 'Next challenge...';
         notifyListeners();
       } else {
-        // Completed all challenges! Compute liveness score and snap picture!
+        // Hoàn thành xong bước 3 (nhìn thẳng 2s)! Chụp ngay khoảnh khắc chính diện và nộp!
         _computedLivenessScore = _calculateLivenessScore(_challengeScores);
         isDetecting = false;
-        detectionStatus = '✓ All steps completed! Capturing photo...';
+        _faceLostTimer?.cancel();
+        _faceLostTimer = null;
+        detectionStatus = '✓ Completed! Capturing photo...';
         notifyListeners();
 
         await _stopStream();
@@ -517,6 +641,10 @@ class AttendanceController extends ChangeNotifier {
   }
 
   Future<void> _stopStream() async {
+    _faceLostTimer?.cancel();
+    _faceLostTimer = null;
+    _hasSeenEyesOpen = false;
+    _lockedTrackingId = null;
     if (_isStreaming && cameraController != null) {
       try {
         await cameraController!.stopImageStream();
@@ -584,6 +712,11 @@ class AttendanceController extends ChangeNotifier {
   Future<void> createSession() async {
     errorMessage = null;
     _countdownTimer?.cancel();
+    _faceLostTimer?.cancel();
+    _faceLostTimer = null;
+    _resetWarningUntil = null;
+    _hasSeenEyesOpen = false;
+    _lockedTrackingId = null;
     isSessionExpired = false;
 
     try {
@@ -696,6 +829,11 @@ class AttendanceController extends ChangeNotifier {
   /// Retry session after expiration or error without leaving modal
   Future<void> retrySession() async {
     _countdownTimer?.cancel();
+    _faceLostTimer?.cancel();
+    _faceLostTimer = null;
+    _resetWarningUntil = null;
+    _hasSeenEyesOpen = false;
+    _lockedTrackingId = null;
     await _stopStream();
     checkInSession = null;
     checkOutSession = null;
@@ -1046,6 +1184,7 @@ class AttendanceController extends ChangeNotifier {
   @override
   void dispose() {
     _countdownTimer?.cancel();
+    _faceLostTimer?.cancel();
     _stopPositionStream();
     _stopStream();
     _faceDetector?.close();

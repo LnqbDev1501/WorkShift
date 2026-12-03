@@ -1,4 +1,4 @@
-﻿using WorkShiftManagement.BLL.DTOs.Accountant.PayrollPeriod.Request;
+using WorkShiftManagement.BLL.DTOs.Accountant.PayrollPeriod.Request;
 using WorkShiftManagement.BLL.DTOs.Accountant.PayrollPeriod.Response;
 using WorkShiftManagement.BLL.DTOs.Admin.PayrollApproval.Response;
 using WorkShiftManagement.BLL.DTOs.Admin.Response;
@@ -297,7 +297,7 @@ public sealed class PayrollPeriodService(IPayrollPeriodRepo repo) : IPayrollPeri
                                 Rate = d.Rate,
                                 Amount = d.Amount,
                                 AppliedAmount = d.AppliedAmount, SalaryHistoryId = d.SalaryHistoryId,
-                                RewardPenaltyId = d.RewardPenaltyId, AttendancePenaltyId = d.AttendancePenaltyId,
+                                RewardPenaltyId = d.RewardPenaltyId, AttendancePenaltyId = null,
                                 CarryForwardId = d.CarryForwardId, PublicHolidayId = d.PublicHolidayId,
                                 HolidayPayRuleId = d.HolidayPayRuleId,
                                 DisplayOrder = d.DisplayOrder,

@@ -10,8 +10,6 @@ public static class WorkShiftCacheKeys
     public static string UserRole(Guid userId) => $"auth:role:{userId:N}";
 
     public const string ActiveAttendanceRule = "rules:attendance:active";
-
-    public const string ActiveAttendancePenaltyRule = "rules:attendance_penalty:active";
 }
 
 public sealed record CachedAttendanceRule(
@@ -25,19 +23,4 @@ public sealed record CachedAttendanceRule(
     DateOnly? EffectiveFrom,
     DateOnly? EffectiveTo,
     string Status);
-
-public sealed record CachedAttendancePenaltyLevel(
-    int PenaltyLevelId,
-    string ViolationType,
-    int FromMinutes,
-    int? ToMinutes,
-    decimal PenaltyAmount);
-
-public sealed record CachedAttendancePenaltyRule(
-    int PenaltyRuleId,
-    string RuleName,
-    DateOnly? EffectiveFrom,
-    DateOnly? EffectiveTo,
-    string Status,
-    IReadOnlyList<CachedAttendancePenaltyLevel> Levels);
 

@@ -151,7 +151,6 @@ public sealed class ManagerTimesheetRepo : IManagerTimesheetRepo
             .Include(w => w.WorkShifts)
                 .ThenInclude(s => s.ShiftAssignments)
                     .ThenInclude(a => a.Attendance)
-                        .ThenInclude(att => att!.AttendancePenaltyRecords)
             .Include(w => w.WorkShifts)
                 .ThenInclude(s => s.ShiftAssignments)
                     .ThenInclude(a => a.LeaveRequestAssignments)
@@ -215,7 +214,6 @@ public sealed class ManagerTimesheetRepo : IManagerTimesheetRepo
             .Include(w => w.WorkShifts)
                 .ThenInclude(s => s.ShiftAssignments)
                     .ThenInclude(a => a.Attendance)
-                        .ThenInclude(att => att!.AttendancePenaltyRecords)
             .FirstOrDefaultAsync(w => w.ScheduleWeekId == scheduleWeekId && w.BranchId == branchId, cancellationToken);
 
         if (week == null)
@@ -258,15 +256,6 @@ public sealed class ManagerTimesheetRepo : IManagerTimesheetRepo
         var activeRule = await GetActiveAttendanceRuleAsync(cancellationToken)
             ?? throw new InvalidOperationException("Cannot generate timesheet: No attendance rule is configured in the system.");
 
-        var activePenaltyRule = await _context.AttendancePenaltyRules
-            .AsNoTracking()
-            .Include(r => r.AttendancePenaltyLevels)
-            .Where(r => r.Status == "ACTIVE" || r.Status == "PUBLISHED")
-            .OrderByDescending(r => r.Status == "ACTIVE")
-            .ThenByDescending(r => r.PublishedAt ?? DateTime.MinValue)
-            .ThenByDescending(r => r.PenaltyRuleId)
-            .FirstOrDefaultAsync(cancellationToken);
-
         var generatedTimesheets = new List<Timesheet>();
         var now = DateTime.UtcNow;
         var vnOffset = TimeSpan.FromHours(7);
@@ -286,22 +275,6 @@ public sealed class ManagerTimesheetRepo : IManagerTimesheetRepo
                 activeRule.EffectiveTo,
                 activeRule.Status
             },
-            AttendancePenaltyRule = activePenaltyRule != null ? new
-            {
-                activePenaltyRule.PenaltyRuleId,
-                activePenaltyRule.RuleName,
-                activePenaltyRule.EffectiveFrom,
-                activePenaltyRule.EffectiveTo,
-                activePenaltyRule.Status,
-                PenaltyLevels = activePenaltyRule.AttendancePenaltyLevels.Select(l => new
-                {
-                    l.PenaltyLevelId,
-                    l.ViolationType,
-                    l.FromMinutes,
-                    l.ToMinutes,
-                    l.PenaltyAmount
-                }).ToList()
-            } : null,
             SnapshottedAt = now
         });
 
@@ -569,7 +542,6 @@ public sealed class ManagerTimesheetRepo : IManagerTimesheetRepo
             .Include(a => a.Shift)
             .Include(a => a.User)
             .Include(a => a.Attendance)
-                .ThenInclude(att => att!.AttendancePenaltyRecords)
             .Where(a => a.Shift.ScheduleWeekId == scheduleWeekId
                      && a.Shift.Status != "CANCELLED"
                      && a.Status != "CANCELLED")
@@ -581,15 +553,6 @@ public sealed class ManagerTimesheetRepo : IManagerTimesheetRepo
         {
             var activeRule = await GetActiveAttendanceRuleAsync(cancellationToken)
                 ?? throw new InvalidOperationException("Cannot review timesheet: No attendance rule is configured in the system.");
-
-            var activePenaltyRule = await _context.AttendancePenaltyRules
-                .AsNoTracking()
-                .Include(r => r.AttendancePenaltyLevels)
-                .Where(r => r.Status == "ACTIVE" || r.Status == "PUBLISHED")
-                .OrderByDescending(r => r.Status == "ACTIVE")
-                .ThenByDescending(r => r.PublishedAt ?? DateTime.MinValue)
-                .ThenByDescending(r => r.PenaltyRuleId)
-                .FirstOrDefaultAsync(cancellationToken);
 
             string snapshotJson = JsonSerializer.Serialize(new
             {
@@ -606,22 +569,6 @@ public sealed class ManagerTimesheetRepo : IManagerTimesheetRepo
                     activeRule.EffectiveTo,
                     activeRule.Status
                 },
-                AttendancePenaltyRule = activePenaltyRule != null ? new
-                {
-                    activePenaltyRule.PenaltyRuleId,
-                    activePenaltyRule.RuleName,
-                    activePenaltyRule.EffectiveFrom,
-                    activePenaltyRule.EffectiveTo,
-                    activePenaltyRule.Status,
-                    PenaltyLevels = activePenaltyRule.AttendancePenaltyLevels.Select(l => new
-                    {
-                        l.PenaltyLevelId,
-                        l.ViolationType,
-                        l.FromMinutes,
-                        l.ToMinutes,
-                        l.PenaltyAmount
-                    }).ToList()
-                } : null,
                 SnapshottedAt = now
             });
 
@@ -952,8 +899,6 @@ public sealed class ManagerTimesheetRepo : IManagerTimesheetRepo
             .Include(r => r.Attendance)
                 .ThenInclude(a => a.AttendanceRule)
             .Include(r => r.Attendance)
-                .ThenInclude(a => a.AttendancePenaltyRecords)
-            .Include(r => r.Attendance)
                 .ThenInclude(a => a.LateArrivalRequest)
                     .ThenInclude(lr => lr!.Request)
             .Include(r => r.Attendance)
@@ -996,7 +941,15 @@ public sealed class ManagerTimesheetRepo : IManagerTimesheetRepo
 
             if (attendance.CheckInTime.HasValue && attendance.CheckOutTime.HasValue)
             {
-                attendance.ActualWorkingMinutes = Math.Max(0, (int)Math.Floor((attendance.CheckOutTime.Value - attendance.CheckInTime.Value).TotalMinutes));
+                var effectiveStart = attendance.CheckInTime.Value > attendance.ShiftStartAtSnapshot
+                    ? attendance.CheckInTime.Value
+                    : attendance.ShiftStartAtSnapshot;
+                var effectiveEnd = attendance.CheckOutTime.Value < attendance.ShiftEndAtSnapshot
+                    ? attendance.CheckOutTime.Value
+                    : attendance.ShiftEndAtSnapshot;
+                attendance.ActualWorkingMinutes = effectiveEnd > effectiveStart
+                    ? (int)Math.Floor((effectiveEnd - effectiveStart).TotalMinutes)
+                    : 0;
 
                 // 1. Read rules and penalty definitions from RuleSnapshotJson if available
                 AttendanceRuleSnapshotRoot? snapshot = null;
@@ -1019,31 +972,7 @@ public sealed class ManagerTimesheetRepo : IManagerTimesheetRepo
                 int graceIn = snapshot?.AttendanceRule?.CheckInGraceMinutes ?? rule?.CheckInGraceMinutes ?? 5;
                 int graceOut = snapshot?.AttendanceRule?.CheckOutGraceMinutes ?? rule?.CheckOutGraceMinutes ?? 5;
 
-                // 2. Resolve penalty rules and penalty levels
-                int? penaltyRuleId = snapshot?.AttendancePenaltyRule?.PenaltyRuleId;
-                List<AttendancePenaltyLevelSnapshotItem>? penaltyLevels = snapshot?.AttendancePenaltyRule?.PenaltyLevels;
-
-                if (penaltyRuleId == null || penaltyLevels == null)
-                {
-                    var shiftDateOnly = DateOnly.FromDateTime(attendance.ShiftStartAtSnapshot);
-                    var activePenalty = await _context.AttendancePenaltyRules
-                        .Include(r => r.AttendancePenaltyLevels)
-                        .FirstOrDefaultAsync(r => r.Status == "ACTIVE" && r.EffectiveFrom <= shiftDateOnly
-                            && (!r.EffectiveTo.HasValue || r.EffectiveTo.Value >= shiftDateOnly), cancellationToken);
-
-                    if (activePenalty != null)
-                    {
-                        penaltyRuleId = activePenalty.PenaltyRuleId;
-                        penaltyLevels = activePenalty.AttendancePenaltyLevels.Select(l => new AttendancePenaltyLevelSnapshotItem
-                        {
-                            PenaltyLevelId = l.PenaltyLevelId,
-                            ViolationType = l.ViolationType,
-                            FromMinutes = l.FromMinutes,
-                            ToMinutes = l.ToMinutes,
-                            PenaltyAmount = l.PenaltyAmount
-                        }).ToList();
-                    }
-                }
+                // 2. (Attendance penalty rules removed per Labor Code compliance)
 
                 // 3. Recalculate late minutes (restoring approved LateArrivalRequest exemption if applicable)
                 var approvedLateReq = attendance.LateArrivalRequest;
@@ -1131,130 +1060,6 @@ public sealed class ManagerTimesheetRepo : IManagerTimesheetRepo
                     attendance.Status = "EARLY_LEAVE";
                 else
                     attendance.Status = "PRESENT";
-
-                // 6. Synchronize AttendancePenaltyRecords
-                // A. Handle LATE penalty records
-                var activeLateRecords = attendance.AttendancePenaltyRecords
-                    .Where(p => string.Equals(p.ViolationType, "LATE", StringComparison.OrdinalIgnoreCase) && p.Status == "APPLIED")
-                    .ToList();
-
-                if (attendance.ChargeableLateMinutes > 0 && penaltyRuleId.HasValue && penaltyLevels != null)
-                {
-                    var matchedLateLevel = penaltyLevels
-                        .FirstOrDefault(l => string.Equals(l.ViolationType, "LATE", StringComparison.OrdinalIgnoreCase) &&
-                                             attendance.ChargeableLateMinutes >= l.FromMinutes &&
-                                             (!l.ToMinutes.HasValue || attendance.ChargeableLateMinutes <= l.ToMinutes.Value));
-
-                    if (matchedLateLevel != null)
-                    {
-                        var primaryLate = activeLateRecords.FirstOrDefault();
-                        // If already had an active penalty and minutes/amount changed -> update in-place to avoid unique index violation
-                        if (primaryLate != null)
-                        {
-                            primaryLate.ViolationMinutes = attendance.ChargeableLateMinutes;
-                            primaryLate.PenaltyLevelId = matchedLateLevel.PenaltyLevelId;
-                            primaryLate.PenaltyRuleId = penaltyRuleId.Value;
-                            primaryLate.PenaltyAmount = matchedLateLevel.PenaltyAmount;
-                            primaryLate.CreatedAt = now;
-
-                            foreach (var extra in activeLateRecords.Skip(1))
-                            {
-                                extra.Status = "CANCELLED";
-                            }
-                        }
-                        else
-                        {
-                            var newRecord = new AttendancePenaltyRecord
-                            {
-                                AttendanceId = attendance.AttendanceId,
-                                PenaltyRuleId = penaltyRuleId.Value,
-                                PenaltyLevelId = matchedLateLevel.PenaltyLevelId,
-                                ViolationType = "LATE",
-                                ViolationMinutes = attendance.ChargeableLateMinutes,
-                                PenaltyAmount = matchedLateLevel.PenaltyAmount,
-                                Status = "APPLIED",
-                                CreatedAt = now
-                            };
-                            attendance.AttendancePenaltyRecords.Add(newRecord);
-                        }
-                    }
-                    else
-                    {
-                        // Chargeable late is below the lowest penalty threshold -> cancel old records
-                        foreach (var oldLate in activeLateRecords)
-                        {
-                            oldLate.Status = "CANCELLED";
-                        }
-                    }
-                }
-                else
-                {
-                    // No chargeable late minutes -> cancel all active late records
-                    foreach (var oldLate in activeLateRecords)
-                    {
-                        oldLate.Status = "CANCELLED";
-                    }
-                }
-
-                // B. Handle EARLY_LEAVE penalty records
-                var activeEarlyRecords = attendance.AttendancePenaltyRecords
-                    .Where(p => string.Equals(p.ViolationType, "EARLY_LEAVE", StringComparison.OrdinalIgnoreCase) && p.Status == "APPLIED")
-                    .ToList();
-
-                if (attendance.ChargeableEarlyLeaveMinutes > 0 && penaltyRuleId.HasValue && penaltyLevels != null)
-                {
-                    var matchedEarlyLevel = penaltyLevels
-                        .FirstOrDefault(l => string.Equals(l.ViolationType, "EARLY_LEAVE", StringComparison.OrdinalIgnoreCase) &&
-                                             attendance.ChargeableEarlyLeaveMinutes >= l.FromMinutes &&
-                                             (!l.ToMinutes.HasValue || attendance.ChargeableEarlyLeaveMinutes <= l.ToMinutes.Value));
-
-                    if (matchedEarlyLevel != null)
-                    {
-                        var primaryEarly = activeEarlyRecords.FirstOrDefault();
-                        if (primaryEarly != null)
-                        {
-                            primaryEarly.ViolationMinutes = attendance.ChargeableEarlyLeaveMinutes;
-                            primaryEarly.PenaltyLevelId = matchedEarlyLevel.PenaltyLevelId;
-                            primaryEarly.PenaltyRuleId = penaltyRuleId.Value;
-                            primaryEarly.PenaltyAmount = matchedEarlyLevel.PenaltyAmount;
-                            primaryEarly.CreatedAt = now;
-
-                            foreach (var extra in activeEarlyRecords.Skip(1))
-                            {
-                                extra.Status = "CANCELLED";
-                            }
-                        }
-                        else
-                        {
-                            var newRecord = new AttendancePenaltyRecord
-                            {
-                                AttendanceId = attendance.AttendanceId,
-                                PenaltyRuleId = penaltyRuleId.Value,
-                                PenaltyLevelId = matchedEarlyLevel.PenaltyLevelId,
-                                ViolationType = "EARLY_LEAVE",
-                                ViolationMinutes = attendance.ChargeableEarlyLeaveMinutes,
-                                PenaltyAmount = matchedEarlyLevel.PenaltyAmount,
-                                Status = "APPLIED",
-                                CreatedAt = now
-                            };
-                            attendance.AttendancePenaltyRecords.Add(newRecord);
-                        }
-                    }
-                    else
-                    {
-                        foreach (var oldEarly in activeEarlyRecords)
-                        {
-                            oldEarly.Status = "CANCELLED";
-                        }
-                    }
-                }
-                else
-                {
-                    foreach (var oldEarly in activeEarlyRecords)
-                    {
-                        oldEarly.Status = "CANCELLED";
-                    }
-                }
 
                 if (attendance.Assignment != null)
                 {
@@ -1361,8 +1166,6 @@ public sealed class ManagerTimesheetRepo : IManagerTimesheetRepo
             .Include(r => r.Attendance)
                 .ThenInclude(a => a.Assignment)
                     .ThenInclude(ass => ass.Shift)
-            .Include(r => r.Attendance)
-                .ThenInclude(a => a.AttendancePenaltyRecords)
             .FirstOrDefaultAsync(r => r.AdjustmentRequestId == adjustmentRequestId && r.Timesheet.PayrollPeriod.BranchId == branchId, cancellationToken)
             ?? throw new KeyNotFoundException($"Timesheet adjustment request #{adjustmentRequestId} not found for your branch.");
 
@@ -1681,18 +1484,6 @@ public sealed class ManagerTimesheetRepo : IManagerTimesheetRepo
         if (attendance.ExcusedEarlyLeaveMinutes != 0) { attendance.ExcusedEarlyLeaveMinutes = 0; changed = true; }
         if (attendance.ChargeableEarlyLeaveMinutes != 0) { attendance.ChargeableEarlyLeaveMinutes = 0; changed = true; }
         if (attendance.CompletedAt.HasValue) { attendance.CompletedAt = null; changed = true; }
-
-        if (attendance.AttendancePenaltyRecords != null)
-        {
-            foreach (var penalty in attendance.AttendancePenaltyRecords)
-            {
-                if (string.Equals(penalty.Status, "APPLIED", StringComparison.OrdinalIgnoreCase))
-                {
-                    penalty.Status = "CANCELLED";
-                    changed = true;
-                }
-            }
-        }
 
         if (changed)
         {

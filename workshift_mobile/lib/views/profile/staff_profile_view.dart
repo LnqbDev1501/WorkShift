@@ -32,6 +32,7 @@ class _StaffProfileViewState extends State<StaffProfileView> {
 
   bool _isProfileFieldsInitialized = false;
   bool _isEditingPersonal = false;
+  bool _avatarLoadFailed = false;
 
   @override
   void initState() {
@@ -473,7 +474,6 @@ class _StaffProfileViewState extends State<StaffProfileView> {
 
   // ==================== PROFILE HEADER ====================
   Widget _buildProfileHeader(UserModel? user) {
-    final initials = _getInitials(user?.fullName ?? '');
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -498,17 +498,23 @@ class _StaffProfileViewState extends State<StaffProfileView> {
                 CircleAvatar(
                   radius: 32,
                   backgroundColor: AppColors.primaryLight,
-                  backgroundImage: (user?.avatarUrl.isNotEmpty ?? false)
+                  backgroundImage: ((user?.avatarUrl.isNotEmpty ?? false) && !_avatarLoadFailed)
                       ? NetworkImage(user!.avatarUrl)
                       : null,
-                  child: (user?.avatarUrl.isEmpty ?? true)
-                      ? Text(
-                          initials,
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.primary,
-                          ),
+                  onBackgroundImageError: (user?.avatarUrl.isNotEmpty ?? false)
+                      ? (_, _) {
+                          if (mounted) {
+                            setState(() {
+                              _avatarLoadFailed = true;
+                            });
+                          }
+                        }
+                      : null,
+                  child: ((user?.avatarUrl.isEmpty ?? true) || _avatarLoadFailed)
+                      ? const Icon(
+                          Icons.person_rounded,
+                          size: 32,
+                          color: AppColors.primary,
                         )
                       : null,
                 ),
@@ -1579,15 +1585,6 @@ class _StaffProfileViewState extends State<StaffProfileView> {
         ),
       ),
     );
-  }
-
-  String _getInitials(String name) {
-    if (name.isEmpty) return '?';
-    final parts = name.trim().split(' ');
-    if (parts.length >= 2) {
-      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-    }
-    return parts[0][0].toUpperCase();
   }
 
   String? _formatDate(dynamic date) {
