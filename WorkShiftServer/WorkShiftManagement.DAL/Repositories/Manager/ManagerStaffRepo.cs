@@ -172,9 +172,8 @@ public class ManagerStaffRepo : IManagerStaffRepo
 
         staff.FullName = fullName.Trim();
         staff.Phone = phone.Trim();
-        // IdentityNo is preserved and not modified by manager
+        // IdentityNo and DateOfBirth are preserved and not modified by manager
         staff.Gender = gender.Trim().ToUpperInvariant();
-        staff.DateOfBirth = dateOfBirth ?? default;
         staff.Address = string.IsNullOrWhiteSpace(address) ? string.Empty : address.Trim();
         staff.UpdatedAt = DateTime.UtcNow;
 

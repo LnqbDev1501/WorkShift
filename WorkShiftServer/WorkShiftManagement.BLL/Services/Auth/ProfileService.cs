@@ -114,26 +114,63 @@ public sealed class ProfileService : IProfileService
             throw new ArgumentException("The new email address is the same as the current one.");
 
         if (await _userRepo.ExistsByEmailAsync(normalized, userId))
-            throw new InvalidOperationException("Email address is already in use.");
+            throw new InvalidOperationException("This email address is already in use by another account.");
 
-        return new PendingEmailChange { UserId = userId, FullName = entity.FullName, NewEmail = normalized };
+        return new PendingEmailChange
+        {
+            UserId = userId,
+            FullName = entity.FullName,
+            CurrentEmail = NormalizeEmail(entity.Email),
+            NewEmail = normalized
+        };
     }
 
-    public async Task<ProfileResponse> ConfirmEmailChangeAsync(Guid userId, string newEmail)
+    public async Task<PendingEmailChange> ValidateOldEmailConfirmationAsync(Guid userId, string currentEmail, string newEmail)
     {
         if (userId == Guid.Empty)
             throw new ArgumentException("Invalid verification link.");
+
+        var normalizedCurrent = NormalizeEmail(currentEmail);
+        var normalizedNew = NormalizeEmail(newEmail);
+
+        var entity = await _userRepo.GetByIdWithTrackingAsync(userId)
+            ?? throw new KeyNotFoundException("No matching user profile was found.");
+        RequireActive(entity);
+
+        if (!string.Equals(entity.Email, normalizedCurrent, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("This email change link is no longer valid because the account email has already changed.");
+
+        if (await _userRepo.ExistsByEmailAsync(normalizedNew, userId))
+            throw new InvalidOperationException("Email address is already in use.");
+
+        return new PendingEmailChange
+        {
+            UserId = userId,
+            FullName = entity.FullName,
+            CurrentEmail = normalizedCurrent,
+            NewEmail = normalizedNew
+        };
+    }
+
+    public async Task<ProfileResponse> ConfirmEmailChangeAsync(Guid userId, string currentEmail, string newEmail)
+    {
+        if (userId == Guid.Empty)
+            throw new ArgumentException("Invalid verification link.");
+        var normalizedCurrent = NormalizeEmail(currentEmail);
         var normalized = NormalizeEmail(newEmail);
 
         var entity = await _userRepo.GetByIdWithTrackingAsync(userId)
             ?? throw new KeyNotFoundException("No matching user profile was found.");
         RequireActive(entity);
 
+        if (!string.Equals(entity.Email, normalizedCurrent, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("This email change link is no longer valid because the account email has already changed.");
+
         if (string.Equals(entity.Email, normalized, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("This email address is already in use.");
 
         if (await _userRepo.ExistsByEmailAsync(normalized, userId))
-            throw new InvalidOperationException("Email address is already in use.");
+            throw new InvalidOperationException("This email address is already in use by another account.");
 
         entity.Email = normalized;
         entity.UpdatedAt = DateTime.UtcNow;

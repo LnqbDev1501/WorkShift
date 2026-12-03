@@ -121,7 +121,6 @@ public sealed class ManagerStaffApiService
         content.Add(new StringContent(model.FullName?.Trim() ?? ""), "fullName");
         content.Add(new StringContent(model.Phone?.Trim() ?? ""), "phone");
         content.Add(new StringContent(model.Gender?.Trim() ?? ""), "gender");
-        content.Add(new StringContent(model.DateOfBirth?.ToString("yyyy-MM-dd") ?? ""), "dateOfBirth");
         content.Add(new StringContent(model.Address?.Trim() ?? ""), "address");
 
         using var response = await _httpClient.PutAsync(

@@ -130,7 +130,6 @@ public class EditStaffAccountViewModel
         [RegularExpression(@"^(MALE|FEMALE|OTHER)$", ErrorMessage = "Gender must be MALE, FEMALE, or OTHER.")]
         public string Gender { get; set; } = string.Empty;
 
-        [Required(ErrorMessage = "Date of birth is required.")]
         public DateOnly? DateOfBirth { get; set; }
 
         [Required(ErrorMessage = "Address is required.")]

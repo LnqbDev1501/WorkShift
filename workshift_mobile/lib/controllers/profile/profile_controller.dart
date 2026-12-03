@@ -208,6 +208,8 @@ class ProfileController extends ChangeNotifier {
         return true;
       }
       _errorMessage = 'Unable to submit email change request. Please try again.';
+      _isChangingEmail = false;
+      notifyListeners();
       return false;
     } on String catch (e) {
       _errorMessage = e;

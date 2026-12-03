@@ -227,7 +227,12 @@ namespace UI_Admin.Services
         throw new InvalidOperationException(GetErrorMessage(body));
     }
 
-    public async Task<UserDetailViewModel> ConfirmEmailChangeAsync(string token, CancellationToken cancellationToken = default)
+    public sealed record EmailChangeConfirmationResult(
+        bool IsCompleted,
+        string? UpdatedEmail,
+        string? PendingNewEmail);
+
+    public async Task<EmailChangeConfirmationResult> ConfirmEmailChangeAsync(string token, CancellationToken cancellationToken = default)
     {
         var apiBaseUrl = _configuration.GetWorkShiftApiBaseUrl();
 
@@ -236,10 +241,20 @@ namespace UI_Admin.Services
             new { token },
             cancellationToken);
 
+        if (response.StatusCode == System.Net.HttpStatusCode.Accepted)
+        {
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            var pendingNewEmail = doc.RootElement.TryGetProperty("pendingNewEmail", out var prop)
+                ? prop.GetString()
+                : null;
+            return new EmailChangeConfirmationResult(false, null, pendingNewEmail);
+        }
+
         if (response.IsSuccessStatusCode)
         {
-            return await response.Content.ReadFromJsonAsync<UserDetailViewModel>(cancellationToken)
+            var profile = await response.Content.ReadFromJsonAsync<UserDetailViewModel>(cancellationToken)
                 ?? throw new InvalidOperationException("The authentication service returned an invalid response.");
+            return new EmailChangeConfirmationResult(true, profile.Email, null);
         }
 
         var body = await response.Content.ReadAsStringAsync(cancellationToken);

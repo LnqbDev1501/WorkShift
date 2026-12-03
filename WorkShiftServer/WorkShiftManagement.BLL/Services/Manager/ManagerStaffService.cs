@@ -181,7 +181,7 @@ public class ManagerStaffService : IManagerStaffService
             throw new ArgumentException("Request body cannot be null.");
         }
 
-        var (fullName, phone, gender, dateOfBirth, address) = ValidateUpdateFields(request);
+        var (fullName, phone, gender, address) = ValidateUpdateFields(request);
 
         var staff = await _staffRepo.GetStaffByIdAsync(staffId, branchId);
         if (staff == null || staff.BranchId != branchId)
@@ -202,7 +202,7 @@ public class ManagerStaffService : IManagerStaffService
             fullName,
             phone,
             gender,
-            dateOfBirth,
+            staff.DateOfBirth,
             address);
 
         if (updated == null)
@@ -364,7 +364,7 @@ public class ManagerStaffService : IManagerStaffService
         return normalized;
     }
 
-    private static (string FullName, string Phone, string Gender, DateOnly? DateOfBirth, string? Address)
+    private static (string FullName, string Phone, string Gender, string? Address)
         ValidateUpdateFields(UpdateStaffAccountRequest request)
     {
         var fullName = request.FullName?.Trim();
@@ -385,20 +385,13 @@ public class ManagerStaffService : IManagerStaffService
             throw new ArgumentException("Gender must be MALE, FEMALE, or OTHER.");
         }
 
-        if (!request.DateOfBirth.HasValue)
-        {
-            throw new ArgumentException("Date of birth is required.");
-        }
-
-        ValidateDateOfBirth(request.DateOfBirth.Value);
-
         var address = request.Address?.Trim() ?? string.Empty;
         if (address.Length is 0 or > 500)
         {
             throw new ArgumentException("Address must contain between 1 and 500 characters.");
         }
 
-        return (fullName!, phone!, gender!, request.DateOfBirth, address);
+        return (fullName!, phone!, gender!, address);
     }
 
     private async Task ValidateStaffFieldsAsync(CreateStaffAccountRequest request, int branchId)

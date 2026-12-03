@@ -41,11 +41,15 @@ class _ChangeEmailViewState extends State<ChangeEmailView> {
     }
 
     final success = await _controller.requestEmailChange(newEmail);
-    if (mounted && success) {
+    if (!mounted) return;
+
+    if (success) {
       _newEmailController.clear();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('A verification link has been sent to your new email.'),
+          content: Text(
+            'A confirmation link has been sent to your current email. Confirm it first to receive the verification link at your new email.',
+          ),
           backgroundColor: AppColors.success,
           behavior: SnackBarBehavior.floating,
         ),
@@ -90,7 +94,7 @@ class _ChangeEmailViewState extends State<ChangeEmailView> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'A verification link will be sent to the new address.',
+                    'A confirmation link will first be sent to your current email, then a verification link will be sent to your new email.',
                     style: TextStyle(
                       fontSize: 13,
                       color: AppColors.textSecondary,
@@ -137,6 +141,7 @@ class _ChangeEmailViewState extends State<ChangeEmailView> {
                     controller: _newEmailController,
                     keyboardType: TextInputType.emailAddress,
                     maxLength: 254,
+                    onChanged: (_) => _controller.clearError(),
                     buildCounter: (
                       context, {
                       required currentLength,
@@ -176,7 +181,42 @@ class _ChangeEmailViewState extends State<ChangeEmailView> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
+                  if (_controller.errorMessage != null &&
+                      _controller.errorMessage!.isNotEmpty) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.error.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: AppColors.error.withValues(alpha: 0.4),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.error_outline,
+                            color: AppColors.error,
+                            size: 18,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _controller.errorMessage!,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.error,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   SizedBox(
                     width: double.infinity,
                     height: 44,

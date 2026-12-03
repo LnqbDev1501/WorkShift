@@ -1,0 +1,24 @@
+@model string
+@{
+    ViewData["Title"] = "Current email confirmed";
+}
+
+<div class="min-h-screen flex items-center justify-center bg-[#F6F7FB] px-4">
+    <div class="bg-white rounded-2xl p-8 max-w-md w-full shadow-xl border border-[#e2e8f0] flex flex-col items-center text-center space-y-4">
+        <div class="w-14 h-14 rounded-full bg-[#eff6ff] border-2 border-[#bfdbfe] text-[#2563eb] flex items-center justify-center shadow-sm text-[28px] font-bold">
+            ✓
+        </div>
+        <div class="space-y-1">
+            <h1 class="text-xl font-bold text-gray-900">Current email confirmed</h1>
+            <p class="text-sm text-gray-500">
+                We have sent a final verification link to <strong class="text-gray-900 break-all">@Model</strong> (valid for 15 minutes).
+            </p>
+            <p class="text-sm text-gray-500">
+                Please check your new inbox and click that link to complete the email change.
+            </p>
+        </div>
+        <a asp-controller="Auth" asp-action="Profile" class="w-full py-2.5 px-4 rounded-xl bg-[#4f46e5] hover:bg-[#4338ca] text-white text-sm font-medium transition-colors shadow-sm text-center">
+            Back to My Profile
+        </a>
+    </div>
+</div>

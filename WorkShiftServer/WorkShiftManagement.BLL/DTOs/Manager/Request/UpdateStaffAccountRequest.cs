@@ -16,7 +16,9 @@ public class UpdateStaffAccountRequest
     [RegularExpression(@"^(MALE|FEMALE|OTHER)$", ErrorMessage = "Gender must be MALE, FEMALE, or OTHER.")]
     public string Gender { get; set; } = null!;
 
-    [Required(ErrorMessage = "Date of birth is required.")]
+    /// <summary>
+    /// Preserved for backward compatibility, not editable by manager.
+    /// </summary>
     public DateOnly? DateOfBirth { get; set; }
 
     [Required(ErrorMessage = "Address is required.")]

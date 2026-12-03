@@ -311,9 +311,14 @@ namespace UI_Admin.Controllers
 
             try
             {
-                var profile = await _authService.ConfirmEmailChangeAsync(token, cancellationToken);
-                await RefreshEmailClaimAsync(profile.Email);
-                return View("VerifyEmailSuccess", profile.Email);
+                var result = await _authService.ConfirmEmailChangeAsync(token, cancellationToken);
+                if (result.IsCompleted && !string.IsNullOrWhiteSpace(result.UpdatedEmail))
+                {
+                    await RefreshEmailClaimAsync(result.UpdatedEmail);
+                    return View("VerifyEmailSuccess", result.UpdatedEmail);
+                }
+
+                return View("VerifyEmailPendingNew", result.PendingNewEmail ?? string.Empty);
             }
             catch (InvalidOperationException exception)
             {

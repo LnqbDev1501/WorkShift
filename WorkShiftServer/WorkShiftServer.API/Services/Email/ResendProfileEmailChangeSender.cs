@@ -16,7 +16,7 @@ public class ResendProfileEmailChangeSender : IProfileEmailChangeSender
         _configuration = configuration;
     }
 
-    public async Task SendAsync(string recipientEmail, string fullName, string verifyLink, int expiresMinutes)
+    public async Task SendAsync(string recipientEmail, string fullName, string newEmail, string verifyLink, int expiresMinutes)
     {
         var apiKey = _configuration["Resend:ApiKey"];
         var templateId = _configuration["Resend:EmailChangeTemplateId"];
@@ -36,7 +36,7 @@ public class ResendProfileEmailChangeSender : IProfileEmailChangeSender
                     variables = new Dictionary<string, object>
                     {
                         ["FULL_NAME"] = fullName,
-                        ["NEW_EMAIL"] = recipientEmail,
+                        ["NEW_EMAIL"] = newEmail,
                         ["VERIFY_LINK"] = verifyLink,
                         ["EXPIRES_MINUTES"] = expiresMinutes.ToString()
                     }

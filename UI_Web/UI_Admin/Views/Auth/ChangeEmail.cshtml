@@ -20,7 +20,7 @@
                 </span>
                 <div>
                     <h2 class="font-title-md text-title-md text-on-surface">Change Email</h2>
-                    <p class="font-label-sm text-secondary">A verification link will be sent to the new address (valid for 15 minutes).</p>
+                    <p class="font-label-sm text-secondary">A confirmation link will first be sent to your current email, then a verification link will be sent to your new email (each valid for 15 minutes).</p>
                 </div>
             </div>
 
@@ -28,7 +28,7 @@
             {
                 <div class="mt-unit-4 p-3 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] text-[#059669] font-body-md-medium text-body-sm flex items-center gap-2">
                     <span class="material-symbols-outlined text-[18px]">check_circle</span>
-                    <span>A verification link has been sent. Please check the new inbox.</span>
+                    <span>A confirmation link has been sent to your current email address. Please confirm it first to receive the verification link at your new email.</span>
                 </div>
             }
             @if (TempData["EmailChangeError"] is string emailError && !string.IsNullOrWhiteSpace(emailError))
