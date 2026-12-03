@@ -80,7 +80,7 @@ class _CancelShiftDialogState extends State<_CancelShiftDialog> {
           Text(widget.shift.branchName),
           const SizedBox(height: 16),
           const Text(
-            'Your place will be released. Any pending swap requests linked to this shift will also be cancelled.',
+            'Your place will be released when you cancel this registration.',
             style: TextStyle(color: AppColors.textSecondary, height: 1.5),
           ),
           const SizedBox(height: 16),

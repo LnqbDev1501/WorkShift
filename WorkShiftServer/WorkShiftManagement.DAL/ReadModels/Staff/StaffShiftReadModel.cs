@@ -29,6 +29,7 @@ public sealed class StaffRegistrationReadModel
     public string? CancelReason { get; set; }
     public bool HasAttendanceOrPayroll { get; set; }
     public bool HasBlockingRequest { get; set; }
+    public bool HasPendingSwap { get; set; }
 }
 
 public sealed class StaffRequirementReadModel

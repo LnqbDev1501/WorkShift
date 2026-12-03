@@ -31,7 +31,9 @@ public sealed class StaffShiftRepo(AppDbContext context) : IStaffShiftRepo
                     CancelledAt = a.CancelledAt, CancelReason = a.CancelReason,
                     HasAttendanceOrPayroll = a.Attendance != null || a.PayslipWorkDetails.Any(),
                     HasBlockingRequest = a.LeaveRequestAssignments.Any(l => l.Request.Status == "PENDING" || l.Request.Status == "APPROVED") ||
-                        a.TimeAdjustmentRequestDetails.Any(d => d.Request.Status == "PENDING" || d.Request.Status == "APPROVED")
+                        a.TimeAdjustmentRequestDetails.Any(d => d.Request.Status == "PENDING" || d.Request.Status == "APPROVED"),
+                    HasPendingSwap = a.ShiftSwapRequestSourceAssignments.Any(s => s.Status == "PENDING") ||
+                        a.ShiftSwapRequestTargetAssignments.Any(s => s.Status == "PENDING")
                 }).ToList(),
             EmployeeRequirements = s.ShiftEmployeeRequirements.OrderBy(r => r.EmployeeTypeId)
                 .Select(r => new StaffRequirementReadModel
