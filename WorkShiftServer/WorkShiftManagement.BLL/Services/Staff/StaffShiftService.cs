@@ -15,6 +15,9 @@ namespace WorkShiftManagement.BLL.Services.Staff;
 
 public sealed class StaffShiftService(IStaffShiftRepo repo, IShiftAssignmentRepo assignments) : IStaffShiftService
 {
+    private const string PendingSwapCancellationBlockedReason =
+        "This shift has a pending swap request. Cancel an outgoing request or reject an incoming request in Shift Swap, then try again.";
+
     public async Task<StaffShiftAccessResponse> GetAccessAsync(Guid staffId, CancellationToken ct = default)
     {
         var staff = await GetStaffAsync(staffId, ct);
@@ -128,7 +131,7 @@ public sealed class StaffShiftService(IStaffShiftRepo repo, IShiftAssignmentRepo
             throw new ArgumentException("Cancellation reason must contain 1 to 500 characters.");
         var staff = await GetStaffAsync(staffId, ct);
         var branchId = staff.BranchId!.Value;
-        var result = await assignments.ExecuteAsync(shiftId, staffId, branchId, async (shift, lockedStaff) =>
+        var result = await assignments.ExecuteAsync(shiftId, staffId, branchId, (shift, lockedStaff) =>
         {
             ValidateStaff(lockedStaff, branchId);
             var assignment = shift.ShiftAssignments.SingleOrDefault(a => a.UserId == staffId)
@@ -138,14 +141,13 @@ public sealed class StaffShiftService(IStaffShiftRepo repo, IShiftAssignmentRepo
             var oldValue = JsonSerializer.Serialize(MapRegistration(assignment));
             var now = DateTime.UtcNow;
             var reason = request.Reason.Trim();
-            await assignments.CancelPendingSwapsAsync(assignment.AssignmentId, staffId, now, reason, ct);
             assignment.Status = "CANCELLED";
             assignment.CancelledBy = staffId;
             assignment.CancelledAt = now;
             assignment.CancelReason = reason;
             assignment.UpdatedAt = now;
             assignments.Audit(staffId, "CANCEL_SHIFT_REGISTRATION", assignment, oldValue);
-            return assignment;
+            return Task.FromResult(assignment);
         }, ct);
         return MapRegistration(result);
     }
@@ -199,7 +201,10 @@ public sealed class StaffShiftService(IStaffShiftRepo repo, IShiftAssignmentRepo
         {
             ValidateRegistrationWindow(shift);
             ValidateHistory(assignment, restoring: false);
-            return null;
+            return assignment.ShiftSwapRequestSourceAssignments.Any(s => s.Status == "PENDING") ||
+                assignment.ShiftSwapRequestTargetAssignments.Any(s => s.Status == "PENDING")
+                ? PendingSwapCancellationBlockedReason
+                : null;
         }
         catch (InvalidOperationException ex) { return ex.Message; }
     }
@@ -220,7 +225,7 @@ public sealed class StaffShiftService(IStaffShiftRepo repo, IShiftAssignmentRepo
         if (assignment.HasAttendanceOrPayroll) return "The assignment has attendance or payroll data.";
         if (assignment.HasBlockingRequest)
             return "Resolve the linked employee request before changing this assignment; assignments with request history cannot be restored.";
-        return null;
+        return assignment.HasPendingSwap ? PendingSwapCancellationBlockedReason : null;
     }
 
     private static StaffShiftResponse Map(StaffShiftReadModel shift, int branchId)

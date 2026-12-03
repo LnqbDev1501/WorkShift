@@ -561,8 +561,6 @@ class _TimelineShift extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 reason!,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontSize: 11,
                                   color: AppColors.textSecondary,
