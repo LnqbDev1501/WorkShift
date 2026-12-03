@@ -316,7 +316,9 @@ class ApiClient {
         userProfile: userProfile,
       );
 
-      log('✅ [Auth] Access token refreshed successfully (expiresIn=${newExpiresIn}s)');
+      log(
+        '✅ [Auth] Access token refreshed successfully (expiresIn=${newExpiresIn}s)',
+      );
       completer.complete(true);
       return true;
     } on DioException catch (e) {

@@ -1766,6 +1766,8 @@ public class AttendanceService : IAttendanceService
         // 3. Early Leave Calculation
         var approvedEarly = await _attendanceRepo.GetApprovedEarlyLeaveForAssignmentAsync(assignment.AssignmentId, cancellationToken);
         var normalGraceDeadlineUtc = shift.ScheduledEndAt.AddMinutes(-checkOutGraceMinutes);
+        int shiftDurationMinutes = Math.Max(1, (int)Math.Round((shift.ScheduledEndAt - shift.ScheduledStartAt).TotalMinutes));
+        int calculatedEarlyMinutes = Math.Min(shiftDurationMinutes, Math.Max(0, (int)Math.Ceiling((shift.ScheduledEndAt - nowUtc).TotalMinutes)));
 
         bool isEarlyLeave = false;
         int totalEarlyLeaveMinutes = 0;
@@ -1779,7 +1781,7 @@ public class AttendanceService : IAttendanceService
             {
                 // Left within approved early departure window -> Fully excused
                 isEarlyLeave = false;
-                totalEarlyLeaveMinutes = Math.Max(0, (int)Math.Ceiling((shift.ScheduledEndAt - nowUtc).TotalMinutes));
+                totalEarlyLeaveMinutes = calculatedEarlyMinutes;
                 excusedEarlyLeaveMinutes = totalEarlyLeaveMinutes;
                 chargeableEarlyLeaveMinutes = 0;
             }
@@ -1787,7 +1789,7 @@ public class AttendanceService : IAttendanceService
             {
                 // Left even earlier than approved early departure time -> Unexcused early leave penalty
                 isEarlyLeave = true;
-                totalEarlyLeaveMinutes = Math.Max(0, (int)Math.Ceiling((shift.ScheduledEndAt - nowUtc).TotalMinutes));
+                totalEarlyLeaveMinutes = calculatedEarlyMinutes;
                 excusedEarlyLeaveMinutes = 0;
                 chargeableEarlyLeaveMinutes = totalEarlyLeaveMinutes;
             }
@@ -1796,7 +1798,7 @@ public class AttendanceService : IAttendanceService
         {
             // Left earlier than normal grace window without approved request
             isEarlyLeave = true;
-            totalEarlyLeaveMinutes = Math.Max(0, (int)Math.Ceiling((shift.ScheduledEndAt - nowUtc).TotalMinutes));
+            totalEarlyLeaveMinutes = calculatedEarlyMinutes;
             excusedEarlyLeaveMinutes = 0;
             chargeableEarlyLeaveMinutes = totalEarlyLeaveMinutes;
         }
