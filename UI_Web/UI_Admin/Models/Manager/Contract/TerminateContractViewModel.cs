@@ -18,5 +18,8 @@ public class TerminateContractViewModel
     [Display(Name = "Effective Date")]
     public DateOnly? TerminationEffectiveDate { get; set; }
 
+    [Display(Name = "Legal Compliance Confirmed (Articles 34, 36, 122, 125 Labor Code)")]
+    public bool LegalComplianceConfirmed { get; set; }
+
     public string? ReturnUrl { get; set; }
 }

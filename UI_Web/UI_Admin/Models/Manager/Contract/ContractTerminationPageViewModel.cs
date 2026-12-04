@@ -21,16 +21,19 @@ public class ContractTerminationPageViewModel
     public int NextWarningNo => Math.Min(3, WarningCount + 1);
     public bool IsStaffCurrentlyInShift { get; set; }
     public string? StaffInShiftMessage { get; set; }
-    public bool CanTerminate => string.Equals(Status, "ACTIVE", StringComparison.OrdinalIgnoreCase) && WarningCount >= 3 && !IsStaffCurrentlyInShift;
+    // WS-02: Manual termination is always available for ACTIVE contracts (when staff is not in shift),
+    // independent of internal warning count.
+    public bool CanTerminate => string.Equals(Status, "ACTIVE", StringComparison.OrdinalIgnoreCase) && !IsStaffCurrentlyInShift;
 
     public List<ContractTerminationWarningViewModel> Warnings { get; set; } = [];
 
-    // Fields for sending warning
+    // Fields for recording internal warning
     public string WarningTitle { get; set; } = string.Empty;
     public string WarningContent { get; set; } = string.Empty;
 
-    // Fields for terminating
+    // Fields for manual termination confirmation
     public DateOnly? TerminationEffectiveDate { get; set; }
     public string? TerminationReason { get; set; }
+    public bool LegalComplianceConfirmed { get; set; }
 }
 

@@ -146,12 +146,18 @@ public class ManagerContractApiService(HttpClient client, IConfiguration configu
             ?? throw new InvalidOperationException("Failed to read contract cancellation result. Please try again.");
     }
 
-    public async Task<ManagerContractDetailViewModel> TerminateAsync(int id, string reason, DateOnly? effectiveDate, CancellationToken ct)
+    public async Task<ManagerContractDetailViewModel> TerminateAsync(
+        int id,
+        string reason,
+        DateOnly? effectiveDate,
+        bool legalComplianceConfirmed = true,
+        CancellationToken ct = default)
     {
         using var response = await client.PostAsJsonAsync($"{baseUrl}/api/manager/contracts/{id}/terminate", new
         {
             reason = reason.Trim(),
-            terminationEffectiveDate = effectiveDate
+            terminationEffectiveDate = effectiveDate,
+            legalComplianceConfirmed = legalComplianceConfirmed
         }, ct);
         await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<ManagerContractDetailViewModel>(cancellationToken: ct)

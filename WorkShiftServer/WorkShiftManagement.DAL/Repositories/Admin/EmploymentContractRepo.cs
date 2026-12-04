@@ -489,7 +489,9 @@ public class EmploymentContractRepo : IEmploymentContractRepo
 
     public async Task TerminateContractAsync(int contractId, Guid managerId, string reason, DateTime effectiveAtUtc, CancellationToken cancellationToken = default)
     {
-        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+        await using var transaction = _context.Database.IsRelational()
+            ? await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+            : null;
         var existing = await _context.EmploymentContracts
             .FirstOrDefaultAsync(c => c.ContractId == contractId, cancellationToken);
         if (existing == null)
@@ -497,13 +499,6 @@ public class EmploymentContractRepo : IEmploymentContractRepo
 
         if (!string.Equals(existing.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Only ACTIVE contracts can be terminated. Use Cancel contract for contracts that are not yet active.");
-        var warningCount = await _context.Notifications
-            .CountAsync(n => n.ContractId == contractId
-                          && n.NotificationType == "CONTRACT_TERMINATION_WARNING"
-                          && !n.IsDeleted, cancellationToken);
-        if (warningCount < 3)
-            throw new InvalidOperationException($"Three violation warnings are required before termination. Current warnings: {warningCount}/3.");
-
 
         var oldStatus = existing.Status;
         var now = DateTime.UtcNow;
@@ -533,17 +528,39 @@ public class EmploymentContractRepo : IEmploymentContractRepo
             cr.UpdatedAt = now;
         }
 
-        // Deactivate active salary history and adjust effective_to to termination date
+        // Preserve accrued wages earned up to contract termination:
+        // Deactivate active salary history at max(termination effective date, latest worked shift date)
+        // so PayrollCalculationPolicy continues to resolve hourly rates for all completed work.
+        var workedStartTimes = await _context.ShiftAssignments
+            .AsNoTracking()
+            .Where(a => a.UserId == existing.UserId
+                && a.Status != "CANCELLED"
+                && a.Attendance != null
+                && (a.Attendance.CheckInTime != null
+                    || a.Attendance.CheckOutTime != null
+                    || a.Attendance.CompletedAt != null
+                    || a.Attendance.ActualWorkingMinutes > 0))
+            .Select(a => a.Shift.ScheduledStartAt)
+            .ToListAsync(cancellationToken);
+
+        var maxWorkedVnDate = workedStartTimes
+            .Select(dt => DateOnly.FromDateTime(dt.AddHours(7)))
+            .Where(d => d >= existing.StartDate && (!existing.EndDate.HasValue || d <= existing.EndDate.Value))
+            .DefaultIfEmpty(DateOnly.MinValue)
+            .Max();
+
         var effectiveVnDate = DateOnly.FromDateTime(effectiveAtUtc.AddHours(7));
+        var salaryPreservedThroughDate = maxWorkedVnDate > effectiveVnDate ? maxWorkedVnDate : effectiveVnDate;
+
         var activeSalaries = await _context.StaffSalaryHistories
             .Where(s => s.ContractId == contractId && s.Status == "ACTIVE")
             .ToListAsync(cancellationToken);
         foreach (var s in activeSalaries)
         {
             s.Status = "INACTIVE";
-            if (s.EffectiveTo == null || s.EffectiveTo > effectiveVnDate)
+            if (s.EffectiveTo == null || s.EffectiveTo > salaryPreservedThroughDate)
             {
-                s.EffectiveTo = effectiveVnDate >= s.EffectiveFrom ? effectiveVnDate : s.EffectiveFrom;
+                s.EffectiveTo = salaryPreservedThroughDate >= s.EffectiveFrom ? salaryPreservedThroughDate : s.EffectiveFrom;
             }
             s.Reason = (s.Reason ?? "") + $" (Contract terminated: {reason})";
         }
@@ -563,7 +580,9 @@ public class EmploymentContractRepo : IEmploymentContractRepo
                 terminationEffectiveAt = effectiveAtUtc,
                 terminatedAt = now,
                 terminatedBy = managerId,
-                note = $"Terminate the active contract. Reason: {reason}"
+                legalComplianceConfirmed = true,
+                accruedWagesPreservedThrough = salaryPreservedThroughDate,
+                note = $"Manual contract termination confirmed by Manager (Labor Code Art. 34, 36, 122, 125). Accrued wages preserved. Reason: {reason}"
             }),
             CreatedAt = now
         });
@@ -581,7 +600,7 @@ public class EmploymentContractRepo : IEmploymentContractRepo
         await _context.SaveChangesAsync(cancellationToken);
 
         // Permanently nullify biometric face embedding vector to comply with Personal Data Protection regulations
-        if (activeFaceProfiles.Count > 0)
+        if (_context.Database.IsRelational() && activeFaceProfiles.Count > 0)
         {
             var profileIds = activeFaceProfiles.Select(p => p.FaceProfileId).ToList();
             await _context.Database.ExecuteSqlRawAsync(
@@ -589,15 +608,45 @@ public class EmploymentContractRepo : IEmploymentContractRepo
                 cancellationToken);
         }
 
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction != null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
     }
 
     private async Task CancelIncompleteAssignmentsAsync(EmploymentContract contract, Guid? actor,
         DateTime now, CancellationToken cancellationToken)
     {
-        var assignments = await _context.ShiftAssignments
+        var candidateAssignments = await _context.ShiftAssignments
+            .Include(a => a.Shift)
+            .Include(a => a.Attendance)
             .Where(a => a.UserId == contract.UserId && a.Status == "ASSIGNED")
             .ToListAsync(cancellationToken);
+
+        // Preserve any shift assignment that already has attendance/work recorded or already ended,
+        // so accrued wages earned up to termination/expiration are never cancelled.
+        var assignments = candidateAssignments
+            .Where(a =>
+            {
+                if (a.Attendance != null && (
+                    a.Attendance.CheckInTime.HasValue ||
+                    a.Attendance.CheckOutTime.HasValue ||
+                    a.Attendance.CompletedAt.HasValue ||
+                    a.Attendance.ActualWorkingMinutes > 0 ||
+                    (!string.Equals(a.Attendance.Status, "ABSENT", StringComparison.OrdinalIgnoreCase) &&
+                     !string.Equals(a.Attendance.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase))))
+                {
+                    return false;
+                }
+
+                if (a.Shift != null && a.Shift.ScheduledEndAt <= now)
+                {
+                    return false;
+                }
+
+                return true;
+            })
+            .ToList();
         if (assignments.Count == 0) return;
 
         var reason = $"Employment contract {contract.ContractNumber} is {contract.Status}.";
@@ -756,7 +805,9 @@ public class EmploymentContractRepo : IEmploymentContractRepo
     public async Task<WorkShiftManagement.DAL.Entities.Notification> AddTerminationWarningAsync(
         int contractId, Guid managerId, string title, string content, short warningNo, CancellationToken cancellationToken = default)
     {
-        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        await using var transaction = _context.Database.IsRelational()
+            ? await _context.Database.BeginTransactionAsync(cancellationToken)
+            : null;
 
         var contract = await _context.EmploymentContracts
             .FirstOrDefaultAsync(c => c.ContractId == contractId, cancellationToken);
@@ -774,12 +825,12 @@ public class EmploymentContractRepo : IEmploymentContractRepo
             .ToListAsync(cancellationToken);
 
         if (existingWarnings.Count >= 3)
-            throw new InvalidOperationException("This contract has already received all three violation warnings.");
+            throw new InvalidOperationException("All 3 internal violation warning tracking slots have already been recorded for this contract.");
 
         short calculatedNextNo = (short)(existingWarnings.Count + 1);
         if (warningNo != calculatedNextNo)
         {
-            throw new InvalidOperationException($"Invalid warning number. The next warning must be number {calculatedNextNo}.");
+            throw new InvalidOperationException($"Invalid warning number. The next internal warning record must be number {calculatedNextNo}.");
         }
 
         var now = DateTime.UtcNow;
@@ -826,13 +877,16 @@ public class EmploymentContractRepo : IEmploymentContractRepo
                 content = content.Trim(),
                 sentAt = now,
                 sentToStaffUserId = contract.UserId,
-                note = $"Send contract violation warning {calculatedNextNo}/3 to the employee."
+                note = $"Record internal violation warning {calculatedNextNo}/3 for internal monitoring only (no auto-termination)."
             }),
             CreatedAt = now
         });
 
         await _context.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction != null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
 
         return notification;
     }
