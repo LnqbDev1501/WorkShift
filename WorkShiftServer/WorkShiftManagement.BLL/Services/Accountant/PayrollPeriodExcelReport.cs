@@ -174,8 +174,23 @@ public static class PayrollPeriodExcelReport
             ws.Cell(currentRow, 4).Value = Sanitize(position);
             ws.Cell(currentRow, 4).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Left;
 
-            ws.Cell(currentRow, 5).Value = w.HourlyRateSnapshot;
-            ws.Cell(currentRow, 5).Style.NumberFormat.Format = CurrencyFormat;
+            var workRates = w.PayrollDetails
+                .Where(d => d.Type == "WORK" && d.Rate.HasValue)
+                .Select(d => d.Rate!.Value)
+                .Distinct()
+                .OrderBy(r => r)
+                .ToList();
+
+            if (workRates.Count > 1)
+            {
+                ws.Cell(currentRow, 5).Value = string.Join(" → ", workRates.Select(r => r.ToString(CurrencyFormat)));
+                ws.Cell(currentRow, 5).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Right;
+            }
+            else
+            {
+                ws.Cell(currentRow, 5).Value = workRates.Count == 1 ? workRates[0] : w.HourlyRateSnapshot;
+                ws.Cell(currentRow, 5).Style.NumberFormat.Format = CurrencyFormat;
+            }
 
             ws.Cell(currentRow, 6).Value = w.TotalWorkHours;
             ws.Cell(currentRow, 6).Style.NumberFormat.Format = DecimalFormat;
@@ -380,7 +395,16 @@ public static class PayrollPeriodExcelReport
 
             // Row 2: Values
             int valRow = paramRow + 1;
-            ws.Range(valRow, 1, valRow, 3).Merge().Value = $"Rate: {w.HourlyRateSnapshot:#,##0} đ/h | Timesheet #{w.TimesheetId} | Salary History #{w.SalaryHistoryId}";
+            var detailRates = w.PayrollDetails
+                .Where(d => d.Type == "WORK" && d.Rate.HasValue)
+                .Select(d => d.Rate!.Value)
+                .Distinct()
+                .OrderBy(r => r)
+                .ToList();
+            var rateText = detailRates.Count > 1
+                ? $"Rates: {string.Join(" → ", detailRates.Select(r => $"{r:#,##0}"))} đ/h (Multi-rate)"
+                : $"Rate: {(detailRates.Count == 1 ? detailRates[0] : w.HourlyRateSnapshot):#,##0} đ/h";
+            ws.Range(valRow, 1, valRow, 3).Merge().Value = $"{rateText} | Timesheet #{w.TimesheetId} | Salary History #{w.SalaryHistoryId}";
             ws.Range(valRow, 4, valRow, 6).Merge().Value = $"Penalties: -{w.TotalPenalty:#,##0} đ | Attendance: -{w.AttendanceDeduction:#,##0} đ | CF: -{w.CarryForwardDeduction:#,##0} đ";
             ws.Range(valRow, 7, valRow, 8).Merge().Value = $"Deferred to Next Period: {w.DeferredDeductionAmount:#,##0} đ";
             ws.Range(valRow, 9, valRow, 11).Merge().Value = $"Calculated: {FormatVnDateTime(w.CalculatedAt)} | By: {Sanitize(w.CalculatedByNavigation?.FullName ?? "System")}";

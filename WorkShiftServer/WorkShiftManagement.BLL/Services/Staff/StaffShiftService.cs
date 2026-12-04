@@ -77,8 +77,8 @@ public sealed class StaffShiftService(IStaffShiftRepo repo, IShiftAssignmentRepo
             ValidateEmployeeType(lockedStaff);
             ValidateRegistrationWindow(shift);
             // This query participates in the assignment's serializable transaction, so a stale list cannot authorize registration.
-            if (!await repo.HasRegistrationContractAsync(staffId, branchId, shiftId, DateTime.UtcNow, ct))
-                throw new InvalidOperationException("You must have an accepted, ACTIVE employment contract in this branch that is effective now and covers the entire shift. Shifts before the contract start date, after its end date, or on/after its termination date cannot be registered.");
+            var registrationContract = await repo.GetRegistrationContractAsync(staffId, branchId, shiftId, DateTime.UtcNow, ct)
+                ?? throw new InvalidOperationException("You must have an accepted, ACTIVE employment contract in this branch that is effective now and covers the entire shift. Shifts before the contract start date, after its end date, or on/after its termination date cannot be registered.");
             var requirement = shift.ShiftEmployeeRequirements.SingleOrDefault(r => r.EmployeeTypeId == lockedStaff.EmployeeTypeId)
                 ?? throw new InvalidOperationException("The shift does not require your employee type.");
             if (requirement.RequiredCount <= 0 || requirement.EmployeeType.Status != "ACTIVE")
@@ -91,14 +91,15 @@ public sealed class StaffShiftService(IStaffShiftRepo repo, IShiftAssignmentRepo
 
             var firstDay = DateOnly.FromDateTime(shift.ScheduledStartAt.AddHours(7));
             var lastDay = DateOnly.FromDateTime(shift.ScheduledEndAt.AddTicks(-1).AddHours(7));
-            var others = await assignments.GetStaffShiftsAsync(staffId,
-                ToUtc(StartOfWeek(firstDay)),
-                ToUtc(StartOfWeek(lastDay).AddDays(7)), ct);
+            var fromDate = StartOfWeek(firstDay);
+            var toDateExclusive = StartOfWeek(lastDay).AddDays(7);
+            var others = await assignments.GetStaffShiftsAsync(staffId, ToUtc(fromDate), ToUtc(toDateExclusive), ct);
             if (others.Any(s => s.ScheduledStartAt < shift.ScheduledEndAt && s.ScheduledEndAt > shift.ScheduledStartAt))
                 throw new InvalidOperationException("You have an overlapping shift.");
             if (await assignments.HasApprovedLeaveAsync(staffId, shift.ScheduledStartAt, shift.ScheduledEndAt, ct))
                 throw new InvalidOperationException("You have approved leave during this shift.");
-            ValidateWorkingTime(shift, others, await assignments.GetRulesAsync(ct));
+            var weekContracts = await assignments.GetStaffSchedulingContractsAsync(staffId, fromDate, toDateExclusive.AddDays(-1), ct);
+            ValidateWorkingTime(shift, others, await assignments.GetRulesAsync(ct), registrationContract, weekContracts);
 
             var now = DateTime.UtcNow;
             var assignment = existing ?? new ShiftAssignment { ShiftId = shiftId, UserId = staffId, CreatedAt = now };

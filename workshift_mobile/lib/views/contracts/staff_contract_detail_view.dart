@@ -138,7 +138,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Confirm & Digitally Sign',
+                      'Confirm Contract Information',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
@@ -146,7 +146,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                       ),
                     ),
                     Text(
-                      'Official legal contract execution',
+                      'Internal workflow confirmation',
                       style: TextStyle(
                         fontSize: 11,
                         color: AppColors.textMuted,
@@ -319,7 +319,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                   child: Column(
                     children: [
                       const Text(
-                        'TWO-PARTY LEGAL EXECUTION PREVIEW',
+                        'INTERNAL WORKFLOW CONFIRMATION PREVIEW',
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
@@ -332,7 +332,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // Left: Employee Representative
+                            // Left: Employee Confirmation
                             Expanded(
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
@@ -364,7 +364,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                                     const Column(
                                       children: [
                                         Text(
-                                          'EMPLOYEE',
+                                          'STAFF',
                                           style: TextStyle(
                                             fontSize: 9,
                                             fontWeight: FontWeight.bold,
@@ -372,7 +372,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                                           ),
                                         ),
                                         Text(
-                                          '(Digital Signature)',
+                                          '(Staff Confirmation)',
                                           style: TextStyle(
                                             fontSize: 8.5,
                                             color: AppColors.textMuted,
@@ -402,13 +402,13 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
                                             Icon(
-                                              Icons.edit_document,
+                                              Icons.fact_check_rounded,
                                               size: 11,
                                               color: Color(0xFF2563EB),
                                             ),
                                             SizedBox(width: 4),
                                             Text(
-                                              'Ready to Sign',
+                                              'Ready to Confirm',
                                               style: TextStyle(
                                                 fontSize: 9.5,
                                                 fontWeight: FontWeight.bold,
@@ -469,15 +469,15 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                                     const Column(
                                       children: [
                                         Text(
-                                          'WORKSHIFT CO.',
+                                          'MANAGER',
                                           style: TextStyle(
                                             fontSize: 9,
                                             fontWeight: FontWeight.bold,
-                                            color: Color(0xFF991B1B),
+                                            color: Color(0xFF0F766E),
                                           ),
                                         ),
                                         Text(
-                                          '(Certified Seal)',
+                                          '(Internal Approval)',
                                           style: TextStyle(
                                             fontSize: 8.5,
                                             color: AppColors.textMuted,
@@ -487,44 +487,20 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                                       ],
                                     ),
                                     const SizedBox(height: 4),
-                                    Image.asset(
-                                      'assets/images/workshift_stamp.png',
-                                      height: 34,
-                                      fit: BoxFit.contain,
-                                      errorBuilder:
-                                          (context, error, stackTrace) =>
-                                              Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 6,
-                                                      vertical: 2,
-                                                    ),
-                                                decoration: BoxDecoration(
-                                                  border: Border.all(
-                                                    color: Colors.red,
-                                                  ),
-                                                  borderRadius:
-                                                      BorderRadius.circular(4),
-                                                ),
-                                                child: const Text(
-                                                  'WORKSHIFT SEAL',
-                                                  style: TextStyle(
-                                                    color: Colors.red,
-                                                    fontSize: 8,
-                                                    fontWeight: FontWeight.bold,
-                                                  ),
-                                                ),
-                                              ),
+                                    const Icon(
+                                      Icons.verified_user_rounded,
+                                      color: Color(0xFF0F766E),
+                                      size: 26,
                                     ),
                                     const SizedBox(height: 4),
                                     const FittedBox(
                                       fit: BoxFit.scaleDown,
                                       child: Text(
-                                        '✓ VERIFIED BY SYSTEM',
+                                        '✓ INTERNAL WORKFLOW',
                                         style: TextStyle(
                                           fontSize: 8.5,
                                           fontWeight: FontWeight.bold,
-                                          color: Color(0xFFDC2626),
+                                          color: Color(0xFF0F766E),
                                         ),
                                       ),
                                     ),
@@ -575,7 +551,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                         const SizedBox(width: 8),
                         const Expanded(
                           child: Text(
-                            'I have carefully read all terms of this employment contract, understand my rights and obligations, and agree to digitally sign this contract.',
+                            'I have carefully read all terms of this employment contract record and confirm its details for WorkShift scheduling, attendance, and payroll management.',
                             style: TextStyle(
                               fontSize: 11,
                               color: AppColors.textSecondary,
@@ -623,11 +599,11 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                   child: ElevatedButton.icon(
                     onPressed:
                         hasAgreedTerms ? () => Navigator.pop(ctx, true) : null,
-                    icon: const Icon(Icons.draw_rounded, size: 16),
+                    icon: const Icon(Icons.check_circle_outline_rounded, size: 16),
                     label: const FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        'Confirm & Sign',
+                        'Confirm Information',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
@@ -665,7 +641,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text(
-                'Contract confirmed & digitally signed successfully!',
+                'Contract information confirmed successfully!',
               ),
               backgroundColor: AppColors.success,
             ),
@@ -900,6 +876,8 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
     final isLoading = widget.controller.isLoadingDetail;
     final isAccepting = widget.controller.isAccepting;
     final changeRequests = widget.controller.changeRequests;
+    final addendums = widget.controller.addendums;
+    final isProcessingAddendum = widget.controller.isProcessingAddendum;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -1022,6 +1000,14 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                     _buildChangeRequestsSection(contract, changeRequests),
                   if (contract.isPendingStaff || changeRequests.isNotEmpty)
                     const SizedBox(height: 24),
+
+                  // 9. Contract Addendums
+                  _buildAddendumsSection(
+                    contract,
+                    addendums,
+                    isProcessingAddendum,
+                  ),
+                  const SizedBox(height: 24),
                 ],
               ),
             ),
@@ -1276,6 +1262,52 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
           ],
         ),
       );
+    } else if (contract.isPendingManagerApproval) {
+      return Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: const Color(0xFFEEF2FF),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFC7D2FE)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(
+              Icons.hourglass_top_rounded,
+              color: Color(0xFF4F46E5),
+              size: 22,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Pending Manager Final Approval',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF312E81),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    contract.staffAcceptedAt != null
+                        ? 'You accepted this contract on ${_formatDateTime(contract.staffAcceptedAt)}. It is awaiting final approval from your branch manager before becoming ACTIVE or SCHEDULED.'
+                        : 'This contract is currently awaiting manager review.',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF4338CA),
+                      height: 1.35,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
     } else if (contract.isScheduled) {
       return Container(
         padding: const EdgeInsets.all(14),
@@ -1347,7 +1379,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                   ),
                   SizedBox(height: 2),
                   Text(
-                    'Your employment record is active and legally recognized. You are eligible to receive shift assignments and work at the branch.',
+                    'Your employment contract record is active on WorkShift. You are eligible to receive shift assignments and work at the branch.',
                     style: TextStyle(
                       fontSize: 12,
                       color: Color(0xFF047857),
@@ -1479,6 +1511,69 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
               color: Color(0xFF047857),
             ),
           ),
+          const SizedBox(height: 12),
+          const Divider(height: 1, color: AppColors.borderLight),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Max Daily Hours:',
+                      style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      contract.formattedMaxDailyHours,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.bold,
+                        color: contract.maxDailyWorkingHours != null
+                            ? AppColors.textPrimary
+                            : AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Max Weekly Hours:',
+                      style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      contract.formattedMaxWeeklyHours,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.bold,
+                        color: contract.maxWeeklyWorkingHours != null
+                            ? AppColors.textPrimary
+                            : AppColors.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (contract.maxDailyWorkingHours == null ||
+              contract.maxWeeklyWorkingHours == null) ...[
+            const SizedBox(height: 6),
+            const Text(
+              'Subject to the applicable system working time rule.',
+              style: TextStyle(
+                fontSize: 11,
+                fontStyle: FontStyle.italic,
+                color: AppColors.textMuted,
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1686,6 +1781,26 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                 ),
               ),
             ),
+          if (contract.approvedAt != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                'Approved at: ${_formatDateTime(contract.approvedAt)}',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF4F46E5),
+                ),
+              ),
+            ),
+          if (contract.approvedByManagerName != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                'Approved by: ${contract.approvedByManagerName}',
+                style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+              ),
+            ),
           if (contract.createdByManagerName != null)
             Text(
               'Created by manager: ${contract.createdByManagerName}',
@@ -1831,6 +1946,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
 
           // Section 3: Terms & Wage
           _buildLegalDocSection('3. CONTRACT CONTENT & TERMS', [
+            _buildDocRow('Employment Type:', 'Part-time'),
             _buildDocRow('Start Date:', _formatDate(contract.startDate)),
             _buildDocRow(
               'End Date:',
@@ -1844,6 +1960,8 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
               isBoldValue: true,
               valueColor: const Color(0xFF047857),
             ),
+            _buildDocRow('Max Daily Hours:', contract.formattedMaxDailyHours),
+            _buildDocRow('Max Weekly Hours:', contract.formattedMaxWeeklyHours),
           ]),
           if (contract.contractTerms != null &&
               contract.contractTerms!.isNotEmpty) ...[
@@ -1868,9 +1986,9 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
           ],
           const SizedBox(height: 14),
 
-          // Acknowledgment Note
+          // Internal Confirmation Note
           const Text(
-            'ACKNOWLEDGMENT OF THE PARTIES\nThis contract is generated and electronically authenticated on the WorkShift system. Accepting this contract carries the same legal validity as signing a physical document under applicable law.',
+            'INTERNAL CONFIRMATION ON WORKSHIFT\nThis employment contract record is maintained in WorkShift for workforce scheduling, attendance tracking, and payroll calculation. Staff confirmation and Manager approval are internal workflow actions and do not replace the formal execution of an employment contract outside the system.',
             style: TextStyle(
               fontSize: 9.5,
               fontStyle: FontStyle.italic,
@@ -1881,7 +1999,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
           ),
           const SizedBox(height: 16),
 
-          // 2-Column Signatures & Red Certified Stamp Box (Exact match to QuestPDF!)
+          // 2-Column Internal Confirmation Box
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -1893,7 +2011,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Left: Employee Representative
+                  // Left: Staff Confirmation
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.center,
@@ -1901,7 +2019,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                         const FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            'EMPLOYEE REPRESENTATIVE',
+                            'STAFF CONFIRMATION',
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
@@ -1913,7 +2031,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                         const FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            '(Signature and Full Name)',
+                            '(Internal Confirmation)',
                             style: TextStyle(
                               fontSize: 8.5,
                               fontStyle: FontStyle.italic,
@@ -1957,7 +2075,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                                         ),
                                         SizedBox(width: 4),
                                         Text(
-                                          'DIGITALLY SIGNED',
+                                          'CONFIRMED BY STAFF',
                                           style: TextStyle(
                                             fontSize: 10,
                                             fontWeight: FontWeight.bold,
@@ -1986,7 +2104,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                                       child: FittedBox(
                                         fit: BoxFit.scaleDown,
                                         child: Text(
-                                          'Signed at: ${_formatDateTime(contract.staffAcceptedAt)}',
+                                          'Confirmed at: ${_formatDateTime(contract.staffAcceptedAt)}',
                                           style: const TextStyle(
                                             fontSize: 8.5,
                                             color: Color(0xFF475569),
@@ -1999,7 +2117,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                                   const FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Text(
-                                      'Verified securely via Staff account',
+                                      'Recorded via Staff WorkShift account',
                                       style: TextStyle(
                                         fontSize: 8,
                                         fontStyle: FontStyle.italic,
@@ -2013,7 +2131,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                                   const FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Text(
-                                      '(Pending employee electronic acceptance)',
+                                      '(Pending staff internal confirmation)',
                                       style: TextStyle(
                                         fontSize: 9,
                                         fontStyle: FontStyle.italic,
@@ -2053,7 +2171,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                                           ),
                                         ),
                                         child: const Text(
-                                          'Sign Now',
+                                          'Confirm Now',
                                           style: TextStyle(
                                             fontSize: 10,
                                             fontWeight: FontWeight.bold,
@@ -2071,7 +2189,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                   ),
                   const SizedBox(width: 10),
 
-                  // Right: WorkShift Company with Certified Red Seal
+                  // Right: Manager Approval
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.center,
@@ -2079,11 +2197,11 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                         const FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            'WORKSHIFT COMPANY',
+                            'MANAGER APPROVAL',
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
-                              color: Color(0xFF991B1B),
+                              color: Color(0xFF0F766E),
                             ),
                             textAlign: TextAlign.center,
                           ),
@@ -2091,7 +2209,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                         const FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            '(Authorized Signature & Official Seal)',
+                            '(Internal Workflow Approval)',
                             style: TextStyle(
                               fontSize: 8.5,
                               fontStyle: FontStyle.italic,
@@ -2108,51 +2226,38 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                               vertical: 8,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFEF2F2),
+                              color: contract.approvedAt != null
+                                  ? const Color(0xFFF0FDFA)
+                                  : Colors.white,
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
-                                color: const Color(0xFFDC2626),
-                                width: 1.5,
+                                color: contract.approvedAt != null
+                                    ? const Color(0xFF0F766E)
+                                    : const Color(0xFFCBD5E1),
+                                width: contract.approvedAt != null ? 1.5 : 1,
                               ),
                             ),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                // Official WorkShift Stamp Image
-                                Image.asset(
-                                  'assets/images/workshift_stamp.png',
-                                  height: 48,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (context, error, stackTrace) =>
-                                      Container(
-                                        padding: const EdgeInsets.all(6),
-                                        decoration: BoxDecoration(
-                                          border: Border.all(
-                                            color: Colors.red,
-                                            width: 2,
-                                          ),
-                                          shape: BoxShape.circle,
-                                        ),
-                                        child: const Text(
-                                          'WorkShift\nSeal',
-                                          style: TextStyle(
-                                            color: Colors.red,
-                                            fontSize: 8,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                          textAlign: TextAlign.center,
-                                        ),
-                                      ),
+                                const Icon(
+                                  Icons.verified_user_rounded,
+                                  size: 24,
+                                  color: Color(0xFF0F766E),
                                 ),
                                 const SizedBox(height: 4),
-                                const FittedBox(
+                                FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text(
-                                    '✓ VERIFIED BY SYSTEM',
+                                    contract.approvedAt != null
+                                        ? '✓ APPROVED BY MANAGER'
+                                        : '(Pending manager approval)',
                                     style: TextStyle(
                                       fontSize: 9,
                                       fontWeight: FontWeight.bold,
-                                      color: Color(0xFFB91C1C),
+                                      color: contract.approvedAt != null
+                                          ? const Color(0xFF0F766E)
+                                          : AppColors.textMuted,
                                     ),
                                     textAlign: TextAlign.center,
                                   ),
@@ -2278,7 +2383,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                   SizedBox(width: 6),
                   Flexible(
                     child: Text(
-                      'FULL CONTRACT DOCUMENT & SIGNATURE',
+                      'FULL CONTRACT RECORD & CONFIRMATION',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
@@ -2347,7 +2452,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                     ),
                     const SizedBox(height: 1),
                     const Text(
-                      'Certified electronic document',
+                      'Internal contract record PDF',
                       style: TextStyle(
                         fontSize: 11,
                         color: AppColors.textMuted,
@@ -2408,11 +2513,11 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
               children: [
                 const Row(
                   children: [
-                    Text('✍️', style: TextStyle(fontSize: 20)),
+                    Text('✅', style: TextStyle(fontSize: 20)),
                     SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Review terms & confirm digital signature',
+                        'Review terms & confirm contract information',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.bold,
@@ -2424,7 +2529,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Upon signing, your digital signature will be officially recorded with the certified WorkShift seal.',
+                  'Your confirmation will record staff acceptance on WorkShift for scheduling, attendance, and payroll workflow.',
                   style: TextStyle(
                     fontSize: 12,
                     color: Color(0xFF047857),
@@ -2433,7 +2538,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
                 ),
                 const SizedBox(height: 12),
                 AppButton(
-                  text: 'Confirm & Sign Contract Now',
+                  text: 'Confirm Contract Information Now',
                   icon: Icons.verified_rounded,
                   isLoading: isAccepting,
                   onPressed: isAccepting
@@ -2743,5 +2848,331 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
         ],
       ),
     );
+  }
+
+  Widget _buildAddendumsSection(
+    StaffContractDetailModel contract,
+    List<StaffContractAddendumModel> addendums,
+    bool isProcessing,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.borderLight),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.post_add_rounded,
+                size: 18,
+                color: Color(0xFF4F46E5),
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'CONTRACT ADDENDUMS',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textSecondary,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEEF2FF),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '${addendums.length}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF4F46E5),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (addendums.isEmpty)
+            const Text(
+              'No addendums have been issued for this contract.',
+              style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+            )
+          else
+            ...addendums.map(
+              (add) => Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            add.addendumNumber,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: add.statusColor.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: add.statusColor.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Text(
+                            add.statusDisplayName,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: add.statusColor,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Type: ${add.addendumType}  •  Effective: ${_formatDate(add.effectiveFrom)}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Reason: ${add.reason}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    if (add.terms != null && add.terms!.trim().isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Text(
+                          add.terms!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (add.oldHourlyRate != null &&
+                        add.newHourlyRate != null) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        'Hourly Rate: ${add.oldHourlyRate!.toStringAsFixed(0)} VND → ${add.newHourlyRate!.toStringAsFixed(0)} VND/hr',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF047857),
+                        ),
+                      ),
+                    ],
+                    if (add.isPendingManagerApproval) ...[
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Waiting for Manager final approval.',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF4F46E5),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (add.hasPdf)
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              final bytes = await widget.controller
+                                  .getAddendumPdfBytes(add.addendumId);
+                              if (!mounted) return;
+                              if (bytes != null && bytes.isNotEmpty) {
+                                if (kIsWeb) {
+                                  previewPdfInBrowser(bytes);
+                                } else {
+                                  downloadPdfBytes(
+                                    bytes,
+                                    '${add.addendumNumber}.pdf',
+                                  );
+                                }
+                              } else {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      widget.controller.actionErrorMessage ??
+                                          'Unable to open addendum PDF',
+                                    ),
+                                    backgroundColor: AppColors.error,
+                                  ),
+                                );
+                              }
+                            },
+                            icon: const Icon(
+                              Icons.picture_as_pdf_rounded,
+                              size: 16,
+                            ),
+                            label: const Text('View PDF'),
+                          ),
+                        if (add.canAccept)
+                          ElevatedButton.icon(
+                            onPressed: isProcessing
+                                ? null
+                                : () async {
+                                    final ok = await widget.controller
+                                        .acceptAddendum(
+                                          contract.contractId,
+                                          add.addendumId,
+                                        );
+                                    if (!mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          ok
+                                              ? 'Addendum accepted. Waiting for manager approval.'
+                                              : (widget
+                                                        .controller
+                                                        .actionErrorMessage ??
+                                                    'Failed to accept addendum'),
+                                        ),
+                                        backgroundColor: ok
+                                            ? AppColors.success
+                                            : AppColors.error,
+                                      ),
+                                    );
+                                  },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF059669),
+                              foregroundColor: Colors.white,
+                            ),
+                            icon: const Icon(Icons.check_rounded, size: 16),
+                            label: const Text('Accept'),
+                          ),
+                        if (add.canReject)
+                          OutlinedButton.icon(
+                            onPressed: isProcessing
+                                ? null
+                                : () => _showRejectAddendumDialog(
+                                    contract.contractId,
+                                    add,
+                                  ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.error,
+                            ),
+                            icon: const Icon(Icons.close_rounded, size: 16),
+                            label: const Text('Reject'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showRejectAddendumDialog(
+    int contractId,
+    StaffContractAddendumModel add,
+  ) async {
+    final reasonController = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Reject Addendum'),
+        content: TextField(
+          controller: reasonController,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            labelText: 'Rejection Reason',
+            hintText: 'Please enter your reason...',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.error,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Confirm Reject'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      final reason = reasonController.text.trim();
+      if (reason.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Rejection reason is required.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+        return;
+      }
+      final ok = await widget.controller.rejectAddendum(
+        contractId,
+        add.addendumId,
+        reason,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ok
+                ? 'Addendum rejected.'
+                : (widget.controller.actionErrorMessage ??
+                      'Failed to reject addendum'),
+          ),
+          backgroundColor: ok ? AppColors.success : AppColors.error,
+        ),
+      );
+    }
   }
 }

@@ -13,6 +13,8 @@ public sealed class PersonalNotificationListResponse
     public DateTime CreatedAt { get; set; }
     public bool IsRead { get; set; }
     public DateTime? ReadAt { get; set; }
+    public int? RegionalMinimumWageId { get; set; }
+    public int? AddendumId { get; set; }
 
     [JsonPropertyName("pageNumber")]
     public int Page { get; set; }
@@ -34,6 +36,8 @@ public sealed class PersonalNotificationDetailResponse
     public DateTime CreatedAt { get; set; }
     public bool IsRead { get; set; }
     public DateTime? ReadAt { get; set; }
+    public int? RegionalMinimumWageId { get; set; }
+    public int? AddendumId { get; set; }
     public string Message { get; set; } = string.Empty;
     public int? TargetRegionId { get; set; }
     public int? TargetBranchId { get; set; }
@@ -52,4 +56,6 @@ public sealed class BroadcastNotificationListResponse
     public DateTime CreatedAt { get; set; }
     public bool IsRead { get; set; }
     public DateTime? ReadAt { get; set; }
+    public int? RegionalMinimumWageId { get; set; }
+    public int? AddendumId { get; set; }
 }

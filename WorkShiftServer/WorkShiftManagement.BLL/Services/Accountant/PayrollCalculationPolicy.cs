@@ -12,16 +12,19 @@ public static class PayrollCalculationPolicy
 
     private static StaffSalaryHistory Salary(PayrollCalculationInputs input, Guid user, DateOnly date)
     {
-        // INACTIVE history is still authoritative for dates in its effective interval.
-        var matches = input.Salaries.Where(s => s.UserId == user
-            && s.Status is "ACTIVE" or "INACTIVE" or "SCHEDULED"
+        // Only ACTIVE or historical INACTIVE records are authoritative; never use unactivated SCHEDULED records.
+        var rawMatches = input.Salaries.Where(s => s.UserId == user
+            && s.Status is "ACTIVE" or "INACTIVE"
             && s.EffectiveFrom <= date && (s.EffectiveTo == null || s.EffectiveTo >= date)).ToList();
+        var matches = WorkShiftManagement.DAL.Policies.Requests.StaffSalaryHistoryTimeline.FilterAuthoritativeForDate(rawMatches);
         if (matches.Count != 1)
             throw new InvalidOperationException($"Date {date:dd/MM/yyyy}: missing salary rate or overlapping salary intervals detected.");
         var salary = matches[0];
         if (salary.HourlyRate <= 0 || salary.Contract.UserId != user || salary.Contract.BranchId != input.Period.BranchId
-            || salary.Contract.ApprovedAt == null || salary.Contract.StartDate > date
-            || salary.Contract.EndDate.HasValue && salary.Contract.EndDate < date)
+            || salary.Contract.Status is "CANCELLED" or "REJECTED" or "DRAFT" or "PENDING_STAFF"
+            || salary.Contract.ApprovedAt == null || salary.Contract.StaffAcceptedAt == null
+            || salary.Contract.StartDate > date
+            || (salary.Contract.EndDate.HasValue && salary.Contract.EndDate < date))
             throw new InvalidOperationException($"Date {date:dd/MM/yyyy}: invalid salary rate or contract for this employee and branch.");
         return salary;
     }
@@ -70,7 +73,22 @@ public static class PayrollCalculationPolicy
         if (dated.Any(x => x.Date < period.StartDate || x.Date > period.EndDate))
             throw new InvalidOperationException("Shift falls outside of payroll period boundaries.");
         var salaryDates = dated.Select(x => x.Date).Distinct().ToList();
-        if (salaryDates.Count == 0) salaryDates.Add(period.StartDate);
+        if (salaryDates.Count == 0)
+        {
+            // No-shift edge case (e.g. midweek contract start/end or 0 shifts): pick first date in period covered by an active/historical salary.
+            DateOnly? fallbackDate = null;
+            for (var d = period.StartDate; d <= period.EndDate; d = d.AddDays(1))
+            {
+                if (input.Salaries.Any(s => s.UserId == user && s.Status is "ACTIVE" or "INACTIVE"
+                    && s.EffectiveFrom <= d && (s.EffectiveTo == null || s.EffectiveTo >= d)
+                    && s.Contract.StartDate <= d && (!s.Contract.EndDate.HasValue || s.Contract.EndDate >= d)))
+                {
+                    fallbackDate = d;
+                    break;
+                }
+            }
+            salaryDates.Add(fallbackDate ?? period.StartDate);
+        }
         var salaryByDate = salaryDates.ToDictionary(d => d, d => Salary(input, user, d));
         var firstSalary = salaryByDate.OrderBy(x => x.Key).First().Value;
         var payroll = new Payroll

@@ -612,7 +612,7 @@ public class ManagerEmployeeRequestRepo : IManagerEmployeeRequestRepo
             .Include(r => r.SalaryIncreaseRequestDetail).ThenInclude(d => d!.CurrentContract)
             .SingleAsync(r => r.RequestId == requestId, cancellationToken);
         var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
-        var salaries = await _context.StaffSalaryHistories.AsNoTracking().Include(s => s.Contract)
+        var salaries = await _context.StaffSalaryHistories.AsNoTracking().Include(s => s.Contract).Include(s => s.ContractAddendum)
             .Where(s => s.UserId == request.UserId && s.EffectiveFrom <= today
                 && (!s.EffectiveTo.HasValue || s.EffectiveTo >= today)).ToListAsync(cancellationToken);
         SalaryIncreaseRequestPolicy.ValidateManagerApproval(request, today, salaries);

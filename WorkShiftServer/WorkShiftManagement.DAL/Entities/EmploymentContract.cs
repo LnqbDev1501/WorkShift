@@ -85,11 +85,17 @@ public partial class EmploymentContract
 
     public Guid? CancelledBy { get; set; }
 
+    public int? MaxDailyWorkingMinutes { get; set; }
+
+    public int? MaxWeeklyWorkingMinutes { get; set; }
+
     public virtual User? ApprovedByNavigation { get; set; }
 
     public virtual Branch Branch { get; set; } = null!;
 
     public virtual User? CancelledByNavigation { get; set; }
+
+    public virtual ICollection<ContractAddendum> ContractAddenda { get; set; } = new List<ContractAddendum>();
 
     public virtual ContractChangeRequest? ContractChangeRequest { get; set; }
 

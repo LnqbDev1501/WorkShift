@@ -74,9 +74,22 @@ public class ManagerStaffService : IManagerStaffService
             pageSize,
             query.HasContract);
 
+        var userIds = items.Select(u => u.UserId).ToList();
+        var userIdsWithContract = userIds.Count == 0
+            ? new HashSet<Guid>()
+            : (await _context.EmploymentContracts
+                .AsNoTracking()
+                .Where(c => userIds.Contains(c.UserId) &&
+                            (c.Status == "ACTIVE" || c.Status == "SCHEDULED" ||
+                             c.Status == "DRAFT" || c.Status == "PENDING_STAFF" || c.Status == "PENDING_MANAGER_APPROVAL"))
+                .Select(c => c.UserId)
+                .Distinct()
+                .ToListAsync())
+                .ToHashSet();
+
         return new StaffAccountPagedResponse
         {
-            Items = items.Select(MapToListItem).ToList(),
+            Items = items.Select(u => MapToListItem(u, userIdsWithContract.Contains(u.UserId))).ToList(),
             Page = pageNumber,
             PageSize = pageSize,
             TotalCount = totalCount
@@ -93,7 +106,7 @@ public class ManagerStaffService : IManagerStaffService
             return null;
         }
 
-        return await MapToDetailResponse(staff);
+        return MapToDetailResponse(staff);
     }
 
     public async Task<StaffAccountDetailResponse> CreateStaffAsync(CreateStaffAccountRequest request, Guid managerId)
@@ -169,7 +182,7 @@ public class ManagerStaffService : IManagerStaffService
         var createdStaff = await _staffRepo.GetStaffByIdAsync(staff.UserId, branchId)
             ?? throw new InvalidOperationException("Failed to retrieve created staff.");
 
-        return await MapToDetailResponse(createdStaff);
+        return MapToDetailResponse(createdStaff);
     }
 
     public async Task<StaffAccountDetailResponse?> UpdateStaffAsync(Guid staffId, UpdateStaffAccountRequest request, Guid managerId)
@@ -210,7 +223,7 @@ public class ManagerStaffService : IManagerStaffService
             return null;
         }
 
-        return await MapToDetailResponse(updated);
+        return MapToDetailResponse(updated);
     }
 
     public async Task<bool> DeactivateStaffAsync(Guid staffId, Guid managerId)
@@ -595,7 +608,7 @@ public class ManagerStaffService : IManagerStaffService
         return null;
     }
 
-    private async Task<StaffAccountDetailResponse> MapToDetailResponse(User staff)
+    private static StaffAccountDetailResponse MapToDetailResponse(User staff)
     {
         return new StaffAccountDetailResponse
         {
@@ -623,12 +636,8 @@ public class ManagerStaffService : IManagerStaffService
         };
     }
 
-    private static StaffAccountListItemResponse MapToListItem(User staff)
+    private static StaffAccountListItemResponse MapToListItem(User staff, bool hasContract)
     {
-        var hasContract = staff.EmploymentContracts?.Any(c =>
-            c.Status == "ACTIVE" || c.Status == "SCHEDULED" ||
-            c.Status == "DRAFT" || c.Status == "PENDING_STAFF" || c.Status == "PENDING_MANAGER_APPROVAL") ?? false;
-
         return new StaffAccountListItemResponse
         {
             UserId = staff.UserId,

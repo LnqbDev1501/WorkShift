@@ -38,6 +38,8 @@ public sealed class NotificationDetailViewModel : NotificationListItemViewModel
     public List<string> TargetRoles { get; set; } = [];
     public string CreatedByName { get; set; } = string.Empty;
     public int InAppRecipientCount { get; set; }
+    public int? RegionalMinimumWageId { get; set; }
+    public int? AddendumId { get; set; }
 }
 
 public sealed class PersonalNotificationListPageViewModel
@@ -66,6 +68,8 @@ public class PersonalNotificationListItemViewModel
     public DateTime CreatedAt { get; set; }
     public bool IsRead { get; set; }
     public DateTime? ReadAt { get; set; }
+    public int? RegionalMinimumWageId { get; set; }
+    public int? AddendumId { get; set; }
 }
 
 public sealed class PersonalNotificationDetailViewModel
@@ -85,6 +89,8 @@ public sealed class PersonalNotificationDetailViewModel
     public List<string> TargetRoles { get; set; } = [];
     public string CreatedByName { get; set; } = string.Empty;
     public int InAppRecipientCount { get; set; }
+    public int? RegionalMinimumWageId { get; set; }
+    public int? AddendumId { get; set; }
 }
 
 public sealed class BroadcastHistoryPageViewModel
@@ -114,6 +120,8 @@ public class BroadcastHistoryItemViewModel
     public DateTime CreatedAt { get; set; }
     public bool IsRead { get; set; }
     public DateTime? ReadAt { get; set; }
+    public int? RegionalMinimumWageId { get; set; }
+    public int? AddendumId { get; set; }
 }
 
 public sealed class SendNotificationViewModel

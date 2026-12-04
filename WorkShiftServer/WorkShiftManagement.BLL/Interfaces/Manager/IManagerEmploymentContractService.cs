@@ -12,6 +12,7 @@ public interface IManagerEmploymentContractService
 {
     Task<IReadOnlyList<ContractStaffOptionResponse>> GetStaffOptionsAsync(Guid managerId, string? mode = null, CancellationToken cancellationToken = default);
     Task<decimal> GetBranchMinimumWageAsync(Guid managerId, CancellationToken cancellationToken = default);
+    Task<WorkingTimeRuleResponse> GetApplicableWorkingTimeRuleAsync(Guid managerId, DateOnly? startDate = null, CancellationToken cancellationToken = default);
     Task<CreateEmploymentContractResponse> CreateAsync(Guid managerId, CreateEmploymentContractRequest request,
         CancellationToken cancellationToken = default);
     Task<PagedResponse<ManagerEmploymentContractListItemResponse>> GetPagedAsync(Guid managerId,
@@ -32,6 +33,8 @@ public interface IManagerEmploymentContractService
         CancellationToken cancellationToken = default);
     Task<byte[]> GetPdfPreviewAsync(Guid managerId, int contractId, CancellationToken cancellationToken = default);
     Task<ManagerEmploymentContractDetailResponse> SendContractAsync(Guid managerId, int contractId, CancellationToken cancellationToken = default);
+    Task<ManagerEmploymentContractDetailResponse> ApproveContractAsync(Guid managerId, int contractId, CancellationToken cancellationToken = default);
+    Task<ManagerEmploymentContractDetailResponse> ReturnToDraftAsync(Guid managerId, int contractId, string? reason = null, CancellationToken cancellationToken = default);
     Task<(byte[] Bytes, string ContentType, string FileName)> GetPdfFileAsync(Guid managerId, int contractId, bool isDownload, CancellationToken cancellationToken = default);
 
     // Contract Change Requests

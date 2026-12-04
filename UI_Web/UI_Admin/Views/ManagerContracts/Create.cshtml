@@ -115,6 +115,8 @@
                         data-end-date="@(opt.CurrentEndDate?.ToString("yyyy-MM-dd") ?? "")"
                         data-hourly-rate="@(opt.CurrentHourlyRate.HasValue ? CurrencyHelper.FormatNumber(opt.CurrentHourlyRate.Value) : "")"
                         data-hourly-rate-raw="@(opt.CurrentHourlyRate?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? "")"
+                        data-max-daily-hours="@(opt.CurrentMaxDailyWorkingHours?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? "")"
+                        data-max-weekly-hours="@(opt.CurrentMaxWeeklyWorkingHours?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? "")"
                         data-contract-terms="@(opt.CurrentContractTerms ?? "")"
                         data-days-left="@(opt.DaysUntilExpiration?.ToString() ?? "")"
                         data-category="@(opt.ExpirationCategory ?? "")"
@@ -250,6 +252,87 @@
                 @(!isRenewal ? "Auto-filled with regional minimum wage (can be adjusted)." : "Auto-filled from staff salary history (can be adjusted).")
             </p>
             <input type="hidden" id="regional-minimum-wage-data" value="@(Model.RegionalMinimumWage > 0 ? Model.RegionalMinimumWage.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "")" />
+        </div>
+    </div>
+
+    <!-- Working Time Limits -->
+    <div class="rounded-2xl border border-slate-200 bg-slate-50/50 p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h3 class="text-sm font-bold text-slate-900">Working Time Limits</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Specify contractual daily and weekly working hour caps checked against the Working Time Rule effective on the Start Date.</p>
+            </div>
+            <span id="working-rule-status-badge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-indigo-50 text-indigo-700 border-indigo-200 @(string.IsNullOrWhiteSpace(Model.ApplicableRuleStatus) ? "hidden" : "")">
+                @(Model.ApplicableRuleStatus ?? "")
+            </span>
+        </div>
+
+        <div id="applicable-working-time-rule-box" class="rounded-xl bg-white border border-indigo-100 p-4 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div class="space-y-1">
+                <div class="font-bold text-indigo-950 flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[16px] text-indigo-600">schedule</span>
+                    <span>Applicable Working Time Rule:</span>
+                    <span id="applicable-rule-name" class="text-indigo-700">@(string.IsNullOrWhiteSpace(Model.ApplicableRuleName) ? "Select Start Date to load rule" : Model.ApplicableRuleName)</span>
+                </div>
+                <div class="text-slate-500">
+                    Effective Date: <strong id="applicable-rule-effective" class="text-slate-800">@(Model.ApplicableRuleEffectiveFrom?.ToString("yyyy-MM-dd") ?? "—")</strong>
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-4">
+                <div>
+                    <span class="text-slate-400 uppercase text-[10px] font-semibold tracking-wider block">Daily Maximum</span>
+                    <strong id="applicable-rule-daily" class="text-sm font-bold text-slate-900 font-mono">
+                        @(Model.ApplicableRuleMaxDailyHours.HasValue ? $"{Model.ApplicableRuleMaxDailyHours.Value:0.##} hours" : "—")
+                    </strong>
+                </div>
+                <div class="h-6 w-px bg-slate-200 hidden sm:block"></div>
+                <div>
+                    <span class="text-slate-400 uppercase text-[10px] font-semibold tracking-wider block">Weekly Maximum</span>
+                    <strong id="applicable-rule-weekly" class="text-sm font-bold text-slate-900 font-mono">
+                        @(Model.ApplicableRuleMaxWeeklyHours.HasValue ? $"{Model.ApplicableRuleMaxWeeklyHours.Value:0.##} hours" : "—")
+                    </strong>
+                </div>
+            </div>
+        </div>
+        <div id="applicable-working-time-rule-error" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-700 font-medium"></div>
+
+        <div class="grid sm:grid-cols-2 gap-5">
+            <div>
+                <div class="flex items-center justify-between mb-1.5">
+                    <label asp-for="MaxDailyWorkingHours" class="block text-xs font-semibold uppercase tracking-wider text-slate-700">
+                        Maximum Daily Working Hours <span class="text-rose-600">*</span>
+                    </label>
+                    <span id="daily-hours-source-badge" class="text-[11px] text-slate-400 font-medium">0.25h steps</span>
+                </div>
+                <div class="relative">
+                    <input asp-for="MaxDailyWorkingHours" id="MaxDailyWorkingHours" type="number" step="0.25" min="0.25"
+                           max="@(Model.ApplicableRuleMaxDailyHours?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? "24")"
+                           required placeholder="e.g. 5 or 4.5"
+                           value="@(Model.MaxDailyWorkingHours?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? "")"
+                           class="w-full h-11 px-3.5 pr-16 rounded-xl border border-slate-300 bg-white text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 font-mono" />
+                    <span class="absolute inset-y-0 right-0 flex items-center pr-3.5 pointer-events-none text-xs font-medium text-slate-400">hours</span>
+                </div>
+                <span asp-validation-for="MaxDailyWorkingHours" class="text-xs text-rose-600 mt-1 block"></span>
+                <p id="max-daily-guidance-note" class="text-[11px] text-slate-500 mt-1">Must be &gt; 0, multiple of 0.25 hours, and within the applicable rule limit.</p>
+            </div>
+            <div>
+                <div class="flex items-center justify-between mb-1.5">
+                    <label asp-for="MaxWeeklyWorkingHours" class="block text-xs font-semibold uppercase tracking-wider text-slate-700">
+                        Maximum Weekly Working Hours <span class="text-rose-600">*</span>
+                    </label>
+                    <span id="weekly-hours-source-badge" class="text-[11px] text-slate-400 font-medium">0.25h steps</span>
+                </div>
+                <div class="relative">
+                    <input asp-for="MaxWeeklyWorkingHours" id="MaxWeeklyWorkingHours" type="number" step="0.25" min="0.25"
+                           max="@(Model.ApplicableRuleMaxWeeklyHours?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? "168")"
+                           required placeholder="e.g. 25 or 24.5"
+                           value="@(Model.MaxWeeklyWorkingHours?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? "")"
+                           class="w-full h-11 px-3.5 pr-16 rounded-xl border border-slate-300 bg-white text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 font-mono" />
+                    <span class="absolute inset-y-0 right-0 flex items-center pr-3.5 pointer-events-none text-xs font-medium text-slate-400">hours</span>
+                </div>
+                <span asp-validation-for="MaxWeeklyWorkingHours" class="text-xs text-rose-600 mt-1 block"></span>
+                <p id="max-weekly-guidance-note" class="text-[11px] text-slate-500 mt-1">Must be &ge; Maximum Daily Working Hours and within the applicable rule limit.</p>
+            </div>
         </div>
     </div>
 

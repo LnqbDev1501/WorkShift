@@ -1,0 +1,708 @@
+@model UI_Admin.Models.Manager.RegionalMinimumWageImpactListViewModel
+@{
+    ViewData["Title"] = $"Wage Impact - {Model.WageName}";
+    Layout = "_ManagerLayout";
+    var showCaseA = ViewBag.ShowCaseA is bool flag && flag;
+    var visibleItems = Model.Items
+        .Where(i => showCaseA || !string.Equals(i.CaseType, "A", StringComparison.OrdinalIgnoreCase))
+        .ToList();
+    var countCreateEligible = visibleItems.Count(i => i.CanBulkCreate);
+    var countSendEligible = visibleItems.Count(i => i.CanBulkSend);
+    var countApproveEligible = visibleItems.Count(i => i.CanBulkApprove);
+
+    var wageStatusUpper = (Model.WageStatus ?? string.Empty).ToUpperInvariant();
+    var wageStatusBadgeClass = wageStatusUpper switch
+    {
+        "ACTIVE" => "bg-emerald-50 text-emerald-700 border-emerald-200",
+        "PUBLISHED" => "bg-blue-50 text-blue-700 border-blue-200",
+        "SCHEDULED" => "bg-amber-50 text-amber-700 border-amber-200",
+        "INACTIVE" or "EXPIRED" => "bg-slate-100 text-slate-600 border-slate-200",
+        _ => "bg-slate-100 text-slate-700 border-slate-200"
+    };
+    var wageStatusLabel = wageStatusUpper switch
+    {
+        "ACTIVE" => "Active",
+        "PUBLISHED" => "Published",
+        "SCHEDULED" => "Scheduled",
+        "INACTIVE" => "Inactive",
+        "EXPIRED" => "Expired",
+        _ => string.IsNullOrWhiteSpace(Model.WageStatus) ? "Unknown" : Model.WageStatus
+    };
+}
+
+<partial name="_NotificationModal" />
+
+<div class="max-w-[1496px] mx-auto px-4 sm:px-7 py-6 space-y-5">
+    <!-- Page Header -->
+    <div class="flex flex-col gap-2">
+        <div>
+            <a asp-action="Index"
+               class="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-indigo-600 transition-colors">
+                <span class="material-symbols-outlined text-[18px]">arrow_back</span>
+                <span>Back to Contracts</span>
+            </a>
+        </div>
+        <div class="flex items-center gap-3.5">
+            <div class="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined text-[24px]">payments</span>
+            </div>
+            <div>
+                <h1 class="text-2xl font-bold text-slate-900 tracking-tight">Regional Minimum Wage Impact</h1>
+                <p class="text-sm text-slate-500 mt-0.5">Review impacted staff contracts and manage minimum wage addendums.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Structured Regional Minimum Wage Information Card -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+            <div class="flex flex-wrap items-center gap-2.5">
+                <h2 class="text-base font-bold text-slate-900">@Model.WageName</h2>
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border @wageStatusBadgeClass">
+                    @wageStatusLabel
+                </span>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 py-4">
+            <div class="space-y-1">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Region</div>
+                <div class="text-sm font-semibold text-slate-800">
+                    @(string.IsNullOrEmpty(Model.RegionName) ? $"Region #{Model.RegionId}" : Model.RegionName)
+                </div>
+            </div>
+            <div class="space-y-1">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Branch</div>
+                <div class="text-sm font-semibold text-slate-800">@Model.BranchName</div>
+            </div>
+            <div class="space-y-1">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Effective Date</div>
+                <div class="text-sm font-semibold text-slate-800">
+                    @(Model.EffectiveFrom.HasValue ? Model.EffectiveFrom.Value.ToString("yyyy-MM-dd") : "Immediate")
+                </div>
+            </div>
+            <div class="space-y-1">
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Minimum Wage</div>
+                <div class="text-sm font-semibold text-slate-900 flex flex-wrap items-center gap-1.5">
+                    @if (Model.PreviousMinimumHourlyRate.HasValue)
+                    {
+                        <span class="font-mono text-slate-500">@Model.PreviousMinimumHourlyRate.Value.ToString("N0") VND/h</span>
+                        <span class="text-slate-400" aria-hidden="true">→</span>
+                    }
+                    <span class="font-mono font-bold text-indigo-700">@Model.NewMinimumHourlyRate.ToString("N0") VND/h</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100 flex items-center gap-2 text-xs text-slate-600">
+            <span class="material-symbols-outlined text-[16px] text-indigo-500 shrink-0">info</span>
+            <span>Salary history is created after Manager approval when a salary adjustment is required.</span>
+        </div>
+    </div>
+
+    <!-- 6 Standardized Summary Cards -->
+    <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3.5">
+        <div class="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 min-h-[96px] h-full flex flex-col justify-between">
+            <div class="text-[11px] text-slate-500 uppercase font-semibold tracking-wider leading-tight">Total Staff Reviewed</div>
+            <div class="text-2xl font-bold text-slate-900 mt-2 tabular-nums">@Model.TotalAffectedContracts</div>
+        </div>
+        <div class="bg-amber-50/70 border border-amber-200 rounded-2xl shadow-sm p-4 min-h-[96px] h-full flex flex-col justify-between">
+            <div class="text-[11px] text-amber-700 uppercase font-semibold tracking-wider leading-tight">Addendums Required</div>
+            <div class="text-2xl font-bold text-amber-900 mt-2 tabular-nums">@Model.RequiresAddendumCount</div>
+        </div>
+        <div class="bg-rose-50/70 border border-rose-200 rounded-2xl shadow-sm p-4 min-h-[96px] h-full flex flex-col justify-between">
+            <div class="text-[11px] text-rose-700 uppercase font-semibold tracking-wider leading-tight">Salary Adjustments Required</div>
+            <div class="text-2xl font-bold text-rose-900 mt-2 tabular-nums">@Model.RequiresSalaryHistoryCount</div>
+        </div>
+        <div class="bg-blue-50/70 border border-blue-200 rounded-2xl shadow-sm p-4 min-h-[96px] h-full flex flex-col justify-between">
+            <div class="text-[11px] text-blue-700 uppercase font-semibold tracking-wider leading-tight">Created Addendums</div>
+            <div class="text-2xl font-bold text-blue-900 mt-2 tabular-nums">@Model.ExistingAddendumCount</div>
+        </div>
+        <div class="bg-indigo-50/70 border border-indigo-200 rounded-2xl shadow-sm p-4 min-h-[96px] h-full flex flex-col justify-between">
+            <div class="text-[11px] text-indigo-700 uppercase font-semibold tracking-wider leading-tight">Pending Addendums</div>
+            <div class="text-2xl font-bold text-indigo-900 mt-2 tabular-nums">@Model.PendingAddendumCount</div>
+        </div>
+        <div class="bg-emerald-50/70 border border-emerald-200 rounded-2xl shadow-sm p-4 min-h-[96px] h-full flex flex-col justify-between">
+            <div class="text-[11px] text-emerald-700 uppercase font-semibold tracking-wider leading-tight">Compliant Staff</div>
+            <div class="text-2xl font-bold text-emerald-900 mt-2 tabular-nums">@Model.CaseACount</div>
+        </div>
+    </div>
+
+    <!-- Action Toolbar -->
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-sm px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        <!-- Left Group: Selection Controls -->
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btnSelectCreate" @(countCreateEligible == 0 ? "disabled" : "")
+                    class="inline-flex items-center h-8 px-2.5 text-xs font-semibold rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                Select Create (@countCreateEligible)
+            </button>
+            <button type="button" id="btnSelectSend" @(countSendEligible == 0 ? "disabled" : "")
+                    class="inline-flex items-center h-8 px-2.5 text-xs font-semibold rounded-lg border border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                Select Send (@countSendEligible)
+            </button>
+            <button type="button" id="btnSelectApprove" @(countApproveEligible == 0 ? "disabled" : "")
+                    class="inline-flex items-center h-8 px-2.5 text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                Select Approve (@countApproveEligible)
+            </button>
+
+            <span class="hidden sm:inline-block h-5 w-px bg-slate-200 mx-0.5"></span>
+
+            <button type="button" id="btnSelectEligible"
+                    class="inline-flex items-center h-8 px-2.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-colors">
+                Select All Eligible
+            </button>
+            <button type="button" id="btnClearSelection"
+                    class="inline-flex items-center h-8 px-2.5 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-colors">
+                Clear Selection
+            </button>
+            <span class="inline-flex items-center h-8 px-2.5 rounded-lg bg-slate-100 text-xs font-medium text-slate-600">
+                <strong id="selectedCount" class="font-bold text-slate-900 mr-1 tabular-nums">0</strong> selected
+            </span>
+
+            @if (Model.CaseACount > 0)
+            {
+                <a asp-action="WageImpact"
+                   asp-route-wageId="@Model.RegionalMinimumWageId"
+                   asp-route-showCaseA="@(!showCaseA)"
+                   class="inline-flex items-center gap-1.5 h-8 px-2.5 text-xs font-semibold rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-colors"
+                   title="Compliant staff (Case A) require no addendum and are hidden by default.">
+                    <span class="material-symbols-outlined text-[15px]">@(showCaseA ? "visibility_off" : "visibility")</span>
+                    <span>@(showCaseA ? $"Hide Compliant Staff ({Model.CaseACount})" : $"Show Compliant Staff ({Model.CaseACount})")</span>
+                </a>
+            }
+        </div>
+
+        <!-- Right Group: Bulk Action Buttons -->
+        <div class="flex flex-wrap items-center gap-2">
+            <button type="button" id="btnOpenBulkCreate"
+                    class="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold rounded-xl bg-blue-600 text-white hover:bg-blue-700 shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                    disabled>
+                <span class="material-symbols-outlined text-[16px]">add</span>
+                <span class="btn-label">Create Addendums</span>
+            </button>
+            <button type="button" id="btnOpenBulkSend"
+                    class="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold rounded-xl bg-amber-600 text-white hover:bg-amber-700 shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                    disabled>
+                <span class="material-symbols-outlined text-[16px]">send</span>
+                <span class="btn-label">Send Addendums</span>
+            </button>
+            <button type="button" id="btnOpenBulkApprove"
+                    class="inline-flex items-center gap-1.5 h-9 px-3.5 text-xs font-semibold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                    disabled>
+                <span class="material-symbols-outlined text-[16px]">check</span>
+                <span class="btn-label">Approve Addendums</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Staff & Contract Impact Table -->
+    <div class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="min-w-[1040px] w-full divide-y divide-slate-200 text-xs">
+                <thead class="bg-slate-50/90">
+                    <tr>
+                        <th class="w-10 px-3 py-3 text-center">
+                            <input type="checkbox" id="chkAll" title="Select all eligible rows" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                        </th>
+                        <th class="px-3 py-3 text-left font-semibold text-slate-600 min-w-[130px]">Staff</th>
+                        <th class="px-2.5 py-3 text-left font-semibold text-slate-600 min-w-[115px]">Contract</th>
+                        <th class="px-2.5 py-3 text-right font-semibold text-slate-600 whitespace-nowrap" title="Effective Contractual Hourly Rate (VND/h)">Contract Rate (C)</th>
+                        <th class="px-2.5 py-3 text-right font-semibold text-slate-600 whitespace-nowrap" title="Actual Salary Hourly Rate (VND/h)">Actual Salary (S)</th>
+                        <th class="px-2.5 py-3 text-right font-semibold text-slate-600 whitespace-nowrap" title="New Regional Minimum Rate (VND/h)">New Min (M)</th>
+                        <th class="px-2.5 py-3 text-right font-semibold text-slate-600 whitespace-nowrap" title="Suggested Addendum Hourly Rate (VND/h)">Proposed Rate</th>
+                        <th class="px-2.5 py-3 text-center font-semibold text-slate-600 whitespace-nowrap">Case</th>
+                        <th class="px-2.5 py-3 text-left font-semibold text-slate-600 min-w-[135px]">Addendum Status</th>
+                        <th class="px-3 py-3 text-left font-semibold text-slate-600 min-w-[165px] max-w-[220px]">Addendum Eligibility</th>
+                        <th class="sticky right-0 bg-slate-50/95 px-3 py-3 text-right font-semibold text-slate-600 whitespace-nowrap border-l border-slate-200/70">Action</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100 bg-white">
+                    @if (visibleItems.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="11" class="px-4 py-10 text-center text-sm text-slate-500">
+                                @if (Model.Items.Count > 0 && !showCaseA)
+                                {
+                                    <span>All @Model.CaseACount contract(s) in this branch are compliant (Case A) and require no addendum.</span>
+                                }
+                                else
+                                {
+                                    <span>No contracts are impacted in this branch for this regional minimum wage.</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    else
+                    {
+                        foreach (var item in visibleItems)
+                        {
+                            var caseUpper = (item.CaseType ?? string.Empty).ToUpperInvariant();
+                            var isCaseD = caseUpper == "D";
+                            var isCaseA = caseUpper == "A";
+                            var isCaseB = caseUpper == "B";
+                            var isCaseC = caseUpper == "C";
+                            var canCheck = !isCaseD && !isCaseA && (item.CanBulkCreate || item.CanBulkSend || item.CanBulkApprove);
+                            var effectiveDateStr = (item.ExistingAddendumEffectiveFrom ?? Model.EffectiveFrom)?.ToString("yyyy-MM-dd") ?? "—";
+
+                            var caseBadgeClass = caseUpper switch
+                            {
+                                "A" => "bg-emerald-50 text-emerald-700 border-emerald-200",
+                                "B" => "bg-amber-50 text-amber-700 border-amber-200",
+                                "C" => "bg-rose-50 text-rose-700 border-rose-200",
+                                "D" => "bg-purple-50 text-purple-700 border-purple-200",
+                                _ => "bg-slate-100 text-slate-700 border-slate-200"
+                            };
+
+                            var addendumStatusUpper = (item.ExistingAddendumStatus ?? string.Empty).ToUpperInvariant();
+                            var (addendumStatusLabel, addendumStatusBadgeClass) = !item.ExistingAddendumId.HasValue
+                                ? ("Not Created", "bg-slate-100 text-slate-600 border-slate-200")
+                                : addendumStatusUpper switch
+                                {
+                                    "ACTIVE" => ("Active", "bg-emerald-50 text-emerald-700 border-emerald-200"),
+                                    "SCHEDULED" => ("Scheduled", "bg-blue-50 text-blue-700 border-blue-200"),
+                                    "PENDING_STAFF" => ("Pending Staff Acceptance", "bg-purple-50 text-purple-700 border-purple-200"),
+                                    "PENDING_MANAGER_APPROVAL" => ("Pending Manager Approval", "bg-amber-50 text-amber-700 border-amber-200"),
+                                    "DRAFT" => ("Draft", "bg-slate-100 text-slate-700 border-slate-200"),
+                                    "CANCELLED" => ("Cancelled", "bg-rose-50 text-rose-700 border-rose-200"),
+                                    "REJECTED" => ("Rejected", "bg-rose-50 text-rose-700 border-rose-200"),
+                                    _ => (item.ExistingAddendumStatus ?? "Draft", "bg-slate-100 text-slate-700 border-slate-200")
+                                };
+
+                            var eligibilityDisplayText = isCaseA
+                                ? "No action required."
+                                : isCaseB
+                                    ? "Addendum required. No salary adjustment."
+                                    : isCaseC
+                                        ? "Addendum and salary adjustment required."
+                                        : item.EligibilityReason;
+
+                            <tr class="group hover:bg-slate-50/80 transition-colors">
+                                <td class="px-3 py-2.5 text-center">
+                                    @if (!canCheck)
+                                    {
+                                        <input type="checkbox"
+                                               disabled
+                                               class="rounded border-slate-300 opacity-35 cursor-not-allowed"
+                                               title="@(isCaseD ? "Case D anomaly: bulk addendum actions are disabled." : item.Summary)" />
+                                    }
+                                    else
+                                    {
+                                        <input type="checkbox"
+                                               class="row-check rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
+                                               data-contract-id="@item.ContractId"
+                                               data-staff-name="@item.StaffFullName"
+                                               data-contract-number="@item.ContractNumber"
+                                               data-case-type="@item.CaseType"
+                                               data-requires-salary="@item.RequiresSalaryHistory.ToString().ToLowerInvariant()"
+                                               data-contract-rate="@item.EffectiveContractualHourlyRate.ToString("N0")"
+                                               data-actual-rate="@item.ActualSalaryHourlyRate.ToString("N0")"
+                                               data-proposed-rate="@(item.SuggestedAddendumNewRate?.ToString("N0") ?? "—")"
+                                               data-effective-from="@effectiveDateStr"
+                                               data-can-create="@item.CanBulkCreate.ToString().ToLowerInvariant()"
+                                               data-can-send="@item.CanBulkSend.ToString().ToLowerInvariant()"
+                                               data-can-approve="@item.CanBulkApprove.ToString().ToLowerInvariant()"
+                                               data-addendum-id="@(item.ExistingAddendumId?.ToString() ?? "")"
+                                               data-addendum-number="@(item.ExistingAddendumNumber ?? "")"
+                                               data-addendum-status="@(item.ExistingAddendumStatus ?? "")" />
+                                    }
+                                </td>
+                                <td class="px-3 py-2.5">
+                                    <div class="font-semibold text-slate-900 whitespace-nowrap">@item.StaffFullName</div>
+                                    <div class="text-[11px] text-slate-500 whitespace-nowrap">@item.EmployeePosition</div>
+                                </td>
+                                <td class="px-2.5 py-2.5">
+                                    <a asp-action="Details" asp-route-id="@item.ContractId"
+                                       class="block font-medium font-mono text-indigo-600 hover:text-indigo-800 hover:underline truncate max-w-[115px]"
+                                       title="@item.ContractNumber">
+                                        @item.ContractNumber
+                                    </a>
+                                    <div class="text-[11px] text-slate-500 whitespace-nowrap">@item.ContractStatus</div>
+                                </td>
+                                <td class="px-2.5 py-2.5 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">@item.EffectiveContractualHourlyRate.ToString("N0")</td>
+                                <td class="px-2.5 py-2.5 text-right font-mono tabular-nums text-slate-700 whitespace-nowrap">@item.ActualSalaryHourlyRate.ToString("N0")</td>
+                                <td class="px-2.5 py-2.5 text-right font-mono tabular-nums font-semibold text-slate-900 whitespace-nowrap">@item.NewMinimumHourlyRate.ToString("N0")</td>
+                                <td class="px-2.5 py-2.5 text-right font-mono tabular-nums font-semibold text-indigo-700 whitespace-nowrap">@(item.SuggestedAddendumNewRate?.ToString("N0") ?? "—")</td>
+                                <td class="px-2.5 py-2.5 text-center whitespace-nowrap">
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border @caseBadgeClass">
+                                        Case @item.CaseType
+                                    </span>
+                                    @if (item.HasExistingStatutorySalaryHistory)
+                                    {
+                                        <div class="text-[10px] text-emerald-700 font-medium mt-0.5">Legacy Linked</div>
+                                    }
+                                    else if (isCaseC && item.RequiresSalaryHistory)
+                                    {
+                                        <div class="text-[10px] text-rose-700 font-medium mt-0.5">Salary Adjustment</div>
+                                    }
+                                </td>
+                                <td class="px-2.5 py-2.5">
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap @addendumStatusBadgeClass">
+                                        @addendumStatusLabel
+                                    </span>
+                                    @if (item.ExistingAddendumId.HasValue && !string.IsNullOrWhiteSpace(item.ExistingAddendumNumber))
+                                    {
+                                        <div class="text-[11px] font-mono text-slate-500 truncate max-w-[130px] mt-0.5" title="@item.ExistingAddendumNumber">
+                                            @item.ExistingAddendumNumber
+                                        </div>
+                                    }
+                                </td>
+                                <td class="px-3 py-2.5 text-slate-700 leading-snug" title="@item.Summary">
+                                    <div class="flex items-start gap-1.5">
+                                        <span class="line-clamp-2">@eligibilityDisplayText</span>
+                                        <span class="material-symbols-outlined text-[15px] text-slate-400 hover:text-slate-600 shrink-0 mt-0.5 cursor-help" title="@item.Summary">info</span>
+                                    </div>
+                                </td>
+                                <td class="sticky right-0 bg-white group-hover:bg-slate-50 px-3 py-2.5 text-right whitespace-nowrap border-l border-slate-100">
+                                    <a asp-action="Details" asp-route-id="@item.ContractId"
+                                       class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition-colors">
+                                        <span>View Contract</span>
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Create Contract Addendums Modal -->
+<div id="bulkCreateModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 modal-backdrop" data-modal="bulkCreateModal">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-start justify-between gap-3">
+            <div>
+                <h3 class="text-lg font-bold text-slate-900">Create Contract Addendums</h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Selected eligible contracts: <strong id="modalCreateCount" class="text-slate-900">0</strong>. Each contract receives an independent <strong>Draft</strong> addendum (no Staff Salary History is created at this step).
+                </p>
+            </div>
+            <button type="button" class="text-slate-400 hover:text-slate-600 modal-close cursor-pointer" data-modal="bulkCreateModal">
+                <span class="material-symbols-outlined text-[20px]">close</span>
+            </button>
+        </div>
+        <div id="modalCreateMixedNote" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-800"></div>
+        <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-48 overflow-y-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-xs">
+                <thead class="bg-slate-50">
+                    <tr>
+                        <th class="px-3 py-2 text-left font-semibold text-slate-600">Staff</th>
+                        <th class="px-3 py-2 text-left font-semibold text-slate-600">Contract</th>
+                        <th class="px-3 py-2 text-center font-semibold text-slate-600">Case</th>
+                        <th class="px-3 py-2 text-right font-semibold text-slate-600">Proposed Rate</th>
+                    </tr>
+                </thead>
+                <tbody id="modalCreateList" class="divide-y divide-slate-100 bg-white"></tbody>
+            </table>
+        </div>
+        <form id="bulkCreateForm" asp-action="BulkCreateAddendums" method="post" class="space-y-4">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="wageId" value="@Model.RegionalMinimumWageId" />
+            <input type="hidden" name="effectiveFrom" value="@(Model.EffectiveFrom?.ToString("yyyy-MM-dd") ?? "")" />
+            <div id="bulkCreateContractIds"></div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Reason *</label>
+                <textarea name="reason" rows="2" required
+                          class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-indigo-500"
+                          placeholder="Statutory regional minimum wage adjustment..."></textarea>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Terms (optional)</label>
+                <textarea name="terms" rows="2"
+                          class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-indigo-500"></textarea>
+            </div>
+            <div class="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
+                <button type="button" class="px-4 h-9 text-xs font-semibold rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors modal-close cursor-pointer" data-modal="bulkCreateModal">Cancel</button>
+                <button type="submit" id="btnConfirmBulkCreate" class="inline-flex items-center gap-1.5 px-4 h-9 text-xs font-semibold rounded-xl bg-blue-600 text-white hover:bg-blue-700 shadow-sm transition-all cursor-pointer disabled:opacity-50">
+                    <span class="material-symbols-outlined text-[16px]">add</span>
+                    <span class="btn-label">Create Addendums</span>
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Send Contract Addendums Modal -->
+<div id="bulkSendModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 modal-backdrop" data-modal="bulkSendModal">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-start justify-between gap-3">
+            <div>
+                <h3 class="text-lg font-bold text-slate-900">Send Contract Addendums</h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Selected <strong>Draft</strong> addendums ready to send: <strong id="modalSendCount" class="text-slate-900">0</strong>. Each employee receives an addendum notification to review and accept.
+                </p>
+            </div>
+            <button type="button" class="text-slate-400 hover:text-slate-600 modal-close cursor-pointer" data-modal="bulkSendModal">
+                <span class="material-symbols-outlined text-[20px]">close</span>
+            </button>
+        </div>
+        <div id="modalSendMixedNote" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-800"></div>
+        <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-60 overflow-y-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-xs">
+                <thead class="bg-slate-50">
+                    <tr>
+                        <th class="px-3 py-2 text-left font-semibold text-slate-600">Staff</th>
+                        <th class="px-3 py-2 text-left font-semibold text-slate-600">Addendum</th>
+                        <th class="px-3 py-2 text-right font-semibold text-slate-600">Proposed Rate</th>
+                        <th class="px-3 py-2 text-center font-semibold text-slate-600">Effective Date</th>
+                    </tr>
+                </thead>
+                <tbody id="modalSendList" class="divide-y divide-slate-100 bg-white"></tbody>
+            </table>
+        </div>
+        <form id="bulkSendForm" asp-action="BulkSendAddendums" method="post" class="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="wageId" value="@Model.RegionalMinimumWageId" />
+            <div id="bulkSendIds"></div>
+            <button type="button" class="px-4 h-9 text-xs font-semibold rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors modal-close cursor-pointer" data-modal="bulkSendModal">Cancel</button>
+            <button type="submit" id="btnConfirmBulkSend" class="inline-flex items-center gap-1.5 px-4 h-9 text-xs font-semibold rounded-xl bg-amber-600 text-white hover:bg-amber-700 shadow-sm transition-all cursor-pointer disabled:opacity-50">
+                <span class="material-symbols-outlined text-[16px]">send</span>
+                <span class="btn-label">Send Addendums</span>
+            </button>
+        </form>
+    </div>
+</div>
+
+<!-- Approve Contract Addendums Modal -->
+<div id="bulkApproveModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 modal-backdrop" data-modal="bulkApproveModal">
+    <div class="bg-white rounded-2xl max-w-3xl w-full p-6 space-y-4 shadow-xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-start justify-between gap-3">
+            <div>
+                <h3 class="text-lg font-bold text-slate-900">Approve Contract Addendums</h3>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Selected addendums ready for Manager approval: <strong id="modalApproveCount" class="text-slate-900">0</strong>.
+                    <strong>Case B</strong> approves the contract addendum only; <strong>Case C</strong> also creates Staff Salary History inside the same approval transaction.
+                </p>
+            </div>
+            <button type="button" class="text-slate-400 hover:text-slate-600 modal-close cursor-pointer" data-modal="bulkApproveModal">
+                <span class="material-symbols-outlined text-[20px]">close</span>
+            </button>
+        </div>
+        <div id="modalApproveMixedNote" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-800"></div>
+        <div class="overflow-x-auto border border-slate-200 rounded-xl max-h-64 overflow-y-auto">
+            <table class="min-w-full divide-y divide-slate-200 text-xs">
+                <thead class="bg-slate-50">
+                    <tr>
+                        <th class="px-3 py-2 text-left font-semibold text-slate-600">Staff</th>
+                        <th class="px-3 py-2 text-left font-semibold text-slate-600">Addendum</th>
+                        <th class="px-3 py-2 text-right font-semibold text-slate-600">Contract (C)</th>
+                        <th class="px-3 py-2 text-right font-semibold text-slate-600">Salary (S)</th>
+                        <th class="px-3 py-2 text-right font-semibold text-slate-600">Proposed</th>
+                        <th class="px-3 py-2 text-center font-semibold text-slate-600">Effective Date</th>
+                        <th class="px-3 py-2 text-center font-semibold text-slate-600">Salary Action</th>
+                    </tr>
+                </thead>
+                <tbody id="modalApproveList" class="divide-y divide-slate-100 bg-white"></tbody>
+            </table>
+        </div>
+        <form id="bulkApproveForm" asp-action="BulkApproveAddendums" method="post" class="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="wageId" value="@Model.RegionalMinimumWageId" />
+            <div id="bulkApproveIds"></div>
+            <button type="button" class="px-4 h-9 text-xs font-semibold rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors modal-close cursor-pointer" data-modal="bulkApproveModal">Cancel</button>
+            <button type="submit" id="btnConfirmBulkApprove" class="inline-flex items-center gap-1.5 px-4 h-9 text-xs font-semibold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm transition-all cursor-pointer disabled:opacity-50">
+                <span class="material-symbols-outlined text-[16px]">check</span>
+                <span class="btn-label">Approve Addendums</span>
+            </button>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    const checks = Array.from(document.querySelectorAll('.row-check'));
+    const chkAll = document.getElementById('chkAll');
+    const selectedCount = document.getElementById('selectedCount');
+    const btnOpenBulkCreate = document.getElementById('btnOpenBulkCreate');
+    const btnOpenBulkSend = document.getElementById('btnOpenBulkSend');
+    const btnOpenBulkApprove = document.getElementById('btnOpenBulkApprove');
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text ?? '';
+        return div.innerHTML;
+    }
+
+    function setBtnLabel(btn, text) {
+        if (!btn) return;
+        const lbl = btn.querySelector('.btn-label');
+        if (lbl) lbl.textContent = text;
+        else btn.textContent = text;
+    }
+
+    function getSelectedGroups() {
+        const selected = checks.filter(c => c.checked);
+        return {
+            selected,
+            createRows: selected.filter(c => c.dataset.canCreate === 'true'),
+            sendRows: selected.filter(c => c.dataset.canSend === 'true' && c.dataset.addendumId),
+            approveRows: selected.filter(c => c.dataset.canApprove === 'true' && c.dataset.addendumId)
+        };
+    }
+
+    function syncState() {
+        const { selected, createRows, sendRows, approveRows } = getSelectedGroups();
+        selectedCount.textContent = selected.length;
+
+        btnOpenBulkCreate.disabled = createRows.length === 0;
+        btnOpenBulkSend.disabled = sendRows.length === 0;
+        btnOpenBulkApprove.disabled = approveRows.length === 0;
+
+        setBtnLabel(btnOpenBulkCreate, createRows.length > 0 ? `Create Addendums (${createRows.length})` : 'Create Addendums');
+        setBtnLabel(btnOpenBulkSend, sendRows.length > 0 ? `Send Addendums (${sendRows.length})` : 'Send Addendums');
+        setBtnLabel(btnOpenBulkApprove, approveRows.length > 0 ? `Approve Addendums (${approveRows.length})` : 'Approve Addendums');
+
+        document.getElementById('bulkCreateContractIds').innerHTML =
+            createRows.map(c => `<input type="hidden" name="contractIds" value="${escapeHtml(c.dataset.contractId)}" />`).join('');
+        document.getElementById('bulkSendIds').innerHTML =
+            sendRows.map(c => `<input type="hidden" name="addendumIds" value="${escapeHtml(c.dataset.addendumId)}" />`).join('');
+        document.getElementById('bulkApproveIds').innerHTML =
+            approveRows.map(c => `<input type="hidden" name="addendumIds" value="${escapeHtml(c.dataset.addendumId)}" />`).join('');
+
+        if (chkAll) {
+            chkAll.checked = checks.length > 0 && selected.length === checks.length;
+        }
+    }
+
+    chkAll?.addEventListener('change', () => { checks.forEach(c => c.checked = chkAll.checked); syncState(); });
+    checks.forEach(c => c.addEventListener('change', syncState));
+
+    document.getElementById('btnSelectCreate')?.addEventListener('click', () => {
+        checks.forEach(c => { c.checked = c.dataset.canCreate === 'true'; });
+        syncState();
+    });
+    document.getElementById('btnSelectSend')?.addEventListener('click', () => {
+        checks.forEach(c => { c.checked = c.dataset.canSend === 'true'; });
+        syncState();
+    });
+    document.getElementById('btnSelectApprove')?.addEventListener('click', () => {
+        checks.forEach(c => { c.checked = c.dataset.canApprove === 'true'; });
+        syncState();
+    });
+    document.getElementById('btnSelectEligible')?.addEventListener('click', () => {
+        checks.forEach(c => {
+            c.checked = c.dataset.canCreate === 'true' || c.dataset.canSend === 'true' || c.dataset.canApprove === 'true';
+        });
+        syncState();
+    });
+    document.getElementById('btnClearSelection')?.addEventListener('click', () => {
+        checks.forEach(c => c.checked = false);
+        if (chkAll) chkAll.checked = false;
+        syncState();
+    });
+
+    function showMixedWarning(noteId, eligibleCount, totalSelectedCount, actionLabel) {
+        const el = document.getElementById(noteId);
+        const skipped = totalSelectedCount - eligibleCount;
+        if (skipped > 0) {
+            el.textContent = `${skipped} selected row(s) with another status are excluded and will NOT be processed by ${actionLabel}.`;
+            el.classList.remove('hidden');
+        } else {
+            el.classList.add('hidden');
+            el.textContent = '';
+        }
+    }
+
+    btnOpenBulkCreate?.addEventListener('click', () => {
+        const { selected, createRows } = getSelectedGroups();
+        if (createRows.length === 0) return;
+        document.getElementById('modalCreateCount').textContent = createRows.length;
+        showMixedWarning('modalCreateMixedNote', createRows.length, selected.length, 'Create Addendums');
+        document.getElementById('modalCreateList').innerHTML = createRows.map(c => `
+            <tr>
+                <td class="px-3 py-2 font-medium text-slate-900">${escapeHtml(c.dataset.staffName)}</td>
+                <td class="px-3 py-2 font-mono text-slate-600">${escapeHtml(c.dataset.contractNumber)}</td>
+                <td class="px-3 py-2 text-center font-semibold text-slate-700">Case ${escapeHtml(c.dataset.caseType)}</td>
+                <td class="px-3 py-2 text-right font-mono tabular-nums font-semibold text-slate-900">${escapeHtml(c.dataset.proposedRate)}</td>
+            </tr>`).join('');
+        document.getElementById('bulkCreateModal').classList.remove('hidden');
+    });
+
+    btnOpenBulkSend?.addEventListener('click', () => {
+        const { selected, sendRows } = getSelectedGroups();
+        if (sendRows.length === 0) return;
+        document.getElementById('modalSendCount').textContent = sendRows.length;
+        showMixedWarning('modalSendMixedNote', sendRows.length, selected.length, 'Send Addendums');
+        document.getElementById('modalSendList').innerHTML = sendRows.map(c => `
+            <tr>
+                <td class="px-3 py-2 font-medium text-slate-900">${escapeHtml(c.dataset.staffName)}</td>
+                <td class="px-3 py-2 font-mono text-slate-700" title="${escapeHtml(c.dataset.addendumNumber)}">${escapeHtml(c.dataset.addendumNumber)}</td>
+                <td class="px-3 py-2 text-right font-mono tabular-nums font-semibold text-slate-900">${escapeHtml(c.dataset.proposedRate)}</td>
+                <td class="px-3 py-2 text-center text-slate-600">${escapeHtml(c.dataset.effectiveFrom)}</td>
+            </tr>`).join('');
+        document.getElementById('bulkSendModal').classList.remove('hidden');
+    });
+
+    btnOpenBulkApprove?.addEventListener('click', () => {
+        const { selected, approveRows } = getSelectedGroups();
+        if (approveRows.length === 0) return;
+        document.getElementById('modalApproveCount').textContent = approveRows.length;
+        showMixedWarning('modalApproveMixedNote', approveRows.length, selected.length, 'Approve Addendums');
+        document.getElementById('modalApproveList').innerHTML = approveRows.map(c => {
+            const isCaseC = c.dataset.caseType === 'C';
+            const salaryLabel = isCaseC
+                ? '<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold">Case C: Create Salary History</span>'
+                : '<span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 font-semibold">Case B: Addendum Only</span>';
+            return `
+                <tr>
+                    <td class="px-3 py-2 font-medium text-slate-900">${escapeHtml(c.dataset.staffName)}</td>
+                    <td class="px-3 py-2 font-mono text-slate-700">${escapeHtml(c.dataset.addendumNumber)}</td>
+                    <td class="px-3 py-2 text-right font-mono tabular-nums text-slate-700">${escapeHtml(c.dataset.contractRate)}</td>
+                    <td class="px-3 py-2 text-right font-mono tabular-nums text-slate-700">${escapeHtml(c.dataset.actualRate)}</td>
+                    <td class="px-3 py-2 text-right font-mono tabular-nums font-semibold text-slate-900">${escapeHtml(c.dataset.proposedRate)}</td>
+                    <td class="px-3 py-2 text-center text-slate-600">${escapeHtml(c.dataset.effectiveFrom)}</td>
+                    <td class="px-3 py-2 text-center">${salaryLabel}</td>
+                </tr>`;
+        }).join('');
+        document.getElementById('bulkApproveModal').classList.remove('hidden');
+    });
+
+    function closeModal(modalId) {
+        if (modalId) document.getElementById(modalId)?.classList.add('hidden');
+    }
+
+    document.querySelectorAll('.modal-close').forEach(btn => {
+        btn.addEventListener('click', () => closeModal(btn.dataset.modal));
+    });
+
+    document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
+        backdrop.addEventListener('click', (e) => {
+            if (e.target === backdrop) closeModal(backdrop.dataset.modal);
+        });
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            ['bulkCreateModal', 'bulkSendModal', 'bulkApproveModal'].forEach(closeModal);
+        }
+    });
+
+    function lockSubmit(formId, btnId, busyText) {
+        const form = document.getElementById(formId);
+        const btn = document.getElementById(btnId);
+        let submitted = false;
+        form?.addEventListener('submit', (e) => {
+            if (submitted) { e.preventDefault(); return; }
+            submitted = true;
+            if (btn) {
+                btn.disabled = true;
+                const icon = btn.querySelector('.material-symbols-outlined');
+                if (icon) {
+                    icon.textContent = 'progress_activity';
+                    icon.classList.add('animate-spin');
+                }
+                setBtnLabel(btn, busyText);
+            }
+            if (btnOpenBulkCreate) btnOpenBulkCreate.disabled = true;
+            if (btnOpenBulkSend) btnOpenBulkSend.disabled = true;
+            if (btnOpenBulkApprove) btnOpenBulkApprove.disabled = true;
+        });
+    }
+
+    lockSubmit('bulkCreateForm', 'btnConfirmBulkCreate', 'Creating...');
+    lockSubmit('bulkSendForm', 'btnConfirmBulkSend', 'Sending...');
+    lockSubmit('bulkApproveForm', 'btnConfirmBulkApprove', 'Approving...');
+})();
+</script>
+}

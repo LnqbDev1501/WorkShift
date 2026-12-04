@@ -235,6 +235,8 @@ public class AdminEmploymentContractService : IAdminEmploymentContractService
             StartDate = c.StartDate,
             EndDate = c.EndDate,
             HourlyRate = c.HourlyRate,
+            MaxDailyWorkingHours = ContractWorkingTimeHelper.ToHours(c.MaxDailyWorkingMinutes),
+            MaxWeeklyWorkingHours = ContractWorkingTimeHelper.ToHours(c.MaxWeeklyWorkingMinutes),
             Status = c.Status,
             CreatedAt = c.CreatedAt,
             HasPdf = !string.IsNullOrWhiteSpace(c.ContractFilePath)
@@ -283,6 +285,8 @@ public class AdminEmploymentContractService : IAdminEmploymentContractService
             StartDate = c.StartDate,
             EndDate = c.EndDate,
             HourlyRate = c.HourlyRate,
+            MaxDailyWorkingHours = ContractWorkingTimeHelper.ToHours(c.MaxDailyWorkingMinutes),
+            MaxWeeklyWorkingHours = ContractWorkingTimeHelper.ToHours(c.MaxWeeklyWorkingMinutes),
             ContractTerms = c.ContractTerms,
             ReplacesContractId = c.ReplacesContractId,
 
@@ -364,7 +368,7 @@ public class AdminEmploymentContractService : IAdminEmploymentContractService
                 throw new KeyNotFoundException("The requested contract PDF file was not found.");
             }
 
-            bytes = _pdfGenerator.GeneratePdf(contract, false);
+            bytes = _pdfGenerator.GeneratePdf(contract, isPreview: false, isReconstructedReference: true);
         }
 
         var fileName = $"{contract.ContractNumber}.pdf";

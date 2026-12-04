@@ -951,9 +951,22 @@ class _PayrollPreviewDetailViewState extends State<PayrollPreviewDetailView> {
             ],
           ),
           const SizedBox(height: 16),
-          _buildDetailRow(
-            'Base Work Pay (${_formatWorkHours(payroll.totalWorkHours)} hrs @ ${formatCurrency(payroll.hourlyRate)})',
-            formatCurrency(payroll.workPay),
+          Builder(
+            builder: (context) {
+              final workRates = payroll.details
+                  .where((d) => d.type == 'WORK' && d.rate != null)
+                  .map((d) => d.rate!)
+                  .toSet()
+                  .toList()
+                ..sort();
+              final rateLabel = workRates.length > 1
+                  ? 'multi-rate: ${workRates.map(formatCurrency).join(' → ')}'
+                  : formatCurrency(workRates.length == 1 ? workRates.first : payroll.hourlyRate);
+              return _buildDetailRow(
+                'Base Work Pay (${_formatWorkHours(payroll.totalWorkHours)} hrs @ $rateLabel)',
+                formatCurrency(payroll.workPay),
+              );
+            },
           ),
           if (payroll.totalReward > 0)
             _buildDetailRow(

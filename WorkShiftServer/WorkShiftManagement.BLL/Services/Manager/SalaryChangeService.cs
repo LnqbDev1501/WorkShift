@@ -354,17 +354,78 @@ public sealed class SalaryChangeService(
                 || contract.EndDate.HasValue && contract.EndDate < today || salary.EffectiveTo.HasValue && salary.EffectiveTo < today)
             { logger.LogWarning("Salary history {SalaryHistoryId} cannot activate because its sources are no longer eligible.", salary.SalaryHistoryId); continue; }
             var all = await repo.SalariesAsync([salary.UserId], true, ct);
+            var activeMinWage = await repo.GetActiveMinimumHourlyWageForBranchAsync(proposal.BranchId, ct);
+
+            // Scenario 3: Scheduled ordinary salary increase is below the active statutory regional minimum wage -> cancel activation
+            if (activeMinWage.HasValue && salary.HourlyRate < activeMinWage.Value)
+            {
+                var cancelledOld = SalarySnapshot(salary);
+                salary.Status = "INACTIVE";
+                repo.Audit(null, "CANCEL_SCHEDULED_BELOW_MIN_WAGE", "staff_salary_history", salary.SalaryHistoryId.ToString(),
+                    cancelledOld, SalarySnapshot(salary), now);
+                await repo.SaveAsync(ct);
+
+                var notifyActor = salary.SalaryChangeRequest?.ReviewedBy ?? salary.CreatedBy;
+                repo.EnqueueNotification(
+                    senderId: notifyActor,
+                    title: "Scheduled Salary Increase Cancelled",
+                    message: $"Your scheduled salary rate ({salary.HourlyRate:N0} VND/h) is below the active regional minimum wage ({activeMinWage.Value:N0} VND/h) and was not activated.",
+                    targetType: "Staff",
+                    recipientIds: [salary.UserId],
+                    now: now);
+                if (proposal.RequestedBy != Guid.Empty)
+                {
+                    repo.EnqueueNotification(
+                        senderId: notifyActor,
+                        title: "Scheduled Salary Increase Cancelled (Below Minimum Wage)",
+                        message: $"Scheduled rate ({salary.HourlyRate:N0} VND/h) for {staff.FullName} is below the active regional minimum wage ({activeMinWage.Value:N0} VND/h) and was cancelled.",
+                        targetType: "Manager",
+                        recipientIds: [proposal.RequestedBy],
+                        now: now);
+                }
+                continue;
+            }
+
             var source = all.SingleOrDefault(s => s.SalaryHistoryId == proposal.CurrentSalaryHistoryId);
             var others = all.Where(s => s.Status == "ACTIVE" && s.SalaryHistoryId != salary.SalaryHistoryId).ToList();
-            if (source == null || source.ContractId != salary.ContractId || source.HourlyRate != salary.PreviousHourlyRate
+            var statutoryIntervened = others.Any(s => s.RegionalMinimumWageId.HasValue && s.ContractId == salary.ContractId);
+
+            if (statutoryIntervened)
+            {
+                // Scenario 1 / 2: A statutory minimum wage adjustment became ACTIVE before or on this scheduled raise's effective date.
+                var currentActive = others
+                    .OrderByDescending(s => s.EffectiveFrom)
+                    .ThenByDescending(s => s.SalaryHistoryId)
+                    .First();
+
+                if (salary.HourlyRate <= currentActive.HourlyRate)
+                {
+                    // Statutory minimum already meets or exceeds the scheduled raise -> supersede the scheduled raise without lowering pay
+                    var skippedOld = SalarySnapshot(salary);
+                    salary.Status = "INACTIVE";
+                    repo.Audit(null, "SUPERSEDE_SCHEDULED_BY_MIN_WAGE", "staff_salary_history", salary.SalaryHistoryId.ToString(),
+                        skippedOld, SalarySnapshot(salary), now);
+                    await repo.SaveAsync(ct);
+                    continue;
+                }
+
+                salary.PreviousHourlyRate = currentActive.HourlyRate;
+            }
+            else if (source == null || source.ContractId != salary.ContractId || source.HourlyRate != salary.PreviousHourlyRate
                 || source.EffectiveTo != salary.EffectiveFrom.AddDays(-1)
                 || others.Any(s => s.SalaryHistoryId != source.SalaryHistoryId)
                 || all.Any(s => s.SalaryHistoryId != salary.SalaryHistoryId && s.EffectiveFrom <= today
                     && (!s.EffectiveTo.HasValue || s.EffectiveTo >= today)))
             { logger.LogWarning("Salary history {SalaryHistoryId} has a stale or overlapping activation source.", salary.SalaryHistoryId); continue; }
+
             foreach (var old in others)
             {
                 var oldValue = SalarySnapshot(old); old.Status = "INACTIVE";
+                if (old.EffectiveTo == null || old.EffectiveTo >= salary.EffectiveFrom)
+                {
+                    var dayBefore = salary.EffectiveFrom.AddDays(-1);
+                    old.EffectiveTo = dayBefore >= old.EffectiveFrom ? dayBefore : old.EffectiveFrom;
+                }
                 repo.Audit(null, "DEACTIVATE_SALARY", "staff_salary_history", old.SalaryHistoryId.ToString(), oldValue, SalarySnapshot(old), now);
             }
             await repo.SaveAsync(ct); // Flush before ACTIVE to respect the partial unique index.

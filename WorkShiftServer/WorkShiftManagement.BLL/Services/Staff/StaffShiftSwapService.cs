@@ -45,14 +45,15 @@ public sealed class StaffShiftSwapService(IStaffShiftSwapRepo repo, IStaffShiftR
             throw new InvalidOperationException("Your shift already has a pending swap request.");
         var candidates = await repo.GetCandidateAssignmentsAsync(actor, staff.BranchId!.Value,
             staff.EmployeeTypeId.Value, source.Shift.ScheduleWeekId, ct);
+        var rules = await assignments.GetRulesAsync(ct);
         var result = new List<StaffShiftSwapCandidateResponse>();
         foreach (var target in candidates)
         {
             try
             {
                 ValidatePair(source, target, staff.BranchId.Value);
-                await ValidateIncomingShiftAsync(source.UserId, source.Shift, target.Shift, ct);
-                await ValidateIncomingShiftAsync(target.UserId, target.Shift, source.Shift, ct);
+                await ValidateIncomingShiftAsync(source.UserId, source.Shift, target.Shift, ct, rules);
+                await ValidateIncomingShiftAsync(target.UserId, target.Shift, source.Shift, ct, rules);
             }
             catch (InvalidOperationException) { continue; }
             catch (UnauthorizedAccessException) { continue; }
@@ -246,21 +247,31 @@ public sealed class StaffShiftSwapService(IStaffShiftSwapRepo repo, IStaffShiftR
             throw new InvalidOperationException("The assignment has an invalid employee requirement.");
     }
 
-    private async Task ValidateIncomingShiftAsync(Guid staffId, WorkShift outgoing, WorkShift incoming, CancellationToken ct)
+    private async Task ValidateIncomingShiftAsync(
+        Guid staffId,
+        WorkShift outgoing,
+        WorkShift incoming,
+        CancellationToken ct,
+        List<WorkingTimeRule>? cachedRules = null)
     {
-        if (!await staffRepo.HasRegistrationContractAsync(staffId, incoming.ScheduleWeek.BranchId,
-            incoming.ShiftId, DateTime.UtcNow, ct))
-            throw new InvalidOperationException("Both staff members must have an accepted, ACTIVE employment contract that is effective now and covers the entire incoming shift.");
+        var registrationContract = await staffRepo.GetRegistrationContractAsync(
+            staffId, incoming.ScheduleWeek.BranchId, incoming.ShiftId, DateTime.UtcNow, ct)
+            ?? throw new InvalidOperationException("Both staff members must have an accepted, ACTIVE employment contract that is effective now and covers the entire incoming shift.");
 
         var first = DateOnly.FromDateTime(incoming.ScheduledStartAt.AddHours(7));
         var last = DateOnly.FromDateTime(incoming.ScheduledEndAt.AddTicks(-1).AddHours(7));
-        var others = (await assignments.GetStaffShiftsAsync(staffId, ToUtc(StartOfWeek(first)),
-            ToUtc(StartOfWeek(last).AddDays(7)), ct)).Where(s => s.ShiftId != outgoing.ShiftId).ToList();
+        var fromDate = StartOfWeek(first);
+        var toDateExclusive = StartOfWeek(last).AddDays(7);
+        var others = (await assignments.GetStaffShiftsAsync(staffId, ToUtc(fromDate), ToUtc(toDateExclusive), ct))
+            .Where(s => s.ShiftId != outgoing.ShiftId)
+            .ToList();
         if (others.Any(s => s.ScheduledStartAt < incoming.ScheduledEndAt && s.ScheduledEndAt > incoming.ScheduledStartAt))
             throw new InvalidOperationException("The swap creates an overlapping shift.");
         if (await assignments.HasApprovedLeaveAsync(staffId, incoming.ScheduledStartAt, incoming.ScheduledEndAt, ct))
             throw new InvalidOperationException("A staff member has approved leave during the incoming shift.");
-        ValidateWorkingTime(incoming, others, await assignments.GetRulesAsync(ct));
+        var rules = cachedRules ?? await assignments.GetRulesAsync(ct);
+        var weekContracts = await assignments.GetStaffSchedulingContractsAsync(staffId, fromDate, toDateExclusive.AddDays(-1), ct);
+        ValidateWorkingTime(incoming, others, rules, registrationContract, weekContracts);
     }
 
     private void SwapOwners(Guid actor, ShiftAssignment source, ShiftAssignment target)

@@ -25,11 +25,17 @@ public partial class RegionalMinimumWage
 
     public DateOnly? EffectiveTo { get; set; }
 
+    public virtual ICollection<ContractAddendum> ContractAddenda { get; set; } = new List<ContractAddendum>();
+
     public virtual User CreatedByNavigation { get; set; } = null!;
 
     public virtual ICollection<RegionalMinimumWage> InverseReplacedWage { get; set; } = new List<RegionalMinimumWage>();
 
+    public virtual ICollection<Notification> Notifications { get; set; } = new List<Notification>();
+
     public virtual ICollection<Region> Regions { get; set; } = new List<Region>();
 
     public virtual RegionalMinimumWage? ReplacedWage { get; set; }
+
+    public virtual ICollection<StaffSalaryHistory> StaffSalaryHistories { get; set; } = new List<StaffSalaryHistory>();
 }

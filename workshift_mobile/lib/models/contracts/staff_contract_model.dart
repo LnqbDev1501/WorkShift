@@ -2,6 +2,19 @@ import 'package:flutter/material.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/format_utils.dart';
 
+double? _parseNullableDouble(dynamic value) {
+  if (value == null) return null;
+  if (value is num) return value.toDouble();
+  return double.tryParse(value.toString().trim());
+}
+
+String formatWorkingHoursText(double hours, {required bool isWeekly}) {
+  final formatted = hours % 1 == 0
+      ? hours.toStringAsFixed(0)
+      : hours.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  return isWeekly ? '$formatted hrs/week' : '$formatted hrs/day';
+}
+
 /// Model tóm tắt hợp đồng lao động trong danh sách (GET /api/staff/contracts)
 class StaffContractListItemModel {
   final int contractId;
@@ -10,6 +23,8 @@ class StaffContractListItemModel {
   final DateTime startDate;
   final DateTime? endDate;
   final double hourlyRate;
+  final double? maxDailyWorkingHours;
+  final double? maxWeeklyWorkingHours;
   final String employeeFullName;
   final String employeePosition;
   final int branchId;
@@ -19,6 +34,8 @@ class StaffContractListItemModel {
   final DateTime createdAt;
   final DateTime? sentToStaffAt;
   final DateTime? staffAcceptedAt;
+  final String? approvedByManagerName;
+  final DateTime? approvedAt;
   final bool hasPdf;
 
   StaffContractListItemModel({
@@ -28,6 +45,8 @@ class StaffContractListItemModel {
     required this.startDate,
     this.endDate,
     required this.hourlyRate,
+    this.maxDailyWorkingHours,
+    this.maxWeeklyWorkingHours,
     this.employeeFullName = '',
     required this.employeePosition,
     required this.branchId,
@@ -37,6 +56,8 @@ class StaffContractListItemModel {
     required this.createdAt,
     this.sentToStaffAt,
     this.staffAcceptedAt,
+    this.approvedByManagerName,
+    this.approvedAt,
     required this.hasPdf,
   });
 
@@ -52,6 +73,8 @@ class StaffContractListItemModel {
           ? DateTime.tryParse(json['endDate'].toString())
           : null,
       hourlyRate: (json['hourlyRate'] as num?)?.toDouble() ?? 0.0,
+      maxDailyWorkingHours: _parseNullableDouble(json['maxDailyWorkingHours']),
+      maxWeeklyWorkingHours: _parseNullableDouble(json['maxWeeklyWorkingHours']),
       employeeFullName:
           json['employeeFullName']?.toString() ??
           json['employeeFullNameSnapshot']?.toString() ??
@@ -71,6 +94,10 @@ class StaffContractListItemModel {
       staffAcceptedAt: json['staffAcceptedAt'] != null
           ? DateTime.tryParse(json['staffAcceptedAt'].toString())
           : null,
+      approvedByManagerName: json['approvedByManagerName'] as String?,
+      approvedAt: json['approvedAt'] != null
+          ? DateTime.tryParse(json['approvedAt'].toString())
+          : null,
       hasPdf: json['hasPdf'] as bool? ?? false,
     );
   }
@@ -81,11 +108,15 @@ class StaffContractListItemModel {
   bool get isExpired => status.toUpperCase() == 'EXPIRED';
   bool get isCancelled => status.toUpperCase() == 'CANCELLED';
   bool get isTerminated => status.toUpperCase() == 'TERMINATED';
+  bool get isPendingManagerApproval =>
+      status.toUpperCase() == 'PENDING_MANAGER_APPROVAL';
 
   String get statusDisplayName {
     switch (status.toUpperCase()) {
       case 'PENDING_STAFF':
         return 'Pending Acceptance';
+      case 'PENDING_MANAGER_APPROVAL':
+        return 'Pending Manager Approval';
       case 'ACTIVE':
         return 'Active';
       case 'SCHEDULED':
@@ -105,6 +136,8 @@ class StaffContractListItemModel {
     switch (status.toUpperCase()) {
       case 'PENDING_STAFF':
         return AppColors.warning;
+      case 'PENDING_MANAGER_APPROVAL':
+        return const Color(0xFF4F46E5);
       case 'ACTIVE':
         return const Color(0xFF059669);
       case 'SCHEDULED':
@@ -120,6 +153,14 @@ class StaffContractListItemModel {
   }
 
   String get formattedHourlyRate => '${formatCurrency(hourlyRate)}/hr';
+
+  String get formattedMaxDailyHours => maxDailyWorkingHours != null
+      ? formatWorkingHoursText(maxDailyWorkingHours!, isWeekly: false)
+      : 'Not specified';
+
+  String get formattedMaxWeeklyHours => maxWeeklyWorkingHours != null
+      ? formatWorkingHoursText(maxWeeklyWorkingHours!, isWeekly: true)
+      : 'Not specified';
 }
 
 /// Model chi tiết hợp đồng lao động (GET /api/staff/contracts/{id})
@@ -130,6 +171,11 @@ class StaffContractDetailModel {
   final DateTime startDate;
   final DateTime? endDate;
   final double hourlyRate;
+  final double? maxDailyWorkingHours;
+  final double? maxWeeklyWorkingHours;
+  final String? applicableWorkingTimeRuleName;
+  final double? applicableRuleMaxDailyHours;
+  final double? applicableRuleMaxWeeklyHours;
   final String employeeFullName;
   final String employeePosition;
   final String? contractTerms;
@@ -143,6 +189,8 @@ class StaffContractDetailModel {
   final DateTime createdAt;
   final DateTime? sentToStaffAt;
   final DateTime? staffAcceptedAt;
+  final String? approvedByManagerName;
+  final DateTime? approvedAt;
   final bool hasPdf;
   final bool canAccept;
   final String? cannotAcceptReason;
@@ -162,6 +210,11 @@ class StaffContractDetailModel {
     required this.startDate,
     this.endDate,
     required this.hourlyRate,
+    this.maxDailyWorkingHours,
+    this.maxWeeklyWorkingHours,
+    this.applicableWorkingTimeRuleName,
+    this.applicableRuleMaxDailyHours,
+    this.applicableRuleMaxWeeklyHours,
     this.employeeFullName = '',
     required this.employeePosition,
     this.contractTerms,
@@ -175,6 +228,8 @@ class StaffContractDetailModel {
     required this.createdAt,
     this.sentToStaffAt,
     this.staffAcceptedAt,
+    this.approvedByManagerName,
+    this.approvedAt,
     required this.hasPdf,
     required this.canAccept,
     this.cannotAcceptReason,
@@ -200,6 +255,16 @@ class StaffContractDetailModel {
           ? DateTime.tryParse(json['endDate'].toString())
           : null,
       hourlyRate: (json['hourlyRate'] as num?)?.toDouble() ?? 0.0,
+      maxDailyWorkingHours: _parseNullableDouble(json['maxDailyWorkingHours']),
+      maxWeeklyWorkingHours: _parseNullableDouble(json['maxWeeklyWorkingHours']),
+      applicableWorkingTimeRuleName:
+          json['applicableWorkingTimeRuleName']?.toString(),
+      applicableRuleMaxDailyHours: _parseNullableDouble(
+        json['applicableRuleMaxDailyHours'],
+      ),
+      applicableRuleMaxWeeklyHours: _parseNullableDouble(
+        json['applicableRuleMaxWeeklyHours'],
+      ),
       employeeFullName:
           json['employeeFullName']?.toString() ??
           json['employeeFullNameSnapshot']?.toString() ??
@@ -222,6 +287,10 @@ class StaffContractDetailModel {
           : null,
       staffAcceptedAt: json['staffAcceptedAt'] != null
           ? DateTime.tryParse(json['staffAcceptedAt'].toString())
+          : null,
+      approvedByManagerName: json['approvedByManagerName'] as String?,
+      approvedAt: json['approvedAt'] != null
+          ? DateTime.tryParse(json['approvedAt'].toString())
           : null,
       hasPdf: json['hasPdf'] as bool? ?? false,
       canAccept: json['canAccept'] as bool? ?? false,
@@ -248,11 +317,15 @@ class StaffContractDetailModel {
   bool get isExpired => status.toUpperCase() == 'EXPIRED';
   bool get isCancelled => status.toUpperCase() == 'CANCELLED';
   bool get isTerminated => status.toUpperCase() == 'TERMINATED';
+  bool get isPendingManagerApproval =>
+      status.toUpperCase() == 'PENDING_MANAGER_APPROVAL';
 
   String get statusDisplayName {
     switch (status.toUpperCase()) {
       case 'PENDING_STAFF':
         return 'Pending Acceptance';
+      case 'PENDING_MANAGER_APPROVAL':
+        return 'Pending Manager Approval';
       case 'ACTIVE':
         return 'Active';
       case 'SCHEDULED':
@@ -269,6 +342,14 @@ class StaffContractDetailModel {
   }
 
   String get formattedHourlyRate => '${formatCurrency(hourlyRate)}/hr';
+
+  String get formattedMaxDailyHours => maxDailyWorkingHours != null
+      ? formatWorkingHoursText(maxDailyWorkingHours!, isWeekly: false)
+      : 'Not specified';
+
+  String get formattedMaxWeeklyHours => maxWeeklyWorkingHours != null
+      ? formatWorkingHoursText(maxWeeklyWorkingHours!, isWeekly: true)
+      : 'Not specified';
 }
 
 /// Model chi tiết từng trường yêu cầu thay đổi
@@ -310,6 +391,10 @@ class ContractChangeRequestItemDetailModel {
         return 'Position / Title';
       case 'hourlyrate':
         return 'Base Hourly Rate';
+      case 'maxdailyworkinghours':
+        return 'Maximum Daily Working Hours';
+      case 'maxweeklyworkinghours':
+        return 'Maximum Weekly Working Hours';
       case 'contractterms':
       case 'terms':
         return 'Contract Terms';
@@ -457,5 +542,166 @@ class ContractChangeRequestItemInputModel {
       'proposedValue': proposedValue,
       if (reason != null && reason!.isNotEmpty) 'reason': reason,
     };
+  }
+}
+
+/// Model phụ lục hợp đồng lao động (GET /api/staff/contracts/{contractId}/addendums)
+class StaffContractAddendumModel {
+  final int addendumId;
+  final int contractId;
+  final String contractNumber;
+  final String addendumNumber;
+  final String addendumType;
+  final int? previousAddendumId;
+  final String? previousAddendumNumber;
+  final int? regionalMinimumWageId;
+  final String? regionalMinimumWageName;
+  final double? oldHourlyRate;
+  final double? newHourlyRate;
+  final double? minimumHourlyRateSnapshot;
+  final DateTime effectiveFrom;
+  final String reason;
+  final String? terms;
+  final String status;
+  final bool hasPdf;
+  final String? templateVersion;
+  final String? createdByManagerName;
+  final DateTime createdAt;
+  final DateTime? sentToStaffAt;
+  final DateTime? staffAcceptedAt;
+  final DateTime? staffRejectedAt;
+  final String? staffRejectionReason;
+  final String? approvedByManagerName;
+  final DateTime? approvedAt;
+  final DateTime? cancelledAt;
+  final String? cancellationReason;
+  final bool canAccept;
+  final bool canReject;
+
+  StaffContractAddendumModel({
+    required this.addendumId,
+    required this.contractId,
+    required this.contractNumber,
+    required this.addendumNumber,
+    required this.addendumType,
+    this.previousAddendumId,
+    this.previousAddendumNumber,
+    this.regionalMinimumWageId,
+    this.regionalMinimumWageName,
+    this.oldHourlyRate,
+    this.newHourlyRate,
+    this.minimumHourlyRateSnapshot,
+    required this.effectiveFrom,
+    required this.reason,
+    this.terms,
+    required this.status,
+    required this.hasPdf,
+    this.templateVersion,
+    this.createdByManagerName,
+    required this.createdAt,
+    this.sentToStaffAt,
+    this.staffAcceptedAt,
+    this.staffRejectedAt,
+    this.staffRejectionReason,
+    this.approvedByManagerName,
+    this.approvedAt,
+    this.cancelledAt,
+    this.cancellationReason,
+    required this.canAccept,
+    required this.canReject,
+  });
+
+  factory StaffContractAddendumModel.fromJson(Map<String, dynamic> json) {
+    return StaffContractAddendumModel(
+      addendumId: json['addendumId'] as int? ?? 0,
+      contractId: json['contractId'] as int? ?? 0,
+      contractNumber: json['contractNumber']?.toString() ?? '',
+      addendumNumber: json['addendumNumber']?.toString() ?? '',
+      addendumType: json['addendumType']?.toString() ?? 'OTHER',
+      previousAddendumId: json['previousAddendumId'] as int?,
+      previousAddendumNumber: json['previousAddendumNumber'] as String?,
+      regionalMinimumWageId: json['regionalMinimumWageId'] as int?,
+      regionalMinimumWageName: json['regionalMinimumWageName'] as String?,
+      oldHourlyRate: (json['oldHourlyRate'] as num?)?.toDouble(),
+      newHourlyRate: (json['newHourlyRate'] as num?)?.toDouble(),
+      minimumHourlyRateSnapshot:
+          (json['minimumHourlyRateSnapshot'] as num?)?.toDouble(),
+      effectiveFrom: json['effectiveFrom'] != null
+          ? DateTime.tryParse(json['effectiveFrom'].toString()) ?? DateTime.now()
+          : DateTime.now(),
+      reason: json['reason']?.toString() ?? '',
+      terms: json['terms'] as String?,
+      status: json['status']?.toString() ?? 'PENDING_STAFF',
+      hasPdf: json['hasPdf'] as bool? ?? false,
+      templateVersion: json['templateVersion'] as String?,
+      createdByManagerName: json['createdByManagerName'] as String?,
+      createdAt: json['createdAt'] != null
+          ? DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now()
+          : DateTime.now(),
+      sentToStaffAt: json['sentToStaffAt'] != null
+          ? DateTime.tryParse(json['sentToStaffAt'].toString())
+          : null,
+      staffAcceptedAt: json['staffAcceptedAt'] != null
+          ? DateTime.tryParse(json['staffAcceptedAt'].toString())
+          : null,
+      staffRejectedAt: json['staffRejectedAt'] != null
+          ? DateTime.tryParse(json['staffRejectedAt'].toString())
+          : null,
+      staffRejectionReason: json['staffRejectionReason'] as String?,
+      approvedByManagerName: json['approvedByManagerName'] as String?,
+      approvedAt: json['approvedAt'] != null
+          ? DateTime.tryParse(json['approvedAt'].toString())
+          : null,
+      cancelledAt: json['cancelledAt'] != null
+          ? DateTime.tryParse(json['cancelledAt'].toString())
+          : null,
+      cancellationReason: json['cancellationReason'] as String?,
+      canAccept: json['canAccept'] as bool? ?? false,
+      canReject: json['canReject'] as bool? ?? false,
+    );
+  }
+
+  bool get isPendingManagerApproval =>
+      status.toUpperCase() == 'PENDING_MANAGER_APPROVAL';
+
+  String get statusDisplayName {
+    switch (status.toUpperCase()) {
+      case 'PENDING_STAFF':
+        return 'Pending Confirmation';
+      case 'PENDING_MANAGER_APPROVAL':
+        return 'Waiting for Manager Approval';
+      case 'ACTIVE':
+        return 'Active';
+      case 'SCHEDULED':
+        return 'Scheduled';
+      case 'REJECTED':
+        return 'Rejected';
+      case 'CANCELLED':
+        return 'Cancelled';
+      case 'SUPERSEDED':
+        return 'Superseded';
+      case 'EXPIRED':
+        return 'Expired';
+      default:
+        return status;
+    }
+  }
+
+  Color get statusColor {
+    switch (status.toUpperCase()) {
+      case 'PENDING_STAFF':
+        return AppColors.warning;
+      case 'PENDING_MANAGER_APPROVAL':
+        return const Color(0xFF4F46E5);
+      case 'ACTIVE':
+        return const Color(0xFF059669);
+      case 'SCHEDULED':
+        return AppColors.info;
+      case 'REJECTED':
+      case 'CANCELLED':
+        return AppColors.error;
+      default:
+        return AppColors.textMuted;
+    }
   }
 }

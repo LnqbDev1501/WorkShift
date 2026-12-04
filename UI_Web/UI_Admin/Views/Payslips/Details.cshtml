@@ -128,9 +128,19 @@
                 <dt class="text-slate-500 font-medium">Branch / Position</dt>
                 <dd class="text-sm font-bold text-slate-900 mt-0.5">@p.BranchName • @p.EmployeePosition</dd>
             </div>
+            @{
+                var workRates = Model.CalculationDetails?
+                    .Where(d => d.Type == "WORK" && d.Rate.HasValue)
+                    .Select(d => d.Rate!.Value)
+                    .Distinct()
+                    .OrderBy(r => r)
+                    .ToList() ?? [];
+            }
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                <dt class="text-slate-500 font-medium">Hourly Base Rate</dt>
-                <dd class="text-sm font-bold text-slate-900 mt-0.5">@D.Money(p.HourlyRate) / hour</dd>
+                <dt class="text-slate-500 font-medium">@(workRates.Count > 1 ? "Applied Hourly Rates (Multi-rate)" : "Hourly Base Rate")</dt>
+                <dd class="text-sm font-bold text-slate-900 mt-0.5">
+                    @(workRates.Count > 1 ? $"{string.Join(" → ", workRates.Select(r => D.Money(r)))} / hour" : $"{D.Money(workRates.Count == 1 ? workRates[0] : p.HourlyRate)} / hour")
+                </dd>
             </div>
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
                 <dt class="text-slate-500 font-medium">Published At (UTC+7)</dt>

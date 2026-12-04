@@ -73,6 +73,31 @@ public class ManagerEmploymentContractController(
         }
     }
 
+    [HttpGet("applicable-working-time-rule")]
+    [ProducesResponseType(typeof(WorkingTimeRuleResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<WorkingTimeRuleResponse>> GetApplicableWorkingTimeRule(
+        [FromQuery] DateOnly? startDate, CancellationToken cancellationToken)
+    {
+        var managerId = GetManagerId();
+        if (!managerId.HasValue)
+            return Unauthorized(new { message = "A valid authenticated user ID is required." });
+        try
+        {
+            return Ok(await service.GetApplicableWorkingTimeRuleAsync(managerId.Value, startDate, cancellationToken));
+        }
+        catch (UnauthorizedAccessException ex) { return StatusCode(403, new { message = ex.Message }); }
+        catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to load applicable working time rule for contract start date {StartDate}", startDate);
+            return StatusCode(500, new { message = "Applicable working time rule could not be retrieved." });
+        }
+    }
+
     [HttpGet]
     [ProducesResponseType(typeof(PagedResponse<ManagerEmploymentContractListItemResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -336,6 +361,61 @@ public class ManagerEmploymentContractController(
         {
             logger.LogError(ex, "Failed to send contract {ContractId} to staff", id);
             return StatusCode(500, new { message = "The contract could not be sent to staff." });
+        }
+    }
+
+    [HttpPost("{id:int}/approve")]
+    [ProducesResponseType(typeof(ManagerEmploymentContractDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ManagerEmploymentContractDetailResponse>> Approve([FromRoute] int id, CancellationToken cancellationToken)
+    {
+        var managerId = GetManagerId();
+        if (!managerId.HasValue)
+            return Unauthorized(new { message = "A valid authenticated user ID is required." });
+        try
+        {
+            return Ok(await service.ApproveContractAsync(managerId.Value, id, cancellationToken));
+        }
+        catch (UnauthorizedAccessException ex) { return StatusCode(403, new { message = ex.Message }); }
+        catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+        catch (InvalidOperationException ex) { return Conflict(new { message = ex.Message }); }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to approve contract {ContractId}", id);
+            return StatusCode(500, new { message = "The contract could not be approved." });
+        }
+    }
+
+    [HttpPost("{id:int}/return-to-draft")]
+    [ProducesResponseType(typeof(ManagerEmploymentContractDetailResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ManagerEmploymentContractDetailResponse>> ReturnToDraft(
+        [FromRoute] int id, [FromBody] CancelEmploymentContractRequest? request, CancellationToken cancellationToken)
+    {
+        var managerId = GetManagerId();
+        if (!managerId.HasValue)
+            return Unauthorized(new { message = "A valid authenticated user ID is required." });
+        try
+        {
+            return Ok(await service.ReturnToDraftAsync(managerId.Value, id, request?.Reason, cancellationToken));
+        }
+        catch (UnauthorizedAccessException ex) { return StatusCode(403, new { message = ex.Message }); }
+        catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+        catch (InvalidOperationException ex) { return Conflict(new { message = ex.Message }); }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to return contract {ContractId} to draft", id);
+            return StatusCode(500, new { message = "The contract could not be returned to draft." });
         }
     }
 

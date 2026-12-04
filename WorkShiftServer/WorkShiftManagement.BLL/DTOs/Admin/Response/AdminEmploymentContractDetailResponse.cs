@@ -15,6 +15,10 @@ public class AdminEmploymentContractDetailResponse
 
     public decimal HourlyRate { get; set; }
 
+    public decimal? MaxDailyWorkingHours { get; set; }
+
+    public decimal? MaxWeeklyWorkingHours { get; set; }
+
     public string? ContractTerms { get; set; }
 
     public int? ReplacesContractId { get; set; }

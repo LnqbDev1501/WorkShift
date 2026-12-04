@@ -215,6 +215,30 @@
                         <p class="text-sm font-bold text-on-surface tabular-nums">@CurrencyHelper.FormatVnd(Model.HourlyRate)/h</p>
                     </div>
                     <div>
+                        <p class="text-[11px] uppercase tracking-wider text-secondary font-semibold mb-1">Maximum Daily Working Hours</p>
+                        @if (Model.MaxDailyWorkingHours.HasValue)
+                        {
+                            <p class="text-sm font-semibold text-on-surface tabular-nums">@Model.MaxDailyWorkingHours.Value.ToString("0.##") hours/day</p>
+                        }
+                        else
+                        {
+                            <p class="text-sm text-secondary italic">Not specified</p>
+                            <p class="text-[11px] text-secondary mt-0.5">Subject to the applicable system working time rule.</p>
+                        }
+                    </div>
+                    <div>
+                        <p class="text-[11px] uppercase tracking-wider text-secondary font-semibold mb-1">Maximum Weekly Working Hours</p>
+                        @if (Model.MaxWeeklyWorkingHours.HasValue)
+                        {
+                            <p class="text-sm font-semibold text-on-surface tabular-nums">@Model.MaxWeeklyWorkingHours.Value.ToString("0.##") hours/week</p>
+                        }
+                        else
+                        {
+                            <p class="text-sm text-secondary italic">Not specified</p>
+                            <p class="text-[11px] text-secondary mt-0.5">Subject to the applicable system working time rule.</p>
+                        }
+                    </div>
+                    <div>
                         <p class="text-[11px] uppercase tracking-wider text-secondary font-semibold mb-1">Replaces Contract</p>
                         <p class="text-sm text-on-surface">
                             @if (Model.ReplacesContractId.HasValue)

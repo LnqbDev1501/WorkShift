@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using WorkShiftManagement.BLL.Interfaces.Manager;
 using WorkShiftManagement.BLL.Interfaces.Staff;
 
 namespace WorkShiftServer.API.Services;
@@ -49,6 +50,13 @@ public class EmploymentContractActivationWorker : BackgroundService
                 if (activatedCount > 0)
                 {
                     _logger.LogInformation("Employment Contract Activation Worker activated {Count} due scheduled contract(s).", activatedCount);
+                }
+
+                var addendumService = scope.ServiceProvider.GetRequiredService<IManagerContractAddendumService>();
+                var activatedAddendums = await addendumService.ActivateDueAddendumsAsync(stoppingToken);
+                if (activatedAddendums > 0)
+                {
+                    _logger.LogInformation("Employment Contract Activation Worker activated {Count} due contract addendum(s).", activatedAddendums);
                 }
             }
             catch (Exception exception)

@@ -21,6 +21,18 @@ public sealed class ShiftAssignmentRepo(AppDbContext context) : IShiftAssignment
             s.ShiftAssignments.Any(a => a.UserId == staffId && (a.Status == "ASSIGNED" || a.Status == "COMPLETED")))
             .ToListAsync(ct);
 
+    public Task<List<EmploymentContract>> GetStaffSchedulingContractsAsync(Guid staffId, DateOnly fromDate, DateOnly toDate, CancellationToken ct) =>
+        context.EmploymentContracts.AsNoTracking()
+            .Where(c => c.UserId == staffId &&
+                (c.Status == "ACTIVE" || c.Status == "EXPIRED" || c.Status == "TERMINATED") &&
+                c.ApprovedAt != null &&
+                c.StartDate <= toDate &&
+                (!c.EndDate.HasValue || c.EndDate.Value >= fromDate))
+            .OrderByDescending(c => c.Status == "ACTIVE")
+            .ThenByDescending(c => c.ApprovedAt)
+            .ThenByDescending(c => c.ContractId)
+            .ToListAsync(ct);
+
     public Task<List<WorkingTimeRule>> GetRulesAsync(CancellationToken ct) =>
         context.WorkingTimeRules.AsNoTracking()
             .Where(r => r.Status == WorkingTimeRuleLifecycle.Active ||

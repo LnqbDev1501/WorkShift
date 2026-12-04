@@ -59,7 +59,9 @@ public interface IEmploymentContractRepo
 
     Task<EmploymentContract?> GetStaffContractByIdAsync(int contractId, Guid staffUserId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<EmploymentContract>> GetStaffContractsAsync(Guid staffUserId, string? status = null, string? search = null, DateOnly? startDateFrom = null, DateOnly? startDateTo = null, CancellationToken cancellationToken = default);
-    Task StaffAcceptContractAsync(int contractId, Guid staffUserId, string newStatus, DateTime acceptedAtUtc, CancellationToken cancellationToken = default);
+    Task StaffAcceptContractAsync(int contractId, Guid staffUserId, DateTime acceptedAtUtc, CancellationToken cancellationToken = default);
+    Task ApproveContractAsync(int contractId, Guid managerId, string newStatus, DateTime approvedAtUtc, string filePath, string templateVersion, DateTime pdfGeneratedAt, CancellationToken cancellationToken = default);
+    Task ReturnToDraftAsync(int contractId, Guid managerId, string? reason, CancellationToken cancellationToken = default);
     Task<int> ActivateDueScheduledContractsAsync(DateOnly todayVnDate, CancellationToken cancellationToken = default);
     Task<int> ExpireDueContractsAsync(DateOnly todayVnDate, CancellationToken cancellationToken = default);
     Task<CancelOverdueContractsResult> CancelOverduePendingContractsAsync(DateOnly todayVnDate, CancellationToken cancellationToken = default);
@@ -68,6 +70,7 @@ public interface IEmploymentContractRepo
 
     // Contract Change Requests
     Task<ContractChangeRequest?> GetOpenChangeRequestByContractIdAsync(int contractId, CancellationToken cancellationToken = default);
+    Task<ContractChangeRequest?> GetPendingChangeRequestByContractIdAsync(int contractId, CancellationToken cancellationToken = default);
     Task<ContractChangeRequest?> GetChangeRequestByIdAsync(int changeRequestId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<ContractChangeRequest>> GetChangeRequestsByContractIdAsync(int contractId, CancellationToken cancellationToken = default);
     Task<(IReadOnlyList<ContractChangeRequest> Items, int TotalCount)> GetManagerChangeRequestsPagedAsync(int branchId, string? status, int pageNumber, int pageSize, CancellationToken cancellationToken = default);
@@ -84,4 +87,6 @@ public interface IEmploymentContractRepo
 
     Task<decimal?> GetRegionalMinimumWageAsync(int regionId, DateOnly? effectiveDate = null, CancellationToken cancellationToken = default);
     Task<decimal?> GetBranchRegionalMinimumWageAsync(int branchId, DateOnly? effectiveDate = null, CancellationToken cancellationToken = default);
+    Task<decimal?> GetEffectiveRegionalMinimumWageAsync(int regionId, DateOnly effectiveDate, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<WorkingTimeRule>> GetWorkingTimeRulesAsync(CancellationToken cancellationToken = default);
 }

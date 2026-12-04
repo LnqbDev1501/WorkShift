@@ -62,6 +62,11 @@ public class ManagerContractChangeRequestDetailViewModel
     public DateOnly? CurrentStartDate { get; set; }
     public DateOnly? CurrentEndDate { get; set; }
     public decimal? CurrentHourlyRate { get; set; }
+    public decimal? CurrentMaxDailyWorkingHours { get; set; }
+    public decimal? CurrentMaxWeeklyWorkingHours { get; set; }
+    public decimal? ApplicableMaxDailyHours { get; set; }
+    public decimal? ApplicableMaxWeeklyHours { get; set; }
+    public string? ApplicableWorkingTimeRuleName { get; set; }
     public string? CurrentEmployeePosition { get; set; }
     public string? CurrentContractTerms { get; set; }
     public string? BranchName { get; set; }
@@ -94,6 +99,8 @@ public class ManagerContractChangeRequestItemDetailViewModel
         "startdate" => "Contract Start Date",
         "enddate" => "Contract End Date",
         "hourlyrate" => "Hourly Rate (₫/hr)",
+        "maxdailyworkinghours" or "max_daily_working_hours" => "Maximum Daily Working Hours (hours)",
+        "maxweeklyworkinghours" or "max_weekly_working_hours" => "Maximum Weekly Working Hours (hours)",
         "employeeposition" or "position" => "Position / Title",
         "contractterms" or "terms" => "Contract Terms",
         _ => FieldName

@@ -32,6 +32,11 @@ class StaffContractController extends ChangeNotifier {
   List<StaffContractChangeRequestModel> _changeRequests = [];
   bool _isLoadingChangeRequests = false;
 
+  // Phụ lục hợp đồng (Contract Addendums)
+  List<StaffContractAddendumModel> _addendums = [];
+  bool _isLoadingAddendums = false;
+  bool _isProcessingAddendum = false;
+
   // Tất cả yêu cầu thay đổi hợp đồng (Across all contracts)
   final List<StaffContractChangeRequestModel> _allChangeRequests = [];
   bool _isLoadingAllChangeRequests = false;
@@ -74,6 +79,11 @@ class StaffContractController extends ChangeNotifier {
   List<StaffContractChangeRequestModel> get changeRequests =>
       List.unmodifiable(_changeRequests);
   bool get isLoadingChangeRequests => _isLoadingChangeRequests;
+
+  List<StaffContractAddendumModel> get addendums =>
+      List.unmodifiable(_addendums);
+  bool get isLoadingAddendums => _isLoadingAddendums;
+  bool get isProcessingAddendum => _isProcessingAddendum;
 
   List<StaffContractChangeRequestModel> get allChangeRequests {
     var list = _allChangeRequests;
@@ -205,8 +215,9 @@ class StaffContractController extends ChangeNotifier {
 
     try {
       _selectedContract = await _service.getMyContractById(contractId);
-      // Nạp kèm lịch sử các yêu cầu thay đổi (nếu có)
+      // Nạp kèm lịch sử các yêu cầu thay đổi & phụ lục hợp đồng
       await loadChangeRequests(contractId);
+      await loadAddendums(contractId);
     } catch (e) {
       _actionErrorMessage = e.toString();
     } finally {
@@ -314,6 +325,79 @@ class StaffContractController extends ChangeNotifier {
       _changeRequests = [];
     } finally {
       _isLoadingChangeRequests = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadAddendums(int contractId) async {
+    _isLoadingAddendums = true;
+    notifyListeners();
+
+    try {
+      _addendums = await _service.getMyAddendums(contractId);
+    } catch (_) {
+      _addendums = [];
+    } finally {
+      _isLoadingAddendums = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> acceptAddendum(int contractId, int addendumId) async {
+    _isProcessingAddendum = true;
+    _actionErrorMessage = null;
+    notifyListeners();
+    try {
+      await _service.acceptAddendum(addendumId);
+      await loadAddendums(contractId);
+      return true;
+    } catch (e) {
+      _actionErrorMessage = e.toString();
+      return false;
+    } finally {
+      _isProcessingAddendum = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> rejectAddendum(
+    int contractId,
+    int addendumId,
+    String reason,
+  ) async {
+    _isProcessingAddendum = true;
+    _actionErrorMessage = null;
+    notifyListeners();
+    try {
+      await _service.rejectAddendum(addendumId, reason);
+      await loadAddendums(contractId);
+      return true;
+    } catch (e) {
+      _actionErrorMessage = e.toString();
+      return false;
+    } finally {
+      _isProcessingAddendum = false;
+      notifyListeners();
+    }
+  }
+
+  Future<Uint8List?> getAddendumPdfBytes(
+    int addendumId, {
+    bool isDownload = false,
+  }) async {
+    _isDownloadingPdf = true;
+    _actionErrorMessage = null;
+    notifyListeners();
+    try {
+      return await _service.getAddendumPdfBytes(
+        addendumId,
+        isDownload: isDownload,
+      );
+    } catch (e) {
+      _actionErrorMessage = e.toString();
+      return null;
+    } finally {
+      _isDownloadingPdf = false;
       notifyListeners();
     }
   }

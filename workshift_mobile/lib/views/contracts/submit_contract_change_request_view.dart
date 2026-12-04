@@ -67,6 +67,18 @@ class _SubmitContractChangeRequestViewState
         icon: Icons.monetization_on_outlined,
       ),
       _FieldOption(
+        key: 'MaxDailyWorkingHours',
+        label: 'Maximum Daily Working Hours',
+        currentValue: c.formattedMaxDailyHours,
+        icon: Icons.today_outlined,
+      ),
+      _FieldOption(
+        key: 'MaxWeeklyWorkingHours',
+        label: 'Maximum Weekly Working Hours',
+        currentValue: c.formattedMaxWeeklyHours,
+        icon: Icons.date_range_outlined,
+      ),
+      _FieldOption(
         key: 'StartDate',
         label: 'Contract Start Date',
         currentValue:
@@ -107,6 +119,47 @@ class _SubmitContractChangeRequestViewState
       c.dispose();
     }
     super.dispose();
+  }
+
+  bool _isQuarterHourStep(double value) {
+    return (value * 4 - (value * 4).round()).abs() < 1e-6;
+  }
+
+  String _workingHoursHelperText({required bool isWeekly}) {
+    final ruleMax = isWeekly
+        ? widget.contract.applicableRuleMaxWeeklyHours
+        : widget.contract.applicableRuleMaxDailyHours;
+    final stepHint = 'Use 0.25h steps (e.g. 4, 4.25, 4.5)';
+    if (ruleMax != null) {
+      return '$stepHint. Rule max: ${formatWorkingHoursText(ruleMax, isWeekly: isWeekly)}.';
+    }
+    return '$stepHint.';
+  }
+
+  String? _validateWorkingHoursValue(double? value, {required bool isWeekly}) {
+    final label = isWeekly
+        ? 'Maximum Weekly Working Hours'
+        : 'Maximum Daily Working Hours';
+    if (value == null) {
+      return '$label must be a valid decimal number.';
+    }
+    if (value <= 0) {
+      return '$label must be greater than 0.';
+    }
+    if (!_isQuarterHourStep(value)) {
+      return '$label must be a multiple of 0.25 hours (15 minutes).';
+    }
+    final hardCap = isWeekly ? 168.0 : 24.0;
+    if (value > hardCap) {
+      return '$label cannot exceed ${hardCap.toStringAsFixed(0)} hours.';
+    }
+    final ruleMax = isWeekly
+        ? widget.contract.applicableRuleMaxWeeklyHours
+        : widget.contract.applicableRuleMaxDailyHours;
+    if (ruleMax != null && value > ruleMax) {
+      return '$label exceeds the applicable rule limit (${formatWorkingHoursText(ruleMax, isWeekly: isWeekly)}).';
+    }
+    return null;
   }
 
   void _toggleField(String key) {
@@ -272,6 +325,46 @@ class _SubmitContractChangeRequestViewState
         );
         return;
       }
+    }
+
+    double? proposedDailyHours;
+    if (_selectedFieldKeys.contains('MaxDailyWorkingHours')) {
+      final raw = _proposedControllers['MaxDailyWorkingHours']?.text.trim() ?? '';
+      proposedDailyHours = double.tryParse(raw);
+      final err = _validateWorkingHoursValue(proposedDailyHours, isWeekly: false);
+      if (err != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(err), backgroundColor: AppColors.error),
+        );
+        return;
+      }
+    }
+
+    double? proposedWeeklyHours;
+    if (_selectedFieldKeys.contains('MaxWeeklyWorkingHours')) {
+      final raw = _proposedControllers['MaxWeeklyWorkingHours']?.text.trim() ?? '';
+      proposedWeeklyHours = double.tryParse(raw);
+      final err = _validateWorkingHoursValue(proposedWeeklyHours, isWeekly: true);
+      if (err != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(err), backgroundColor: AppColors.error),
+        );
+        return;
+      }
+    }
+
+    final effectiveDaily = proposedDailyHours ?? widget.contract.maxDailyWorkingHours;
+    final effectiveWeekly = proposedWeeklyHours ?? widget.contract.maxWeeklyWorkingHours;
+    if (effectiveDaily != null && effectiveWeekly != null && effectiveWeekly < effectiveDaily) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Maximum Weekly Working Hours must be greater than or equal to Maximum Daily Working Hours.',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
     }
 
     final items = <ContractChangeRequestItemInputModel>[];
@@ -759,6 +852,50 @@ class _SubmitContractChangeRequestViewState
                   return 'Rate cannot be lower than regional minimum (${formatCurrency(minWage)}/hr).';
                 }
                 return null;
+              },
+            ),
+          ] else if (field.key == 'MaxDailyWorkingHours' ||
+              field.key == 'MaxWeeklyWorkingHours') ...[
+            TextFormField(
+              controller: proposedCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: field.key == 'MaxDailyWorkingHours'
+                    ? 'Proposed Max Daily Hours (hrs) *'
+                    : 'Proposed Max Weekly Hours (hrs) *',
+                hintText: field.key == 'MaxDailyWorkingHours'
+                    ? 'e.g. 4.5 or 8'
+                    : 'e.g. 24 or 25.5',
+                helperText: _workingHoursHelperText(
+                  isWeekly: field.key == 'MaxWeeklyWorkingHours',
+                ),
+                helperStyle: const TextStyle(
+                  fontSize: 11,
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+                suffixText: 'hrs',
+                labelStyle: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textSecondary,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+              ),
+              validator: (val) {
+                if (val == null || val.trim().isEmpty) {
+                  return 'Please enter a proposed hours value.';
+                }
+                final parsed = double.tryParse(val.trim());
+                return _validateWorkingHoursValue(
+                  parsed,
+                  isWeekly: field.key == 'MaxWeeklyWorkingHours',
+                );
               },
             ),
           ] else ...[

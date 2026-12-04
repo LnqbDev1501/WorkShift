@@ -42,8 +42,8 @@ public class RegionalMinimumWageActivationWorker : BackgroundService
                 {
                     await scope.ServiceProvider.GetRequiredService<IAdminRealtimePublisher>()
                         .PublishDataChangedAsync(AdminRealtimeEvents.DataChanged,
-                            new { resource = "RegionalMinimumWages", action = "ACTIVATED" });
-                    _logger.LogInformation("Regional Minimum Wage Activation Worker activated {Count} due wage(s).", activatedCount);
+                            new { resource = "RegionalMinimumWages", action = "ACTIVATED", activatedCount });
+                    _logger.LogInformation("Regional Minimum Wage Activation Worker activated {Activated} wage(s).", activatedCount);
                 }
             }
             catch (Exception exception)

@@ -46,7 +46,7 @@
                 <label asp-for="StartDate" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
                     Start Date <span class="text-rose-600">*</span>
                 </label>
-                <input asp-for="StartDate" type="date" asp-format="{0:yyyy-MM-dd}" required
+                <input asp-for="StartDate" id="StartDate" type="date" asp-format="{0:yyyy-MM-dd}" required
                        class="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500" />
                 <span asp-validation-for="StartDate" class="text-xs text-rose-600 mt-1 block"></span>
             </div>
@@ -83,6 +83,81 @@
             <span asp-validation-for="EmployeePosition" class="text-xs text-rose-600 mt-1 block"></span>
         </div>
 
+        <!-- Working Time Limits -->
+        <div class="rounded-2xl border border-slate-200 bg-slate-50/50 p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h3 class="text-sm font-bold text-slate-900">Working Time Limits</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">Specify contractual daily and weekly working hour caps validated against the Working Time Rule effective on the Start Date.</p>
+                </div>
+                <span id="working-rule-status-badge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-indigo-50 text-indigo-700 border-indigo-200 @(string.IsNullOrWhiteSpace(Model.ApplicableRuleStatus) ? "hidden" : "")">
+                    @(Model.ApplicableRuleStatus ?? "")
+                </span>
+            </div>
+
+            <div class="rounded-xl bg-white border border-indigo-100 p-4 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div class="space-y-1">
+                    <div class="font-bold text-indigo-950 flex items-center gap-1.5">
+                        <span class="material-symbols-outlined text-[16px] text-indigo-600">schedule</span>
+                        <span>Applicable Working Time Rule:</span>
+                        <span id="applicable-rule-name" class="text-indigo-700">@(string.IsNullOrWhiteSpace(Model.ApplicableRuleName) ? "Loading rule..." : Model.ApplicableRuleName)</span>
+                    </div>
+                    <div class="text-slate-500">
+                        Effective Date: <strong id="applicable-rule-effective" class="text-slate-800">@(Model.ApplicableRuleEffectiveFrom?.ToString("yyyy-MM-dd") ?? "—")</strong>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-4">
+                    <div>
+                        <span class="text-slate-400 uppercase text-[10px] font-semibold tracking-wider block">Daily Maximum</span>
+                        <strong id="applicable-rule-daily" class="text-sm font-bold text-slate-900 font-mono">
+                            @(Model.ApplicableRuleMaxDailyHours.HasValue ? $"{Model.ApplicableRuleMaxDailyHours.Value:0.##} hours" : "—")
+                        </strong>
+                    </div>
+                    <div class="h-6 w-px bg-slate-200 hidden sm:block"></div>
+                    <div>
+                        <span class="text-slate-400 uppercase text-[10px] font-semibold tracking-wider block">Weekly Maximum</span>
+                        <strong id="applicable-rule-weekly" class="text-sm font-bold text-slate-900 font-mono">
+                            @(Model.ApplicableRuleMaxWeeklyHours.HasValue ? $"{Model.ApplicableRuleMaxWeeklyHours.Value:0.##} hours" : "—")
+                        </strong>
+                    </div>
+                </div>
+            </div>
+            <div id="applicable-working-time-rule-error" class="hidden rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-700 font-medium"></div>
+
+            <div class="grid sm:grid-cols-2 gap-5">
+                <div>
+                    <label asp-for="MaxDailyWorkingHours" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
+                        Maximum Daily Working Hours <span class="text-rose-600">*</span>
+                    </label>
+                    <div class="relative">
+                        <input asp-for="MaxDailyWorkingHours" id="MaxDailyWorkingHours" type="number" step="0.25" min="0.25"
+                               max="@(Model.ApplicableRuleMaxDailyHours?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? "24")"
+                               required placeholder="e.g. 5 or 4.5"
+                               value="@(Model.MaxDailyWorkingHours?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? "")"
+                               class="w-full h-11 px-3.5 pr-16 rounded-xl border border-slate-300 bg-white text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 font-mono" />
+                        <span class="absolute inset-y-0 right-0 flex items-center pr-3.5 pointer-events-none text-xs font-medium text-slate-400">hours</span>
+                    </div>
+                    <span asp-validation-for="MaxDailyWorkingHours" class="text-xs text-rose-600 mt-1 block"></span>
+                    <p id="max-daily-guidance-note" class="text-[11px] text-slate-500 mt-1">Must be &gt; 0, multiple of 0.25 hours, and within the applicable rule limit.</p>
+                </div>
+                <div>
+                    <label asp-for="MaxWeeklyWorkingHours" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
+                        Maximum Weekly Working Hours <span class="text-rose-600">*</span>
+                    </label>
+                    <div class="relative">
+                        <input asp-for="MaxWeeklyWorkingHours" id="MaxWeeklyWorkingHours" type="number" step="0.25" min="0.25"
+                               max="@(Model.ApplicableRuleMaxWeeklyHours?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? "168")"
+                               required placeholder="e.g. 25 or 24.5"
+                               value="@(Model.MaxWeeklyWorkingHours?.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) ?? "")"
+                               class="w-full h-11 px-3.5 pr-16 rounded-xl border border-slate-300 bg-white text-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 font-mono" />
+                        <span class="absolute inset-y-0 right-0 flex items-center pr-3.5 pointer-events-none text-xs font-medium text-slate-400">hours</span>
+                    </div>
+                    <span asp-validation-for="MaxWeeklyWorkingHours" class="text-xs text-rose-600 mt-1 block"></span>
+                    <p id="max-weekly-guidance-note" class="text-[11px] text-slate-500 mt-1">Must be &ge; Maximum Daily Working Hours and within the applicable rule limit.</p>
+                </div>
+            </div>
+        </div>
+
         <div>
             <label asp-for="ContractTerms" class="block text-xs font-semibold uppercase tracking-wider text-slate-700 mb-1.5">
                 Contract Terms
@@ -112,3 +187,123 @@
     </form>
 
 </div></div>
+
+@section Scripts {
+<script>
+(() => {
+    const startInput = document.getElementById('StartDate');
+    const endInput = document.getElementById('EndDate');
+    const dailyInput = document.getElementById('MaxDailyWorkingHours');
+    const weeklyInput = document.getElementById('MaxWeeklyWorkingHours');
+    const ruleNameEl = document.getElementById('applicable-rule-name');
+    const ruleEffEl = document.getElementById('applicable-rule-effective');
+    const ruleDailyEl = document.getElementById('applicable-rule-daily');
+    const ruleWeeklyEl = document.getElementById('applicable-rule-weekly');
+    const ruleBadgeEl = document.getElementById('working-rule-status-badge');
+    const ruleErrEl = document.getElementById('applicable-working-time-rule-error');
+    const dailyNote = document.getElementById('max-daily-guidance-note');
+    const weeklyNote = document.getElementById('max-weekly-guidance-note');
+
+    let ruleDailyMax = @(Model.ApplicableRuleMaxDailyHours.HasValue ? Model.ApplicableRuleMaxDailyHours.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "24");
+    let ruleWeeklyMax = @(Model.ApplicableRuleMaxWeeklyHours.HasValue ? Model.ApplicableRuleMaxWeeklyHours.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "168");
+    let ruleMissing = @(Model.ApplicableRuleMaxDailyHours.HasValue ? "false" : "true");
+    let seq = 0;
+
+    function isQuarterStep(val) {
+        return Number.isFinite(val) && Math.abs((val * 4) - Math.round(val * 4)) < 1e-6;
+    }
+
+    function validateHours() {
+        const d = parseFloat(dailyInput?.value ?? '');
+        const w = parseFloat(weeklyInput?.value ?? '');
+
+        if (dailyInput) {
+            if (isNaN(d) || d <= 0) {
+                dailyInput.setCustomValidity('Maximum daily working hours must be greater than 0.');
+                if (dailyNote) { dailyNote.textContent = 'Enter a positive number in 0.25-hour steps.'; dailyNote.className = 'text-[11px] text-rose-600 mt-1'; }
+            } else if (!isQuarterStep(d)) {
+                dailyInput.setCustomValidity('Maximum daily working hours must be a multiple of 0.25 hours.');
+                if (dailyNote) { dailyNote.textContent = 'Must be an exact multiple of 0.25 hours (e.g. 4, 4.25, 4.5).'; dailyNote.className = 'text-[11px] text-rose-600 mt-1'; }
+            } else if (!ruleMissing && d > ruleDailyMax) {
+                dailyInput.setCustomValidity(`Maximum daily working hours cannot exceed the applicable rule limit (${ruleDailyMax} hours/day).`);
+                if (dailyNote) { dailyNote.textContent = `Exceeds applicable rule limit of ${ruleDailyMax} hours/day.`; dailyNote.className = 'text-[11px] text-rose-600 mt-1'; }
+            } else {
+                dailyInput.setCustomValidity('');
+                if (dailyNote) { dailyNote.textContent = `Allowed up to ${ruleDailyMax} hours/day in 0.25-hour increments.`; dailyNote.className = 'text-[11px] text-slate-500 mt-1'; }
+            }
+        }
+
+        if (weeklyInput) {
+            if (isNaN(w) || w <= 0) {
+                weeklyInput.setCustomValidity('Maximum weekly working hours must be greater than 0.');
+                if (weeklyNote) { weeklyNote.textContent = 'Enter a positive number in 0.25-hour steps.'; weeklyNote.className = 'text-[11px] text-rose-600 mt-1'; }
+            } else if (!isQuarterStep(w)) {
+                weeklyInput.setCustomValidity('Maximum weekly working hours must be a multiple of 0.25 hours.');
+                if (weeklyNote) { weeklyNote.textContent = 'Must be an exact multiple of 0.25 hours (e.g. 24, 24.5, 25).'; weeklyNote.className = 'text-[11px] text-rose-600 mt-1'; }
+            } else if (!isNaN(d) && w < d) {
+                weeklyInput.setCustomValidity('Maximum weekly working hours must be greater than or equal to maximum daily working hours.');
+                if (weeklyNote) { weeklyNote.textContent = 'Must be >= Maximum Daily Working Hours.'; weeklyNote.className = 'text-[11px] text-rose-600 mt-1'; }
+            } else if (!ruleMissing && w > ruleWeeklyMax) {
+                weeklyInput.setCustomValidity(`Maximum weekly working hours cannot exceed the applicable rule limit (${ruleWeeklyMax} hours/week).`);
+                if (weeklyNote) { weeklyNote.textContent = `Exceeds applicable rule limit of ${ruleWeeklyMax} hours/week.`; weeklyNote.className = 'text-[11px] text-rose-600 mt-1'; }
+            } else {
+                weeklyInput.setCustomValidity('');
+                if (weeklyNote) { weeklyNote.textContent = `Must be >= Daily hours and <= ${ruleWeeklyMax} hours/week.`; weeklyNote.className = 'text-[11px] text-slate-500 mt-1'; }
+            }
+        }
+    }
+
+    async function refreshRule() {
+        const currentSeq = ++seq;
+        const startDate = startInput?.value || '';
+        const url = startDate
+            ? `/ManagerContracts/ApplicableWorkingTimeRule?startDate=${encodeURIComponent(startDate)}`
+            : '/ManagerContracts/ApplicableWorkingTimeRule';
+        try {
+            const resp = await fetch(url);
+            if (currentSeq !== seq) return;
+            if (!resp.ok) {
+                const err = await resp.json().catch(() => null);
+                ruleMissing = true;
+                if (ruleErrEl) {
+                    ruleErrEl.textContent = err?.message || 'No applicable working time rule was found for this start date.';
+                    ruleErrEl.classList.remove('hidden');
+                }
+                validateHours();
+                return;
+            }
+            const data = await resp.json();
+            if (currentSeq !== seq) return;
+            ruleMissing = false;
+            ruleDailyMax = Number(data.maxDailyHours);
+            ruleWeeklyMax = Number(data.maxWeeklyHours);
+            if (ruleErrEl) ruleErrEl.classList.add('hidden');
+            if (ruleNameEl) ruleNameEl.textContent = data.ruleName || 'Working Time Rule';
+            if (ruleEffEl) ruleEffEl.textContent = data.effectiveFrom || '—';
+            if (ruleDailyEl) ruleDailyEl.textContent = `${ruleDailyMax} hours`;
+            if (ruleWeeklyEl) ruleWeeklyEl.textContent = `${ruleWeeklyMax} hours`;
+            if (ruleBadgeEl && data.status) {
+                ruleBadgeEl.textContent = data.status;
+                ruleBadgeEl.classList.remove('hidden');
+            }
+            if (dailyInput) dailyInput.max = String(ruleDailyMax);
+            if (weeklyInput) weeklyInput.max = String(ruleWeeklyMax);
+            validateHours();
+        } catch {
+            // Keep existing bounds on transient network error
+        }
+    }
+
+    startInput?.addEventListener('change', refreshRule);
+    [dailyInput, weeklyInput].filter(Boolean).forEach(el => el.addEventListener('input', validateHours));
+    endInput?.addEventListener('input', () => {
+        if (startInput?.value && endInput.value && endInput.value <= startInput.value) {
+            endInput.setCustomValidity('End date must be after start date.');
+        } else {
+            endInput.setCustomValidity('');
+        }
+    });
+    validateHours();
+})();
+</script>
+}

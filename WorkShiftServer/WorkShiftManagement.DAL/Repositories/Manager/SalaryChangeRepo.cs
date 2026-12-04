@@ -50,7 +50,7 @@ public sealed class SalaryChangeRepo(AppDbContext db) : ISalaryChangeRepo
     {
         var ids = users.Distinct().ToList();
         var q = db.StaffSalaryHistories.Where(s => ids.Contains(s.UserId));
-        return (tracking ? q : q.AsNoTracking()).Include(s => s.Contract).ToListAsync(ct);
+        return (tracking ? q : q.AsNoTracking()).Include(s => s.Contract).Include(s => s.ContractAddendum).ToListAsync(ct);
     }
     public Task<EmployeeRequest?> EmployeeRequestAsync(int id, CancellationToken ct) => db.EmployeeRequests.AsNoTracking()
         .Include(r => r.SalaryIncreaseRequestDetail).SingleOrDefaultAsync(r => r.RequestId == id, ct);
@@ -83,6 +83,17 @@ public sealed class SalaryChangeRepo(AppDbContext db) : ISalaryChangeRepo
         .Include(s => s.SalaryChangeRequest)
         .Where(s => s.Status == "SCHEDULED" && s.ChangeType == "INCREASE" && s.SalaryChangeRequestId != null && s.EffectiveFrom <= today)
         .OrderBy(s => s.EffectiveFrom).ThenBy(s => s.SalaryHistoryId).ToListAsync(ct);
+
+    public async Task<decimal?> GetActiveMinimumHourlyWageForBranchAsync(int branchId, CancellationToken ct)
+    {
+        return await db.Branches
+            .AsNoTracking()
+            .Where(b => b.BranchId == branchId)
+            .Select(b => b.Region.RegionalMinimumWage != null && b.Region.RegionalMinimumWage.Status == "ACTIVE"
+                ? (decimal?)b.Region.RegionalMinimumWage.MinimumHourlyRate
+                : null)
+            .FirstOrDefaultAsync(ct);
+    }
 
     public Task<List<Guid>> GetAdminUserIdsAsync(CancellationToken ct) => db.Users.AsNoTracking()
         .Where(u => u.Status == "ACTIVE" && u.DeletedAt == null && u.Role.RoleName == "ADMIN" && u.Role.Status == "ACTIVE")

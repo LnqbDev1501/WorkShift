@@ -67,4 +67,9 @@ public interface IRegionalMinimumWageService
     /// </summary>
     /// <returns>The count of activated wage tiers.</returns>
     Task<int> ActivateDueWagesAsync();
+
+    /// <summary>
+    /// Computes the branch-scoped employment contract impact list (Case A/B/C/D) for a regional minimum wage rule.
+    /// </summary>
+    Task<RegionalMinimumWageImpactListResponse> GetManagerImpactListAsync(Guid managerId, int regionalMinimumWageId, CancellationToken cancellationToken = default);
 }

@@ -4,5 +4,5 @@ namespace WorkShiftManagement.BLL.Interfaces.Manager;
 
 public interface IContractPdfGenerator
 {
-    byte[] GeneratePdf(EmploymentContract contract, bool isPreview);
+    byte[] GeneratePdf(EmploymentContract contract, bool isPreview, bool isReconstructedReference = false);
 }

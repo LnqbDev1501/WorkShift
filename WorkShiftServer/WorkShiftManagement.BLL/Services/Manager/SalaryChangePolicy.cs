@@ -47,7 +47,8 @@ public static class SalaryChangePolicy
             || staff.Role.Status != "ACTIVE" || staff.BranchId != branchId || staff.Branch?.Status != "ACTIVE")
             throw new InvalidOperationException("Staff and branch must be active and within the proposal scope.");
         var rows = salaries.Where(s => s.UserId == staff.UserId && s.Status is "ACTIVE" or "INACTIVE" or "SCHEDULED").ToList();
-        var current = rows.Where(s => s.EffectiveFrom <= today && (!s.EffectiveTo.HasValue || s.EffectiveTo >= today)).ToList();
+        var rawCurrent = rows.Where(s => s.EffectiveFrom <= today && (!s.EffectiveTo.HasValue || s.EffectiveTo >= today)).ToList();
+        var current = WorkShiftManagement.DAL.Policies.Requests.StaffSalaryHistoryTimeline.FilterAuthoritativeForDate(rawCurrent);
         if (current.Count != 1) throw new InvalidOperationException("Missing current salary rate or overlapping salary intervals detected.");
         var source = current[0];
         if (expectedId.HasValue && source.SalaryHistoryId != expectedId)

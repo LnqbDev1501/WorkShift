@@ -135,7 +135,7 @@ public class ManagerEmploymentContractService(
         if (branch == null || branch.Status != "ACTIVE")
             throw new ArgumentException("Manager branch must be ACTIVE.");
         var region = branch.Region;
-        var minimumHourlyRate = ValidateAndGetMinimumWage(region, request.StartDate);
+        var minimumHourlyRate = await ValidateAndGetMinimumWageAsync(region, request.StartDate, cancellationToken);
 
         decimal finalHourlyRate = minimumHourlyRate;
         if (request.HourlyRate.HasValue && request.HourlyRate.Value > 0)
@@ -146,6 +146,12 @@ public class ManagerEmploymentContractService(
             }
             finalHourlyRate = request.HourlyRate.Value;
         }
+
+        var maxDailyMinutes = ContractWorkingTimeHelper.ToMinutes(request.MaxDailyWorkingHours, "Maximum Daily Working Hours", isWeekly: false);
+        var maxWeeklyMinutes = ContractWorkingTimeHelper.ToMinutes(request.MaxWeeklyWorkingHours, "Maximum Weekly Working Hours", isWeekly: true);
+        var workingTimeRules = await repository.GetWorkingTimeRulesAsync(cancellationToken);
+        var applicableRule = ContractWorkingTimeHelper.ResolveApplicableRule(workingTimeRules, request.StartDate);
+        ContractWorkingTimeHelper.ValidateContractWorkingTime(maxDailyMinutes, maxWeeklyMinutes, applicableRule, request.StartDate);
 
         if (await repository.HasPendingContractAsync(staff.UserId, cancellationToken))
             throw new InvalidOperationException("Staff already has a draft or pending employment contract.");
@@ -158,6 +164,8 @@ public class ManagerEmploymentContractService(
             StartDate = request.StartDate,
             EndDate = request.EndDate,
             HourlyRate = finalHourlyRate,
+            MaxDailyWorkingMinutes = maxDailyMinutes,
+            MaxWeeklyWorkingMinutes = maxWeeklyMinutes,
             EmployeePositionSnapshot = position,
             BranchId = manager.BranchId!.Value,
             RegionId = region!.RegionId,
@@ -179,7 +187,9 @@ public class ManagerEmploymentContractService(
         return new(contract.ContractId, contract.ContractNumber, contract.UserId, contract.EmployeeFullNameSnapshot,
             contract.BranchId, contract.BranchNameSnapshot, contract.RegionId, contract.RegionNameSnapshot,
             contract.StartDate, contract.EndDate, contract.HourlyRate, contract.EmployeePositionSnapshot,
-            contract.ContractTerms, contract.Status, contract.CreatedBy, contract.CreatedAt);
+            contract.ContractTerms, contract.Status, contract.CreatedBy, contract.CreatedAt,
+            ContractWorkingTimeHelper.ToHours(contract.MaxDailyWorkingMinutes),
+            ContractWorkingTimeHelper.ToHours(contract.MaxWeeklyWorkingMinutes));
     }
 
     public async Task<IReadOnlyList<ContractStaffOptionResponse>> GetStaffOptionsAsync(Guid managerId, string? mode = null, CancellationToken cancellationToken = default)
@@ -234,7 +244,9 @@ public class ManagerEmploymentContractService(
                         contract.Status,
                         daysLeft,
                         category,
-                        contract.ContractTerms
+                        contract.ContractTerms,
+                        ContractWorkingTimeHelper.ToHours(contract.MaxDailyWorkingMinutes),
+                        ContractWorkingTimeHelper.ToHours(contract.MaxWeeklyWorkingMinutes)
                     );
                 })
                 .OrderBy(x => x.ExpirationCategory switch
@@ -267,6 +279,28 @@ public class ManagerEmploymentContractService(
         return wage != null && wage.Status == "ACTIVE" && wage.MinimumHourlyRate > 0
             ? wage.MinimumHourlyRate
             : 0m;
+    }
+
+    public async Task<WorkingTimeRuleResponse> GetApplicableWorkingTimeRuleAsync(Guid managerId, DateOnly? startDate = null, CancellationToken cancellationToken = default)
+    {
+        await RequireManagerAsync(managerId, cancellationToken);
+        var targetDate = startDate ?? GetTodayVn();
+        var rules = await repository.GetWorkingTimeRulesAsync(cancellationToken);
+        var rule = ContractWorkingTimeHelper.ResolveApplicableRule(rules, targetDate)
+            ?? throw new KeyNotFoundException($"No applicable working time rule is effective on {targetDate:yyyy-MM-dd}.");
+
+        return new WorkingTimeRuleResponse
+        {
+            WorkingTimeRuleId = rule.WorkingTimeRuleId,
+            RuleName = rule.RuleName,
+            MaxDailyHours = ContractWorkingTimeHelper.ToHours(rule.MaxDailyMinutes) ?? 0m,
+            MaxWeeklyHours = ContractWorkingTimeHelper.ToHours(rule.MaxWeeklyMinutes) ?? 0m,
+            Status = rule.Status,
+            CreatedBy = rule.CreatedBy,
+            CreatedAt = rule.CreatedAt,
+            EffectiveFrom = rule.EffectiveFrom,
+            EffectiveTo = rule.EffectiveTo
+        };
     }
 
     public async Task<PagedResponse<ManagerEmploymentContractListItemResponse>> GetPagedAsync(Guid managerId,
@@ -323,7 +357,63 @@ public class ManagerEmploymentContractService(
 
         var warnings = await repository.GetTerminationWarningsByContractIdAsync(contractId, cancellationToken);
         var inShiftCheck = await repository.IsStaffCurrentlyInShiftAsync(contract.UserId, cancellationToken: cancellationToken);
+        var pendingCr = await repository.GetPendingChangeRequestByContractIdAsync(contractId, cancellationToken);
+        var workingTimeRules = await repository.GetWorkingTimeRulesAsync(cancellationToken);
+        var applicableRule = ContractWorkingTimeHelper.ResolveApplicableRule(workingTimeRules, contract.StartDate);
         var detail = MapToDetailResponse(contract);
+        detail.ApplicableRuleMaxDailyHours = ContractWorkingTimeHelper.ToHours(applicableRule?.MaxDailyMinutes);
+        detail.ApplicableRuleMaxWeeklyHours = ContractWorkingTimeHelper.ToHours(applicableRule?.MaxWeeklyMinutes);
+        detail.ApplicableWorkingTimeRuleName = applicableRule?.RuleName;
+        detail.HasPendingChangeRequest = pendingCr != null;
+        if (pendingCr != null)
+        {
+            detail.OpenChangeRequestId = pendingCr.ChangeRequestId;
+            detail.OpenChangeRequestStatus = pendingCr.Status;
+        }
+
+        if (string.Equals(contract.Status, "PENDING_MANAGER_APPROVAL", StringComparison.OrdinalIgnoreCase))
+        {
+            var todayVn = GetTodayVn();
+            if (pendingCr != null)
+            {
+                detail.CanApprove = false;
+                detail.CannotApproveReason = "A contract change request is pending review. Please review the change request first.";
+                detail.CanReturnToDraft = false;
+            }
+            else if (!contract.StaffAcceptedAt.HasValue)
+            {
+                detail.CanApprove = false;
+                detail.CannotApproveReason = "The employee has not accepted this contract yet.";
+                detail.CanReturnToDraft = true;
+            }
+            else if (todayVn > contract.StartDate)
+            {
+                detail.CanApprove = false;
+                detail.CannotApproveReason = "The contract start date has passed. Please return to draft, update the start date, and resend to staff.";
+                detail.CanReturnToDraft = true;
+            }
+            else
+            {
+                try
+                {
+                    ContractWorkingTimeHelper.ValidateContractWorkingTime(
+                        contract.MaxDailyWorkingMinutes,
+                        contract.MaxWeeklyWorkingMinutes,
+                        applicableRule,
+                        contract.StartDate,
+                        isApprovalOrSend: true);
+                    detail.CanApprove = true;
+                    detail.CanReturnToDraft = true;
+                }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+                {
+                    detail.CanApprove = false;
+                    detail.CannotApproveReason = ex.Message;
+                    detail.CanReturnToDraft = true;
+                }
+            }
+        }
+
         detail.TerminationWarningCount = warnings.Count;
         detail.IsStaffCurrentlyInShift = inShiftCheck.IsInShift;
         detail.StaffInShiftMessage = inShiftCheck.ShiftInfo;
@@ -366,7 +456,13 @@ public class ManagerEmploymentContractService(
             throw new ArgumentException("EmployeePosition is required and must not exceed 100 characters.");
 
         var region = contract.Region;
-        var minimumHourlyRate = ValidateAndGetMinimumWage(region, request.StartDate);
+        var minimumHourlyRate = await ValidateAndGetMinimumWageAsync(region, request.StartDate, cancellationToken);
+
+        var maxDailyMinutes = ContractWorkingTimeHelper.ToMinutes(request.MaxDailyWorkingHours, "Maximum Daily Working Hours", isWeekly: false);
+        var maxWeeklyMinutes = ContractWorkingTimeHelper.ToMinutes(request.MaxWeeklyWorkingHours, "Maximum Weekly Working Hours", isWeekly: true);
+        var workingTimeRules = await repository.GetWorkingTimeRulesAsync(cancellationToken);
+        var applicableRule = ContractWorkingTimeHelper.ResolveApplicableRule(workingTimeRules, request.StartDate);
+        ContractWorkingTimeHelper.ValidateContractWorkingTime(maxDailyMinutes, maxWeeklyMinutes, applicableRule, request.StartDate);
 
         var oldSnapshot = new
         {
@@ -375,14 +471,24 @@ public class ManagerEmploymentContractService(
             contract.HourlyRate,
             contract.EmployeePositionSnapshot,
             contract.ContractTerms,
+            contract.MaxDailyWorkingMinutes,
+            contract.MaxWeeklyWorkingMinutes,
+            MaxDailyWorkingHours = ContractWorkingTimeHelper.ToHours(contract.MaxDailyWorkingMinutes),
+            MaxWeeklyWorkingHours = ContractWorkingTimeHelper.ToHours(contract.MaxWeeklyWorkingMinutes),
             contract.UpdatedAt
         };
 
         contract.StartDate = request.StartDate;
         contract.EndDate = request.EndDate;
-        contract.HourlyRate = minimumHourlyRate;
+        contract.HourlyRate = Math.Max(contract.HourlyRate, minimumHourlyRate);
         contract.EmployeePositionSnapshot = request.EmployeePosition.Trim();
         contract.ContractTerms = request.ContractTerms;
+        contract.MaxDailyWorkingMinutes = maxDailyMinutes;
+        contract.MaxWeeklyWorkingMinutes = maxWeeklyMinutes;
+        contract.StaffRespondedAt = null;
+        contract.StaffAcceptedAt = null;
+        contract.ApprovedBy = null;
+        contract.ApprovedAt = null;
 
         await repository.UpdateDraftAsync(contract, managerId, oldSnapshot, cancellationToken);
         return MapToDetailResponse(contract);
@@ -716,6 +822,15 @@ public class ManagerEmploymentContractService(
         if (contract.Status != "DRAFT")
             throw new InvalidOperationException("Only draft contracts can be sent to staff.");
 
+        var workingTimeRules = await repository.GetWorkingTimeRulesAsync(cancellationToken);
+        var applicableRule = ContractWorkingTimeHelper.ResolveApplicableRule(workingTimeRules, contract.StartDate);
+        ContractWorkingTimeHelper.ValidateContractWorkingTime(
+            contract.MaxDailyWorkingMinutes,
+            contract.MaxWeeklyWorkingMinutes,
+            applicableRule,
+            contract.StartDate,
+            isApprovalOrSend: true);
+
         if (_cloudinaryService == null)
         {
             throw new InvalidOperationException("Contract storage is not configured. The contract PDF must be generated and uploaded before sending.");
@@ -723,18 +838,21 @@ public class ManagerEmploymentContractService(
 
         var now = DateTime.UtcNow;
         var officialPdfBytes = _pdfGenerator.GeneratePdf(contract, isPreview: false);
+        var templateVersion = string.IsNullOrWhiteSpace(contract.ContractTemplateVersion) ? "1.0" : IncrementVersion(contract.ContractTemplateVersion);
+        var oldPdfPath = contract.ContractFilePath;
+        var uploadKey = string.IsNullOrWhiteSpace(oldPdfPath)
+            ? contract.ContractNumber
+            : $"{contract.ContractNumber}_v{templateVersion}_{Guid.NewGuid().ToString("N")[..8]}";
 
         string publicId;
         try
         {
-            publicId = await _cloudinaryService.UploadContractPdfAsync(contract.ContractNumber, officialPdfBytes);
+            publicId = await _cloudinaryService.UploadContractPdfAsync(uploadKey, officialPdfBytes);
         }
         catch (Exception ex)
         {
             throw new InvalidOperationException($"Unable to upload the contract PDF: {ex.Message}", ex);
         }
-
-        var templateVersion = string.IsNullOrWhiteSpace(contract.ContractTemplateVersion) ? "1.0" : IncrementVersion(contract.ContractTemplateVersion);
 
         try
         {
@@ -742,13 +860,16 @@ public class ManagerEmploymentContractService(
         }
         catch (Exception)
         {
-            try
+            if (!string.Equals(publicId, oldPdfPath, StringComparison.OrdinalIgnoreCase))
             {
-                await _cloudinaryService.DeleteRawFileAsync(publicId);
-            }
-            catch (Exception cleanupEx)
-            {
-                Console.WriteLine($"[Cloudinary Cleanup Error] Failed to delete orphan raw file '{publicId}': {cleanupEx.Message}");
+                try
+                {
+                    await _cloudinaryService.DeleteRawFileAsync(publicId);
+                }
+                catch (Exception cleanupEx)
+                {
+                    Console.WriteLine($"[Cloudinary Cleanup Error] Failed to delete orphan raw file '{publicId}': {cleanupEx.Message}");
+                }
             }
             throw;
         }
@@ -757,8 +878,8 @@ public class ManagerEmploymentContractService(
         contract.ContractTemplateVersion = templateVersion;
         contract.PdfGeneratedAt = now;
         contract.SentToStaffAt = now;
-        contract.ApprovedBy = managerId;
-        contract.ApprovedAt = now;
+        contract.ApprovedBy = null;
+        contract.ApprovedAt = null;
         contract.StaffRespondedAt = null;
         contract.StaffAcceptedAt = null;
         contract.Status = "PENDING_STAFF";
@@ -822,6 +943,188 @@ public class ManagerEmploymentContractService(
         return MapToDetailResponse(contract);
     }
 
+    public async Task<ManagerEmploymentContractDetailResponse> ApproveContractAsync(Guid managerId, int contractId, CancellationToken cancellationToken = default)
+    {
+        var manager = await RequireManagerAsync(managerId, cancellationToken);
+        if (contractId <= 0)
+            throw new ArgumentException("ContractId must be greater than 0.");
+
+        var contract = await repository.GetByIdAsync(contractId, cancellationToken);
+        if (contract == null)
+            throw new KeyNotFoundException("Employment contract was not found.");
+        if (contract.BranchId != manager.BranchId!.Value)
+            throw new UnauthorizedAccessException("Contract does not belong to the Manager's branch.");
+        if (!string.Equals(contract.Status, "PENDING_MANAGER_APPROVAL", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Only contracts in PENDING_MANAGER_APPROVAL status can be approved.");
+        if (!contract.StaffAcceptedAt.HasValue)
+            throw new InvalidOperationException("The employee has not accepted this contract yet.");
+
+        var pendingCr = await repository.GetPendingChangeRequestByContractIdAsync(contractId, cancellationToken);
+        if (pendingCr != null)
+            throw new InvalidOperationException("Cannot approve the contract while a change request is pending review. Please review the change request first.");
+
+        var todayVn = GetTodayVn();
+        if (todayVn > contract.StartDate)
+            throw new InvalidOperationException("The contract start date has passed. Please return the contract to draft, update the start date, and resend to staff.");
+
+        var region = contract.Region ?? contract.Branch?.Region ?? manager.Branch?.Region;
+        var minimumHourlyRate = await ValidateAndGetMinimumWageAsync(region, contract.StartDate, cancellationToken);
+        if (contract.HourlyRate < minimumHourlyRate)
+            throw new ArgumentException($"Hourly rate ({contract.HourlyRate:N0} VND/hour) cannot be lower than the regional minimum wage ({minimumHourlyRate:N0} VND/hour) effective on {contract.StartDate:yyyy-MM-dd}.");
+
+        var workingTimeRules = await repository.GetWorkingTimeRulesAsync(cancellationToken);
+        var applicableRule = ContractWorkingTimeHelper.ResolveApplicableRule(workingTimeRules, contract.StartDate);
+        ContractWorkingTimeHelper.ValidateContractWorkingTime(
+            contract.MaxDailyWorkingMinutes,
+            contract.MaxWeeklyWorkingMinutes,
+            applicableRule,
+            contract.StartDate,
+            isApprovalOrSend: true);
+
+        if (!contract.ReplacesContractId.HasValue && await repository.HasActiveOrScheduledContractAsync(contract.UserId, cancellationToken))
+            throw new InvalidOperationException("Staff already has an active or scheduled employment contract.");
+
+        if (_cloudinaryService == null)
+            throw new InvalidOperationException("Contract storage is not configured. The contract PDF must be generated and uploaded upon approval.");
+
+        var now = DateTime.UtcNow;
+        var newStatus = (todayVn == contract.StartDate) ? "ACTIVE" : "SCHEDULED";
+        var templateVersion = string.IsNullOrWhiteSpace(contract.ContractTemplateVersion) ? "1.0" : IncrementVersion(contract.ContractTemplateVersion);
+        var oldPdfPath = contract.ContractFilePath;
+        var uploadKey = $"{contract.ContractNumber}_v{templateVersion}_{Guid.NewGuid().ToString("N")[..8]}";
+
+        contract.ApprovedBy = managerId;
+        contract.ApprovedByNavigation = manager;
+        contract.ApprovedAt = now;
+        contract.Status = newStatus;
+
+        var officialPdfBytes = _pdfGenerator.GeneratePdf(contract, isPreview: false);
+
+        string publicId;
+        try
+        {
+            publicId = await _cloudinaryService.UploadContractPdfAsync(uploadKey, officialPdfBytes);
+        }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException($"Unable to upload the approved contract PDF: {ex.Message}", ex);
+        }
+
+        try
+        {
+            await repository.ApproveContractAsync(contractId, managerId, newStatus, now, publicId, templateVersion, now, cancellationToken);
+        }
+        catch (Exception)
+        {
+            if (!string.Equals(publicId, oldPdfPath, StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    await _cloudinaryService.DeleteRawFileAsync(publicId);
+                }
+                catch (Exception cleanupEx)
+                {
+                    Console.WriteLine($"[Cloudinary Cleanup Error] Failed to delete orphan raw file '{publicId}': {cleanupEx.Message}");
+                }
+            }
+            throw;
+        }
+
+        try
+        {
+            var statusMsg = newStatus == "ACTIVE"
+                ? "is now ACTIVE"
+                : $"is SCHEDULED to take effect on {contract.StartDate:dd/MM/yyyy}";
+            var notification = new NotificationEntity
+            {
+                NotificationType = "SYSTEM",
+                Title = "Employment Contract Approved",
+                Content = $"Your employment contract {contract.ContractNumber} has been approved by {manager.FullName} and {statusMsg}.",
+                CreatedBy = managerId,
+                TargetBranchId = contract.BranchId,
+                TargetType = "Branch",
+                Channels = new() { "InApp" },
+                TargetRoles = new(),
+                CreatedAt = now,
+                UpdatedAt = now,
+                IsDeleted = false
+            };
+            await repository.AddNotificationAsync(notification, new[] { contract.UserId }, cancellationToken);
+
+            if (_realtimePublisher != null)
+            {
+                try
+                {
+                    await _realtimePublisher.PublishAsync(contract.UserId, new RealtimeNotificationResponse
+                    {
+                        NotificationId = notification.NotificationId,
+                        Title = notification.Title,
+                        Message = notification.Content,
+                        CreatedAt = notification.CreatedAt
+                    });
+                }
+                catch { }
+            }
+
+            if (_adminRealtimePublisher != null)
+            {
+                try
+                {
+                    await _adminRealtimePublisher.PublishDataChangedAsync(AdminRealtimeEvents.DataChanged, new
+                    {
+                        resource = "EmploymentContracts",
+                        action = "ApproveContract",
+                        contractId = contract.ContractId,
+                        contractNumber = contract.ContractNumber,
+                        status = newStatus,
+                        userId = contract.UserId
+                    });
+                }
+                catch { }
+            }
+        }
+        catch
+        {
+            // Fail-safe notification logging
+        }
+
+        return await GetByIdAsync(managerId, contractId, cancellationToken);
+    }
+
+    public async Task<ManagerEmploymentContractDetailResponse> ReturnToDraftAsync(Guid managerId, int contractId, string? reason = null, CancellationToken cancellationToken = default)
+    {
+        var manager = await RequireManagerAsync(managerId, cancellationToken);
+        if (contractId <= 0)
+            throw new ArgumentException("ContractId must be greater than 0.");
+
+        var contract = await repository.GetByIdAsync(contractId, cancellationToken);
+        if (contract == null)
+            throw new KeyNotFoundException("Employment contract was not found.");
+        if (contract.BranchId != manager.BranchId!.Value)
+            throw new UnauthorizedAccessException("Contract does not belong to the Manager's branch.");
+
+        await repository.ReturnToDraftAsync(contractId, managerId, reason, cancellationToken);
+
+        if (_adminRealtimePublisher != null)
+        {
+            try
+            {
+                await _adminRealtimePublisher.PublishDataChangedAsync(AdminRealtimeEvents.DataChanged, new
+                {
+                    resource = "EmploymentContracts",
+                    action = "ReturnToDraft",
+                    contractId = contract.ContractId,
+                    contractNumber = contract.ContractNumber,
+                    status = "DRAFT",
+                    userId = contract.UserId
+                });
+            }
+            catch { }
+        }
+
+        return await GetByIdAsync(managerId, contractId, cancellationToken);
+    }
+
     public async Task<(byte[] Bytes, string ContentType, string FileName)> GetPdfFileAsync(Guid managerId, int contractId, bool isDownload, CancellationToken cancellationToken = default)
     {
         var manager = await RequireManagerAsync(managerId, cancellationToken);
@@ -857,7 +1160,8 @@ public class ManagerEmploymentContractService(
         var (items, totalCount) = await repository.GetManagerChangeRequestsPagedAsync(
             manager.BranchId!.Value, status, pageNumber, pageSize, cancellationToken);
 
-        var mapped = items.Select(MapToManagerChangeRequestResponse).ToList();
+        var rules = await repository.GetWorkingTimeRulesAsync(cancellationToken);
+        var mapped = items.Select(cr => MapToManagerChangeRequestResponse(cr, rules)).ToList();
         return new PagedResponse<ManagerContractChangeRequestResponse>
         {
             Items = mapped,
@@ -880,7 +1184,8 @@ public class ManagerEmploymentContractService(
         if (cr.Contract.BranchId != manager.BranchId!.Value)
             throw new UnauthorizedAccessException("The change request does not belong to your branch.");
 
-        return MapToManagerChangeRequestResponse(cr);
+        var rules = await repository.GetWorkingTimeRulesAsync(cancellationToken);
+        return MapToManagerChangeRequestResponse(cr, rules);
     }
 
     public async Task<ManagerContractChangeRequestResponse> ApproveChangeRequestAsync(
@@ -909,6 +1214,17 @@ public class ManagerEmploymentContractService(
 
         var appliedValues = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
 
+        var candidateStartDate = contract.StartDate;
+        var candidateEndDate = contract.EndDate;
+        var hasEndDateChange = false;
+        var candidateHourlyRate = contract.HourlyRate;
+        var candidatePosition = contract.EmployeePositionSnapshot;
+        var candidateTerms = contract.ContractTerms;
+        int? candidateDailyMinutes = contract.MaxDailyWorkingMinutes;
+        int? candidateWeeklyMinutes = contract.MaxWeeklyWorkingMinutes;
+        bool hasDailyChange = false;
+        bool hasWeeklyChange = false;
+
         foreach (var item in cr.ContractChangeRequestItems)
         {
             var cleanField = item.FieldName.Trim().ToLowerInvariant();
@@ -917,51 +1233,54 @@ public class ManagerEmploymentContractService(
 
             switch (cleanField)
             {
-                case "startdate":
-                    if (DateOnly.TryParse(finalValStr, out var newStartDate))
-                    {
-                        if (contract.EndDate.HasValue && contract.EndDate.Value <= newStartDate)
-                            throw new ArgumentException("The contract end date must be after the start date.");
-                        contract.StartDate = newStartDate;
-                        appliedValues["StartDate"] = newStartDate.ToString("yyyy-MM-dd");
-                    }
+                case "startdate" or "start_date":
+                    if (!DateOnly.TryParse(finalValStr, out var newStartDate))
+                        throw new ArgumentException("StartDate must be a valid date.");
+                    candidateStartDate = newStartDate;
+                    appliedValues["StartDate"] = newStartDate.ToString("yyyy-MM-dd");
                     break;
 
-                case "enddate":
+                case "enddate" or "end_date":
+                    hasEndDateChange = true;
                     if (string.IsNullOrWhiteSpace(finalValStr) || string.Equals(finalValStr, "null", StringComparison.OrdinalIgnoreCase))
                     {
-                        contract.EndDate = null;
+                        candidateEndDate = null;
                         appliedValues["EndDate"] = null;
                     }
                     else if (DateOnly.TryParse(finalValStr, out var newEndDate))
                     {
-                        if (newEndDate <= contract.StartDate)
-                            throw new ArgumentException("The contract end date must be after the start date.");
-                        contract.EndDate = newEndDate;
+                        candidateEndDate = newEndDate;
                         appliedValues["EndDate"] = newEndDate.ToString("yyyy-MM-dd");
+                    }
+                    else
+                    {
+                        throw new ArgumentException("EndDate must be a valid date.");
                     }
                     break;
 
-                case "hourlyrate":
+                case "hourlyrate" or "hourly_rate":
                     if (decimal.TryParse(finalValStr, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var newRate) ||
                         decimal.TryParse(finalValStr, out newRate))
                     {
-                        var minWage = contract.Region?.RegionalMinimumWage?.MinimumHourlyRate
-                            ?? contract.Branch?.Region?.RegionalMinimumWage?.MinimumHourlyRate;
-
-                        if (!minWage.HasValue || minWage.Value <= 0)
-                        {
-                            minWage = await repository.GetRegionalMinimumWageAsync(contract.RegionId, contract.StartDate, cancellationToken)
-                                ?? await repository.GetBranchRegionalMinimumWageAsync(contract.BranchId, contract.StartDate, cancellationToken);
-                        }
-
-                        if (minWage.HasValue && minWage.Value > 0 && newRate < minWage.Value)
-                        {
-                            throw new ArgumentException($"The hourly rate ({newRate:#,##0} VND/hour) cannot be below the regional minimum ({minWage.Value:#,##0} VND/hour).");
-                        }
-                        contract.HourlyRate = newRate;
+                        candidateHourlyRate = newRate;
                         appliedValues["HourlyRate"] = newRate;
                     }
+                    else
+                    {
+                        throw new ArgumentException("HourlyRate must be a valid number.");
+                    }
+                    break;
+
+                case "maxdailyworkinghours" or "max_daily_working_hours":
+                    candidateDailyMinutes = ContractWorkingTimeHelper.ParseHoursToMinutes(finalValStr, "Maximum Daily Working Hours", isWeekly: false);
+                    hasDailyChange = true;
+                    appliedValues["MaxDailyWorkingHours"] = ContractWorkingTimeHelper.ToHours(candidateDailyMinutes);
+                    break;
+
+                case "maxweeklyworkinghours" or "max_weekly_working_hours":
+                    candidateWeeklyMinutes = ContractWorkingTimeHelper.ParseHoursToMinutes(finalValStr, "Maximum Weekly Working Hours", isWeekly: true);
+                    hasWeeklyChange = true;
+                    appliedValues["MaxWeeklyWorkingHours"] = ContractWorkingTimeHelper.ToHours(candidateWeeklyMinutes);
                     break;
 
                 case "employeeposition" or "position":
@@ -969,17 +1288,51 @@ public class ManagerEmploymentContractService(
                     {
                         if (finalValStr.Length > 100)
                             throw new ArgumentException("The job title or position cannot exceed 100 characters.");
-                        contract.EmployeePositionSnapshot = finalValStr.Trim();
-                        appliedValues["EmployeePosition"] = finalValStr.Trim();
+                        candidatePosition = finalValStr.Trim();
+                        appliedValues["EmployeePosition"] = candidatePosition;
                     }
                     break;
 
                 case "contractterms" or "terms":
-                    contract.ContractTerms = finalValStr.Trim();
-                    appliedValues["ContractTerms"] = finalValStr.Trim();
+                    candidateTerms = finalValStr.Trim();
+                    appliedValues["ContractTerms"] = candidateTerms;
                     break;
             }
         }
+
+        if (candidateEndDate.HasValue && candidateEndDate.Value <= candidateStartDate)
+            throw new ArgumentException("The contract end date must be after the start date.");
+
+        if (appliedValues.ContainsKey("HourlyRate") || appliedValues.ContainsKey("StartDate"))
+        {
+            var minWage = await repository.GetEffectiveRegionalMinimumWageAsync(contract.RegionId, candidateStartDate, cancellationToken)
+                ?? await repository.GetRegionalMinimumWageAsync(contract.RegionId, candidateStartDate, cancellationToken)
+                ?? await repository.GetBranchRegionalMinimumWageAsync(contract.BranchId, candidateStartDate, cancellationToken);
+
+            if (minWage.HasValue && minWage.Value > 0 && candidateHourlyRate < minWage.Value)
+            {
+                throw new ArgumentException($"The hourly rate ({candidateHourlyRate:#,##0} VND/hour) cannot be below the regional minimum ({minWage.Value:#,##0} VND/hour) effective on {candidateStartDate:yyyy-MM-dd}.");
+            }
+        }
+
+        var workingTimeRules = await repository.GetWorkingTimeRulesAsync(cancellationToken);
+        var applicableRule = ContractWorkingTimeHelper.ResolveApplicableRule(workingTimeRules, candidateStartDate);
+        if (hasDailyChange || hasWeeklyChange || candidateDailyMinutes.HasValue || candidateWeeklyMinutes.HasValue)
+        {
+            ContractWorkingTimeHelper.ValidateContractWorkingTime(
+                candidateDailyMinutes,
+                candidateWeeklyMinutes,
+                applicableRule,
+                candidateStartDate);
+        }
+
+        contract.StartDate = candidateStartDate;
+        if (hasEndDateChange) contract.EndDate = candidateEndDate;
+        contract.HourlyRate = candidateHourlyRate;
+        contract.EmployeePositionSnapshot = candidatePosition;
+        contract.ContractTerms = candidateTerms;
+        contract.MaxDailyWorkingMinutes = candidateDailyMinutes;
+        contract.MaxWeeklyWorkingMinutes = candidateWeeklyMinutes;
 
         var templateVersion = string.IsNullOrWhiteSpace(contract.ContractTemplateVersion) ? "1.0" : IncrementVersion(contract.ContractTemplateVersion);
 
@@ -989,9 +1342,12 @@ public class ManagerEmploymentContractService(
 
         if (_cloudinaryService != null)
         {
+            var uploadKey = string.IsNullOrWhiteSpace(oldPdfPath)
+                ? contract.ContractNumber
+                : $"{contract.ContractNumber}_v{templateVersion}_{Guid.NewGuid().ToString("N")[..8]}";
             try
             {
-                newPdfPublicId = await _cloudinaryService.UploadContractPdfAsync(contract.ContractNumber, officialPdfBytes);
+                newPdfPublicId = await _cloudinaryService.UploadContractPdfAsync(uploadKey, officialPdfBytes);
             }
             catch (Exception ex)
             {
@@ -1003,8 +1359,8 @@ public class ManagerEmploymentContractService(
         contract.ContractTemplateVersion = templateVersion;
         contract.PdfGeneratedAt = now;
         contract.SentToStaffAt = now;
-        contract.ApprovedBy = managerId;
-        contract.ApprovedAt = now;
+        contract.ApprovedBy = null;
+        contract.ApprovedAt = null;
         contract.StaffRespondedAt = null;
         contract.StaffAcceptedAt = null;
         contract.Status = "PENDING_STAFF";
@@ -1087,7 +1443,7 @@ public class ManagerEmploymentContractService(
             // Fail-safe notification logging
         }
 
-        return MapToManagerChangeRequestResponse(cr);
+        return MapToManagerChangeRequestResponse(cr, workingTimeRules);
     }
 
     public async Task<ManagerContractChangeRequestResponse> RejectChangeRequestAsync(
@@ -1251,18 +1607,18 @@ public class ManagerEmploymentContractService(
         }).ToList();
     }
 
-    private static decimal ValidateAndGetMinimumWage(Region? region, DateOnly startDate)
+    private async Task<decimal> ValidateAndGetMinimumWageAsync(Region? region, DateOnly startDate, CancellationToken cancellationToken)
     {
         if (region == null || !region.IsActive)
             throw new ArgumentException("Branch region must be active.");
-        var wage = region.RegionalMinimumWage;
-        if (region.RegionalMinimumWageId == null || wage == null || wage.RegionalMinimumWageId != region.RegionalMinimumWageId)
+        if (region.RegionalMinimumWageId == null)
             throw new ArgumentException("Region has no assigned minimum wage configuration.");
-        if (wage.Status != "ACTIVE" || wage.MinimumHourlyRate <= 0 || wage.EffectiveFrom == null ||
-            startDate < wage.EffectiveFrom || (wage.EffectiveTo != null && startDate > wage.EffectiveTo))
-            throw new ArgumentException("Regional minimum wage must be ACTIVE and effective on the contract start date.");
 
-        return wage.MinimumHourlyRate;
+        var effectiveMinWage = await repository.GetEffectiveRegionalMinimumWageAsync(region.RegionId, startDate, cancellationToken);
+        if (!effectiveMinWage.HasValue || effectiveMinWage.Value <= 0)
+            throw new ArgumentException("Regional minimum wage must be ACTIVE or PUBLISH and effective on the contract start date.");
+
+        return effectiveMinWage.Value;
     }
 
     private async Task<User> RequireManagerAsync(Guid managerId, CancellationToken cancellationToken)
@@ -1288,6 +1644,8 @@ public class ManagerEmploymentContractService(
             StartDate = contract.StartDate,
             EndDate = contract.EndDate,
             HourlyRate = contract.HourlyRate,
+            MaxDailyWorkingHours = ContractWorkingTimeHelper.ToHours(contract.MaxDailyWorkingMinutes),
+            MaxWeeklyWorkingHours = ContractWorkingTimeHelper.ToHours(contract.MaxWeeklyWorkingMinutes),
             EmployeePosition = contract.EmployeePositionSnapshot,
             BranchId = contract.BranchId,
             BranchName = contract.BranchNameSnapshot,
@@ -1306,7 +1664,8 @@ public class ManagerEmploymentContractService(
     private static ManagerEmploymentContractDetailResponse MapToDetailResponse(EmploymentContract contract)
     {
         var isCrPending = contract.ContractChangeRequest != null &&
-                          string.Equals(contract.ContractChangeRequest.Status, "SUBMITTED", StringComparison.OrdinalIgnoreCase);
+                          (string.Equals(contract.ContractChangeRequest.Status, "SUBMITTED", StringComparison.OrdinalIgnoreCase) ||
+                           string.Equals(contract.ContractChangeRequest.Status, "DRAFT", StringComparison.OrdinalIgnoreCase));
 
         return new()
         {
@@ -1316,6 +1675,8 @@ public class ManagerEmploymentContractService(
             StartDate = contract.StartDate,
             EndDate = contract.EndDate,
             HourlyRate = contract.HourlyRate,
+            MaxDailyWorkingHours = ContractWorkingTimeHelper.ToHours(contract.MaxDailyWorkingMinutes),
+            MaxWeeklyWorkingHours = ContractWorkingTimeHelper.ToHours(contract.MaxWeeklyWorkingMinutes),
             ContractTerms = contract.ContractTerms,
             ReplacesContractId = contract.ReplacesContractId,
             StaffUserId = contract.UserId,
@@ -1335,6 +1696,9 @@ public class ManagerEmploymentContractService(
             UpdatedAt = contract.UpdatedAt,
             SentToStaffAt = contract.SentToStaffAt,
             StaffAcceptedAt = contract.StaffAcceptedAt,
+            ApprovedBy = contract.ApprovedBy,
+            ApprovedByManagerName = contract.ApprovedByNavigation?.FullName,
+            ApprovedAt = contract.ApprovedAt,
             TerminationReason = contract.TerminationReason,
             TerminationEffectiveAt = contract.TerminationEffectiveAt,
             TerminatedBy = contract.TerminatedBy,
@@ -1346,12 +1710,19 @@ public class ManagerEmploymentContractService(
             HasPdf = !string.IsNullOrWhiteSpace(contract.ContractFilePath),
             ContractTemplateVersion = contract.ContractTemplateVersion,
             OpenChangeRequestId = isCrPending ? contract.ContractChangeRequest!.ChangeRequestId : null,
-            OpenChangeRequestStatus = isCrPending ? contract.ContractChangeRequest!.Status : null
+            OpenChangeRequestStatus = isCrPending ? contract.ContractChangeRequest!.Status : null,
+            HasPendingChangeRequest = isCrPending
         };
     }
 
-    private static ManagerContractChangeRequestResponse MapToManagerChangeRequestResponse(ContractChangeRequest cr)
+    private static ManagerContractChangeRequestResponse MapToManagerChangeRequestResponse(
+        ContractChangeRequest cr,
+        IReadOnlyList<WorkingTimeRule>? rules = null)
     {
+        var applicableRule = cr.Contract != null && rules != null
+            ? ContractWorkingTimeHelper.ResolveApplicableRule(rules, cr.Contract.StartDate)
+            : null;
+
         return new ManagerContractChangeRequestResponse
         {
             ChangeRequestId = cr.ChangeRequestId,
@@ -1372,6 +1743,11 @@ public class ManagerEmploymentContractService(
             CurrentStartDate = cr.Contract?.StartDate,
             CurrentEndDate = cr.Contract?.EndDate,
             CurrentHourlyRate = cr.Contract?.HourlyRate,
+            CurrentMaxDailyWorkingHours = ContractWorkingTimeHelper.ToHours(cr.Contract?.MaxDailyWorkingMinutes),
+            CurrentMaxWeeklyWorkingHours = ContractWorkingTimeHelper.ToHours(cr.Contract?.MaxWeeklyWorkingMinutes),
+            ApplicableMaxDailyHours = ContractWorkingTimeHelper.ToHours(applicableRule?.MaxDailyMinutes),
+            ApplicableMaxWeeklyHours = ContractWorkingTimeHelper.ToHours(applicableRule?.MaxWeeklyMinutes),
+            ApplicableWorkingTimeRuleName = applicableRule?.RuleName,
             CurrentEmployeePosition = cr.Contract?.EmployeePositionSnapshot,
             CurrentContractTerms = cr.Contract?.ContractTerms,
             BranchName = cr.Contract?.Branch?.BranchName ?? cr.Contract?.BranchNameSnapshot,
@@ -1393,7 +1769,11 @@ public class ManagerEmploymentContractService(
     {
         if (string.IsNullOrWhiteSpace(value)) return value;
         if (string.Equals(fieldName, "HourlyRate", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(fieldName, "hourly_rate", StringComparison.OrdinalIgnoreCase))
+            string.Equals(fieldName, "hourly_rate", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(fieldName, "MaxDailyWorkingHours", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(fieldName, "max_daily_working_hours", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(fieldName, "MaxWeeklyWorkingHours", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(fieldName, "max_weekly_working_hours", StringComparison.OrdinalIgnoreCase))
         {
             if (decimal.TryParse(value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var d) ||
                 decimal.TryParse(value, out d))

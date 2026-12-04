@@ -178,9 +178,19 @@
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 text-xs">
+            @{
+                var workRates = Model.Details?
+                    .Where(d => d.Type == "WORK" && d.Rate.HasValue)
+                    .Select(d => d.Rate!.Value)
+                    .Distinct()
+                    .OrderBy(r => r)
+                    .ToList() ?? [];
+            }
             <div class="p-3 rounded-xl bg-slate-50/70 border border-slate-100">
-                <span class="text-slate-400 block mb-0.5">Hourly Rate Snapshot</span>
-                <strong class="text-sm text-slate-900">@D.Money(Model.HourlyRate)/hour</strong>
+                <span class="text-slate-400 block mb-0.5">@(workRates.Count > 1 ? "Applied Hourly Rates (Multi-rate)" : "Hourly Rate Snapshot")</span>
+                <strong class="text-sm text-slate-900">
+                    @(workRates.Count > 1 ? $"{string.Join(" → ", workRates.Select(r => D.Money(r)))}/hour" : $"{D.Money(workRates.Count == 1 ? workRates[0] : Model.HourlyRate)}/hour")
+                </strong>
             </div>
             <div class="p-3 rounded-xl bg-slate-50/70 border border-slate-100">
                 <span class="text-slate-400 block mb-0.5">Gross Salary</span>

@@ -2,6 +2,7 @@ using WorkShiftManagement.BLL.Interfaces.Realtime;
 using System.ComponentModel.DataAnnotations;
 using WorkShiftManagement.BLL.DTOs.Admin.Request;
 using WorkShiftManagement.BLL.DTOs.Admin.Response;
+using WorkShiftManagement.BLL.Helpers;
 using WorkShiftManagement.BLL.Interfaces.Admin;
 using WorkShiftManagement.DAL.Entities;
 using WorkShiftManagement.DAL.Interfaces.Admin;
@@ -65,8 +66,8 @@ public class WorkingTimeRuleService : IWorkingTimeRuleService
         return new WorkingTimeRule
         {
             RuleName = request.RuleName.Trim(),
-            MaxDailyMinutes = (int)(request.MaxDailyHours!.Value * 60),
-            MaxWeeklyMinutes = (int)(request.MaxWeeklyHours!.Value * 60),
+            MaxDailyMinutes = ContractWorkingTimeHelper.ToMinutes(request.MaxDailyHours, "Daily hours", isWeekly: false),
+            MaxWeeklyMinutes = ContractWorkingTimeHelper.ToMinutes(request.MaxWeeklyHours, "Weekly hours", isWeekly: true),
             EffectiveFrom = request.EffectiveFrom
         };
     }
@@ -75,8 +76,8 @@ public class WorkingTimeRuleService : IWorkingTimeRuleService
     {
         WorkingTimeRuleId = rule.WorkingTimeRuleId,
         RuleName = rule.RuleName,
-        MaxDailyHours = rule.MaxDailyMinutes / 60m,
-        MaxWeeklyHours = rule.MaxWeeklyMinutes / 60m,
+        MaxDailyHours = ContractWorkingTimeHelper.ToHours(rule.MaxDailyMinutes) ?? 0m,
+        MaxWeeklyHours = ContractWorkingTimeHelper.ToHours(rule.MaxWeeklyMinutes) ?? 0m,
         Status = rule.Status,
         CreatedBy = rule.CreatedBy,
         CreatedAt = rule.CreatedAt,

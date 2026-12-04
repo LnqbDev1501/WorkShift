@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 using WorkShiftManagement.DAL.Entities;
@@ -25,6 +25,8 @@ public partial class AppDbContext : DbContext
     public virtual DbSet<AuditLog> AuditLogs { get; set; }
 
     public virtual DbSet<Branch> Branches { get; set; }
+
+    public virtual DbSet<ContractAddendum> ContractAddendums { get; set; }
 
     public virtual DbSet<ContractChangeRequest> ContractChangeRequests { get; set; }
 
@@ -473,6 +475,107 @@ public partial class AppDbContext : DbContext
         modelBuilder.Ignore<ChecklistItem>();
         modelBuilder.Ignore<ChecklistResult>();
 
+        modelBuilder.Entity<ContractAddendum>(entity =>
+        {
+            entity.HasKey(e => e.AddendumId).HasName("contract_addendums_pkey");
+
+            entity.ToTable("contract_addendums");
+
+            entity.HasIndex(e => e.ContractId, "ix_contract_addendums_contract_id");
+
+            entity.HasIndex(e => e.PreviousAddendumId, "ix_contract_addendums_previous_addendum_id");
+
+            entity.HasIndex(e => e.RegionalMinimumWageId, "ix_contract_addendums_regional_minimum_wage_id");
+
+            entity.HasIndex(e => new { e.Status, e.EffectiveFrom }, "ix_contract_addendums_status_effective_from");
+
+            entity.HasIndex(e => new { e.ContractId, e.RegionalMinimumWageId, e.EffectiveFrom }, "uq_contract_addendums_active_min_wage")
+                .IsUnique()
+                .HasFilter("(((addendum_type)::text = 'MINIMUM_WAGE_ADJUSTMENT'::text) AND ((status)::text <> ALL ((ARRAY['CANCELLED'::character varying, 'REJECTED'::character varying, 'SUPERSEDED'::character varying])::text[])))");
+
+            entity.HasIndex(e => e.AddendumNumber, "uq_contract_addendums_addendum_number").IsUnique();
+
+            entity.Property(e => e.AddendumId).HasColumnName("addendum_id");
+            entity.Property(e => e.AddendumNumber)
+                .HasMaxLength(50)
+                .HasColumnName("addendum_number");
+            entity.Property(e => e.AddendumType)
+                .HasMaxLength(40)
+                .HasColumnName("addendum_type");
+            entity.Property(e => e.ApprovedAt).HasColumnName("approved_at");
+            entity.Property(e => e.ApprovedBy).HasColumnName("approved_by");
+            entity.Property(e => e.CancellationReason).HasColumnName("cancellation_reason");
+            entity.Property(e => e.CancelledAt).HasColumnName("cancelled_at");
+            entity.Property(e => e.CancelledBy).HasColumnName("cancelled_by");
+            entity.Property(e => e.ContractId).HasColumnName("contract_id");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("created_at");
+            entity.Property(e => e.CreatedBy).HasColumnName("created_by");
+            entity.Property(e => e.EffectiveFrom).HasColumnName("effective_from");
+            entity.Property(e => e.FilePath)
+                .HasMaxLength(500)
+                .HasColumnName("file_path");
+            entity.Property(e => e.MinimumHourlyRateSnapshot)
+                .HasPrecision(18, 2)
+                .HasColumnName("minimum_hourly_rate_snapshot");
+            entity.Property(e => e.NewHourlyRate)
+                .HasPrecision(18, 2)
+                .HasColumnName("new_hourly_rate");
+            entity.Property(e => e.OldHourlyRate)
+                .HasPrecision(18, 2)
+                .HasColumnName("old_hourly_rate");
+            entity.Property(e => e.PdfGeneratedAt).HasColumnName("pdf_generated_at");
+            entity.Property(e => e.PreviousAddendumId).HasColumnName("previous_addendum_id");
+            entity.Property(e => e.Reason).HasColumnName("reason");
+            entity.Property(e => e.RegionalMinimumWageId).HasColumnName("regional_minimum_wage_id");
+            entity.Property(e => e.SentToStaffAt).HasColumnName("sent_to_staff_at");
+            entity.Property(e => e.StaffAcceptedAt).HasColumnName("staff_accepted_at");
+            entity.Property(e => e.StaffRejectedAt).HasColumnName("staff_rejected_at");
+            entity.Property(e => e.StaffRejectionReason).HasColumnName("staff_rejection_reason");
+            entity.Property(e => e.Status)
+                .HasMaxLength(30)
+                .HasDefaultValueSql("'DRAFT'::character varying")
+                .HasColumnName("status");
+            entity.Property(e => e.TemplateVersion)
+                .HasMaxLength(30)
+                .HasColumnName("template_version");
+            entity.Property(e => e.Terms).HasColumnName("terms");
+            entity.Property(e => e.UpdatedAt)
+                .HasDefaultValueSql("now()")
+                .HasColumnName("updated_at");
+
+            entity.HasOne(d => d.ApprovedByNavigation).WithMany(p => p.ContractAddendumApprovedByNavigations)
+                .HasForeignKey(d => d.ApprovedBy)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("contract_addendums_approved_by_fkey");
+
+            entity.HasOne(d => d.CancelledByNavigation).WithMany(p => p.ContractAddendumCancelledByNavigations)
+                .HasForeignKey(d => d.CancelledBy)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("contract_addendums_cancelled_by_fkey");
+
+            entity.HasOne(d => d.Contract).WithMany(p => p.ContractAddenda)
+                .HasForeignKey(d => d.ContractId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("contract_addendums_contract_id_fkey");
+
+            entity.HasOne(d => d.CreatedByNavigation).WithMany(p => p.ContractAddendumCreatedByNavigations)
+                .HasForeignKey(d => d.CreatedBy)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("contract_addendums_created_by_fkey");
+
+            entity.HasOne(d => d.PreviousAddendum).WithMany(p => p.InversePreviousAddendum)
+                .HasForeignKey(d => d.PreviousAddendumId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("contract_addendums_previous_addendum_id_fkey");
+
+            entity.HasOne(d => d.RegionalMinimumWage).WithMany(p => p.ContractAddenda)
+                .HasForeignKey(d => d.RegionalMinimumWageId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("contract_addendums_regional_minimum_wage_id_fkey");
+        });
+
         modelBuilder.Entity<ContractChangeRequest>(entity =>
         {
             entity.HasKey(e => e.ChangeRequestId).HasName("contract_change_requests_pkey");
@@ -789,6 +892,8 @@ public partial class AppDbContext : DbContext
                 .HasPrecision(18, 2)
                 .HasColumnName("hourly_rate");
             entity.Property(e => e.ManagerRejectionComment).HasColumnName("manager_rejection_comment");
+            entity.Property(e => e.MaxDailyWorkingMinutes).HasColumnName("max_daily_working_minutes");
+            entity.Property(e => e.MaxWeeklyWorkingMinutes).HasColumnName("max_weekly_working_minutes");
             entity.Property(e => e.PdfGeneratedAt).HasColumnName("pdf_generated_at");
             entity.Property(e => e.RegionId).HasColumnName("region_id");
             entity.Property(e => e.RegionNameSnapshot)
@@ -1045,7 +1150,12 @@ public partial class AppDbContext : DbContext
 
             entity.ToTable("notifications");
 
+            entity.HasIndex(e => e.AddendumId, "ix_notifications_addendum_id");
+
+            entity.HasIndex(e => e.RegionalMinimumWageId, "ix_notifications_regional_minimum_wage_id");
+
             entity.Property(e => e.NotificationId).HasColumnName("notification_id");
+            entity.Property(e => e.AddendumId).HasColumnName("addendum_id");
             entity.Property(e => e.Channels)
                 .HasDefaultValueSql("ARRAY['InApp'::text]")
                 .HasColumnType("character varying(20)[]")
@@ -1062,6 +1172,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.NotificationType)
                 .HasMaxLength(50)
                 .HasColumnName("notification_type");
+            entity.Property(e => e.RegionalMinimumWageId).HasColumnName("regional_minimum_wage_id");
             entity.Property(e => e.TargetBranchId).HasColumnName("target_branch_id");
             entity.Property(e => e.TargetRegionId).HasColumnName("target_region_id");
             entity.Property(e => e.TargetRoles)
@@ -1080,6 +1191,11 @@ public partial class AppDbContext : DbContext
                 .HasDefaultValueSql("now()")
                 .HasColumnName("updated_at");
 
+            entity.HasOne(d => d.Addendum).WithMany(p => p.Notifications)
+                .HasForeignKey(d => d.AddendumId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("notifications_addendum_id_fkey");
+
             entity.HasOne(d => d.Contract).WithMany(p => p.Notifications)
                 .HasForeignKey(d => d.ContractId)
                 .HasConstraintName("notifications_contract_id_fkey");
@@ -1088,6 +1204,11 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.CreatedBy)
                 .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("notifications_created_by_fkey");
+
+            entity.HasOne(d => d.RegionalMinimumWage).WithMany(p => p.Notifications)
+                .HasForeignKey(d => d.RegionalMinimumWageId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("notifications_regional_minimum_wage_id_fkey");
 
             entity.HasOne(d => d.TargetBranch).WithMany(p => p.Notifications)
                 .HasForeignKey(d => d.TargetBranchId)
@@ -2399,16 +2520,25 @@ public partial class AppDbContext : DbContext
 
             entity.HasIndex(e => new { e.Status, e.EffectiveFrom }, "ix_salary_history_due").HasFilter("((status)::text = 'SCHEDULED'::text)");
 
+            entity.HasIndex(e => e.ContractAddendumId, "ix_staff_salary_history_contract_addendum_id");
+
+            entity.HasIndex(e => e.RegionalMinimumWageId, "ix_staff_salary_history_regional_minimum_wage_id");
+
             entity.HasIndex(e => e.UserId, "uq_active_salary_history_user")
                 .IsUnique()
                 .HasFilter("((status)::text = 'ACTIVE'::text)");
 
             entity.HasIndex(e => e.SalaryChangeRequestId, "uq_salary_history_change_request").IsUnique();
 
+            entity.HasIndex(e => new { e.ContractId, e.RegionalMinimumWageId, e.EffectiveFrom }, "uq_salary_history_contract_min_wage_effective")
+                .IsUnique()
+                .HasFilter("(regional_minimum_wage_id IS NOT NULL)");
+
             entity.Property(e => e.SalaryHistoryId).HasColumnName("salary_history_id");
             entity.Property(e => e.ChangeType)
                 .HasMaxLength(20)
                 .HasColumnName("change_type");
+            entity.Property(e => e.ContractAddendumId).HasColumnName("contract_addendum_id");
             entity.Property(e => e.ContractId).HasColumnName("contract_id");
             entity.Property(e => e.CreatedAt)
                 .HasDefaultValueSql("now()")
@@ -2423,6 +2553,7 @@ public partial class AppDbContext : DbContext
                 .HasPrecision(18, 2)
                 .HasColumnName("previous_hourly_rate");
             entity.Property(e => e.Reason).HasColumnName("reason");
+            entity.Property(e => e.RegionalMinimumWageId).HasColumnName("regional_minimum_wage_id");
             entity.Property(e => e.SalaryChangeRequestId)
                 .HasComment("UNIQUE: mot proposal toi da mot history. Ban ghi moi dung lien ket nay; salary_increase_request_id cu de NULL, giu cho legacy.")
                 .HasColumnName("salary_change_request_id");
@@ -2431,6 +2562,11 @@ public partial class AppDbContext : DbContext
                 .HasMaxLength(20)
                 .HasColumnName("status");
             entity.Property(e => e.UserId).HasColumnName("user_id");
+
+            entity.HasOne(d => d.ContractAddendum).WithMany(p => p.StaffSalaryHistories)
+                .HasForeignKey(d => d.ContractAddendumId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("staff_salary_history_contract_addendum_id_fkey");
 
             entity.HasOne(d => d.Contract).WithMany(p => p.StaffSalaryHistories)
                 .HasForeignKey(d => d.ContractId)
@@ -2441,6 +2577,11 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.CreatedBy)
                 .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("staff_salary_history_created_by_fkey");
+
+            entity.HasOne(d => d.RegionalMinimumWage).WithMany(p => p.StaffSalaryHistories)
+                .HasForeignKey(d => d.RegionalMinimumWageId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("staff_salary_history_regional_minimum_wage_id_fkey");
 
             entity.HasOne(d => d.SalaryChangeRequest).WithOne(p => p.StaffSalaryHistory)
                 .HasForeignKey<StaffSalaryHistory>(d => d.SalaryChangeRequestId)

@@ -467,9 +467,22 @@ class _OfficialPayslipDetailViewState extends State<OfficialPayslipDetailView> {
             ],
           ),
           const SizedBox(height: 16),
-          _buildDetailRow(
-            'Base Work Pay (${formatWorkHours(payslip.totalWorkHours)} hrs @ ${formatCurrency(payslip.hourlyRate)})',
-            formatCurrency(payslip.workPay),
+          Builder(
+            builder: (context) {
+              final workRates = (_detail?.calculationDetails ?? const [])
+                  .where((d) => d.type == 'WORK' && d.rate != null)
+                  .map((d) => d.rate!)
+                  .toSet()
+                  .toList()
+                ..sort();
+              final rateLabel = workRates.length > 1
+                  ? 'multi-rate: ${workRates.map(formatCurrency).join(' → ')}'
+                  : formatCurrency(workRates.length == 1 ? workRates.first : payslip.hourlyRate);
+              return _buildDetailRow(
+                'Base Work Pay (${formatWorkHours(payslip.totalWorkHours)} hrs @ $rateLabel)',
+                formatCurrency(payslip.workPay),
+              );
+            },
           ),
           if (payslip.totalReward > 0)
             _buildDetailRow(

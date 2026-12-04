@@ -73,6 +73,14 @@ public class StaffSalaryHistoryService(IStaffSalaryHistoryRepo repo) : IStaffSal
         EffectiveTo = s.EffectiveTo,
         Status = s.Status,
         Reason = s.Reason,
+        RegionalMinimumWageId = s.RegionalMinimumWageId,
+        ContractAddendumId = s.ContractAddendumId,
+        SalaryChangeRequestId = s.SalaryChangeRequestId,
+        SourceType = s.ChangeType == "INITIAL"
+            ? "INITIAL_CONTRACT"
+            : s.RegionalMinimumWageId.HasValue
+                ? "STATUTORY_MINIMUM_WAGE"
+                : "SALARY_INCREASE_REQUEST",
         CreatedBy = s.CreatedBy,
         CreatedAt = s.CreatedAt
     };

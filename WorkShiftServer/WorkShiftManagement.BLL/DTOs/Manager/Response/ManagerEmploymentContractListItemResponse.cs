@@ -18,6 +18,8 @@ public class ManagerEmploymentContractListItemResponse
     public DateOnly StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
     public decimal HourlyRate { get; set; }
+    public decimal? MaxDailyWorkingHours { get; set; }
+    public decimal? MaxWeeklyWorkingHours { get; set; }
     public string Status { get; set; } = null!;
     public string? TerminationReason { get; set; }
     public DateTime CreatedAt { get; set; }
