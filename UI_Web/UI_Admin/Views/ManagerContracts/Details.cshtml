@@ -179,11 +179,11 @@
                 else if (statusUpper == "ACTIVE")
                 {
                     <a asp-action="Terminate" asp-route-id="@Model.ContractId"
-                       class="inline-flex items-center gap-1.5 px-4 py-2 @(Model.CanTerminateEarly ? "bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200" : "bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200") text-sm font-semibold rounded-xl shadow-sm transition-all"
-                       title="@(Model.IsStaffCurrentlyInShift ? "Employee is currently in shift (" + Model.StaffInShiftMessage + "). Termination locked until shift ends." : (Model.CanTerminateEarly ? "Terminate contract early (3/3 warnings sent)" : "Warnings & termination (Current: " + Model.TerminationWarningCount + "/3)"))">
+                       class="inline-flex items-center gap-1.5 px-4 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-sm font-semibold rounded-xl shadow-sm transition-all"
+                       title="@(Model.IsStaffCurrentlyInShift ? "Employee is currently in shift (" + Model.StaffInShiftMessage + "). Termination locked until shift ends." : "Internal warning records (" + Model.TerminationWarningCount + "/3) & manual contract termination")">
                         <span class="material-symbols-outlined text-[18px]">@(Model.IsStaffCurrentlyInShift ? "lock_clock" : "gavel")</span>
-                        <span>Terminate Contract</span>
-                        <span class="text-xs px-1.5 py-0.5 rounded @(Model.CanTerminateEarly ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800") font-mono font-bold">@Model.TerminationWarningCount/3</span>
+                        <span>Warnings &amp; Terminate</span>
+                        <span class="text-xs px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-mono font-bold">@Model.TerminationWarningCount/3</span>
                     </a>
                 }
             }
@@ -327,6 +327,10 @@
                         </span>
                     </div>
                 </div>
+                <p class="mt-2.5 text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 inline-flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-[15px] text-emerald-600">payments</span>
+                    <span>Confirmed manually by Manager (Labor Code Art. 34, 36, 122, 125). Accrued wages up to the effective date are preserved in payroll.</span>
+                </p>
             </div>
         </div>
     }
@@ -428,7 +432,7 @@
         </div>
     }
 
-    <!-- Termination Warning Progress Card -->
+    <!-- Internal Warning Record Card -->
     @if (statusUpper == "ACTIVE" || Model.TerminationWarningCount > 0)
     {
         var sentCount = Model.TerminationWarningCount;
@@ -441,25 +445,18 @@
         <div class="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
                 <div class="flex items-center gap-3">
-                    <div class="p-2.5 rounded-xl @(sentCount >= 3 ? "bg-emerald-50 text-emerald-600" : "bg-amber-50 text-amber-600")">
+                    <div class="p-2.5 rounded-xl bg-amber-50 text-amber-600">
                         <span class="material-symbols-outlined text-[24px]">warning</span>
                     </div>
                     <div>
                         <div class="flex items-center gap-2">
-                            <h2 class="text-base font-bold text-slate-900">Termination Warning Progress</h2>
-                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold @(sentCount >= 3 ? "bg-emerald-100 text-emerald-800 border border-emerald-200" : "bg-amber-100 text-amber-800 border border-amber-200")">
-                                Warnings Sent: @sentCount/3
+                            <h2 class="text-base font-bold text-slate-900">Internal Warning Record (Ghi nhận cảnh báo vi phạm nội bộ)</h2>
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
+                                Recorded: @sentCount/3
                             </span>
                         </div>
                         <p class="text-xs text-slate-500 mt-0.5">
-                            @if (sentCount >= 3)
-                            {
-                                <span class="text-emerald-700 font-medium">All three violation warnings have been sent. The manager can now terminate the contract early if necessary.</span>
-                            }
-                            else
-                            {
-                                <span>The manager must send three violation warnings before terminating the contract early.</span>
-                            }
+                            Internal violation tracking aid only (no automatic contract termination). Early termination is confirmed manually by the Manager under Labor Code Art. 34, 36, 122, 125.
                         </p>
                     </div>
                 </div>
@@ -469,7 +466,7 @@
                     <a asp-action="Terminate" asp-route-id="@Model.ContractId"
                        class="inline-flex items-center gap-2 px-4 py-2 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold rounded-xl shadow-sm transition-all shrink-0">
                         <span class="material-symbols-outlined text-[18px]">notification_add</span>
-                        <span>Send Warning @nextWarningNo</span>
+                        <span>Record Warning #@nextWarningNo</span>
                     </a>
                 }
             </div>

@@ -459,8 +459,8 @@ public class ManagerContractsController(ManagerContractApiService api, IMemoryCa
                 Warnings = warnings,
                 IsStaffCurrentlyInShift = contract.IsStaffCurrentlyInShift,
                 StaffInShiftMessage = contract.StaffInShiftMessage,
-                WarningTitle = $"Violation warning {nextWarningNo}",
-                WarningContent = $"Repeated unauthorized absences have been recorded. This is warning {nextWarningNo}/3. Further violations may result in termination under company policy.",
+                WarningTitle = $"Internal violation warning #{nextWarningNo}",
+                WarningContent = $"Internal warning record #{nextWarningNo}/3 (attendance / shift safety monitoring only). This internal record does not automatically terminate the contract.",
                 TerminationEffectiveDate = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7))
             };
 
@@ -485,17 +485,25 @@ public class ManagerContractsController(ManagerContractApiService api, IMemoryCa
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Terminate(int id, string? reason, DateOnly? terminationEffectiveDate, string? returnUrl = null, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> Terminate(int id, string? reason, DateOnly? terminationEffectiveDate, bool legalComplianceConfirmed = false, string? returnUrl = null, CancellationToken cancellationToken = default)
     {
         if (id <= 0)
             return RedirectToAction(nameof(Index));
+
+        if (!legalComplianceConfirmed)
+        {
+            TempData["ErrorMessage"] = "Please manually confirm compliance with Articles 34, 36, 122, and 125 of the Labor Code outside the system before recording contract termination.";
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+                return Redirect(returnUrl);
+            return RedirectToAction(nameof(Terminate), new { id });
+        }
 
         if (string.IsNullOrWhiteSpace(reason))
         {
             TempData["ErrorMessage"] = "Please provide a reason for terminating the contract.";
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
                 return Redirect(returnUrl);
-            return RedirectToAction(nameof(Details), new { id });
+            return RedirectToAction(nameof(Terminate), new { id });
         }
 
         try
@@ -509,8 +517,8 @@ public class ManagerContractsController(ManagerContractApiService api, IMemoryCa
                 return RedirectToAction(nameof(Terminate), new { id });
             }
 
-            await api.TerminateAsync(id, reason.Trim(), terminationEffectiveDate, cancellationToken);
-            TempData["SuccessMessage"] = "Contract has been terminated successfully.";
+            await api.TerminateAsync(id, reason.Trim(), terminationEffectiveDate, legalComplianceConfirmed, cancellationToken);
+            TempData["SuccessMessage"] = "Contract termination has been manually confirmed and recorded. Accrued wages up to the effective date are preserved.";
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
                 return Redirect(returnUrl);
             return RedirectToAction(nameof(Details), new { id });
@@ -567,7 +575,7 @@ public class ManagerContractsController(ManagerContractApiService api, IMemoryCa
         try
         {
             var result = await api.SendTerminationWarningAsync(contractId, title.Trim(), content.Trim(), cancellationToken);
-            TempData["SuccessMessage"] = $"Warning {result.TerminationNoticeNo}/3 was sent to the employee.";
+            TempData["SuccessMessage"] = $"Internal violation warning #{result.TerminationNoticeNo}/3 recorded and sent to the employee (advisory tracking only).";
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
                 return Redirect(returnUrl);
             return RedirectToAction(nameof(Terminate), new { id = contractId });

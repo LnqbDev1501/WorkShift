@@ -132,6 +132,9 @@
                     Termination effective date: @Model.TerminationEffectiveAt.Value.ToString("dd/MM/yyyy HH:mm")
                 </p>
             }
+            <p class="text-[11px] text-emerald-700 font-medium pt-1">
+                All accrued wages earned from completed shifts up to the termination effective date are preserved in payroll.
+            </p>
         </div>
     }
     else if (Model.Status == "PENDING_MANAGER_APPROVAL")

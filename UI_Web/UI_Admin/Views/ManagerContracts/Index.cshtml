@@ -220,7 +220,7 @@
                                         {
                                             <a asp-action="Terminate" asp-route-id="@contract.ContractId"
                                                class="ws-icon-action danger"
-                                               title="@(contract.CanTerminateEarly ? "Terminate contract early (3/3 warnings sent)" : "Warnings & termination (" + contract.TerminationWarningCount + "/3)")" aria-label="Terminate contract"><span class="material-symbols-outlined" aria-hidden="true">gavel</span></a>
+                                               title="@($"Internal warning records ({contract.TerminationWarningCount}/3) & manual termination")" aria-label="Internal warnings and manual termination"><span class="material-symbols-outlined" aria-hidden="true">gavel</span></a>
                                         }
                                     </div>
                                 </td>

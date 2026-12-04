@@ -330,7 +330,9 @@ public class ManagerEmploymentContractService(
             var item = MapToListItemResponse(c);
             var count = warningCounts.TryGetValue(c.ContractId, out var cnt) ? cnt : 0;
             item.TerminationWarningCount = count;
-            item.CanTerminateEarly = string.Equals(c.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase) && count >= 3;
+            // WS-02: Early termination is a manual Manager confirmation for ACTIVE contracts,
+            // decoupled from internal violation warning counts.
+            item.CanTerminateEarly = string.Equals(c.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase);
             return item;
         }).ToList();
         return new PagedResponse<ManagerEmploymentContractListItemResponse>
@@ -418,7 +420,6 @@ public class ManagerEmploymentContractService(
         detail.IsStaffCurrentlyInShift = inShiftCheck.IsInShift;
         detail.StaffInShiftMessage = inShiftCheck.ShiftInfo;
         detail.CanTerminateEarly = string.Equals(contract.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase)
-            && warnings.Count >= 3
             && !inShiftCheck.IsInShift;
         detail.TerminationWarnings = warnings.Select(w => new ContractTerminationWarningDto
         {
@@ -611,7 +612,7 @@ public class ManagerEmploymentContractService(
 
         var currentWarningCount = await repository.GetTerminationWarningCountAsync(contractId, cancellationToken);
         if (currentWarningCount >= 3)
-            throw new InvalidOperationException("This contract has already received all 3 violation warnings. No more warnings can be sent.");
+            throw new InvalidOperationException("All 3 internal violation warning tracking slots have already been recorded for this contract.");
 
         short nextWarningNo = (short)(currentWarningCount + 1);
 
@@ -659,7 +660,7 @@ public class ManagerEmploymentContractService(
             Content = warningNotification.Content,
             CreatedAt = warningNotification.CreatedAt,
             SentWarningCount = nextWarningNo,
-            CanRequestTermination = nextWarningNo >= 3
+            CanRequestTermination = true
         };
     }
 
@@ -699,6 +700,8 @@ public class ManagerEmploymentContractService(
             throw new ArgumentException("ContractId must be greater than 0.");
         if (string.IsNullOrWhiteSpace(request.Reason) || request.Reason.Length > 500)
             throw new ArgumentException("Reason is required and must not exceed 500 characters.");
+        if (!request.LegalComplianceConfirmed)
+            throw new ArgumentException("Manager must manually confirm compliance with Articles 34, 36, 122, and 125 of the Labor Code outside the system before recording contract termination.");
 
         var contract = await repository.GetByIdAsync(contractId, cancellationToken);
         if (contract == null)
@@ -709,10 +712,8 @@ public class ManagerEmploymentContractService(
         if (!string.Equals(contract.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Only ACTIVE contracts can be terminated. Use Cancel contract for contracts that are not yet active.");
 
-        var warningCount = await repository.GetTerminationWarningCountAsync(contractId, cancellationToken);
-        if (warningCount < 3)
-            throw new InvalidOperationException($"Three violation warnings are required before termination. Current warnings: {warningCount}/3.");
-
+        // WS-02: Early termination is executed manually by the Manager after external compliance with
+        // Articles 34, 36, 122, and 125 of the Labor Code; internal warning counts do not trigger or block termination.
         var todayVn = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
         var effectiveDate = request.TerminationEffectiveDate ?? todayVn;
         if (effectiveDate < contract.StartDate)
