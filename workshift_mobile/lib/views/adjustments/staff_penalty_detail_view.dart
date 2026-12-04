@@ -83,7 +83,7 @@ class _StaffPenaltyDetailViewState extends State<StaffPenaltyDetailView> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text(
-          'Penalty Details',
+          'Compensation Details',
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
@@ -172,10 +172,10 @@ class _StaffPenaltyDetailViewState extends State<StaffPenaltyDetailView> {
                               ),
                               Text(
                                 _penalty!.isApproved
-                                    ? 'The penalty has been approved and will be deducted in payroll.'
+                                    ? 'The compensation has been approved and will be deducted in payroll.'
                                     : _penalty!.isRejected
-                                    ? 'The penalty has been rejected.'
-                                    : 'The penalty is pending management review.',
+                                    ? 'The compensation has been rejected.'
+                                    : 'The compensation is pending management review.',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: _getStatusColor(
@@ -204,7 +204,7 @@ class _StaffPenaltyDetailViewState extends State<StaffPenaltyDetailView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Penalty Deduction Amount',
+                          'Compensation Deduction Amount',
                           style: TextStyle(
                             fontSize: 14,
                             color: AppColors.textSecondary,
@@ -238,7 +238,7 @@ class _StaffPenaltyDetailViewState extends State<StaffPenaltyDetailView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Penalty Violation Details',
+                          'Compensation Details',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -247,7 +247,7 @@ class _StaffPenaltyDetailViewState extends State<StaffPenaltyDetailView> {
                         ),
                         const SizedBox(height: 14),
                         _buildInfoRow(
-                          'Penalty Name',
+                          'Compensation Name',
                           _penalty!.adjustmentName,
                         ),
                         _buildInfoRow(

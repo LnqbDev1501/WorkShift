@@ -11,8 +11,16 @@ public static class EmployeeAdjustmentTypes
     public const string Reward = "REWARD";
     public const string Penalty = "PENALTY";
 
-    public static string Label(string type) => type == Penalty ? "Penalty" : "Reward";
-    public static string Plural(string type) => type == Penalty ? "Penalties" : "Rewards";
+    public static readonly IReadOnlyList<string> CompensationNameOptions =
+    [
+        "Tác phong, Đồng phục, Vệ sinh cá nhân.",
+        "Quy trình nghiệp vụ, Phục vụ khách hàng.",
+        "Tiền bạc, Tài sản quán.",
+        "Khác."
+    ];
+
+    public static string Label(string type) => type == Penalty ? "Compensation" : "Reward";
+    public static string Plural(string type) => type == Penalty ? "Compensations" : "Rewards";
     public static bool IsValid(string? type) => type is Reward or Penalty;
 }
 
@@ -121,9 +129,13 @@ public sealed class SaveEmployeeAdjustmentViewModel : IValidatableObject
         }
         if (string.IsNullOrWhiteSpace(AdjustmentName)) yield return new("Please enter the item name.", [nameof(AdjustmentName)]);
         if (AdjustmentName.Trim().Length > 100) yield return new("Item name must be at most 100 characters.", [nameof(AdjustmentName)]);
+        var isPenalty = string.Equals(AdjustmentType, EmployeeAdjustmentTypes.Penalty, StringComparison.OrdinalIgnoreCase);
+        var minAmount = isPenalty ? 0m : 1000m;
         if (Amount is null) yield return new("Please enter the amount.", [nameof(Amount)]);
-        else if (Amount < 1000m || Amount > 9999999999999999.99m || Amount != decimal.Truncate(Amount.Value * 100) / 100)
-            yield return new("Amount must be at least 1,000 VND with at most two decimal places (max 16 integer digits).", [nameof(Amount)]);
+        else if (Amount < minAmount || Amount > 9999999999999999.99m || Amount != decimal.Truncate(Amount.Value * 100) / 100)
+            yield return new(isPenalty
+                ? "Amount must be at least 0 VND with at most two decimal places (max 16 integer digits)."
+                : "Amount must be at least 1,000 VND with at most two decimal places (max 16 integer digits).", [nameof(Amount)]);
         if (string.IsNullOrWhiteSpace(Reason)) yield return new("Please enter a reason.", [nameof(Reason)]);
         if (Reason.Trim().Length > 500) yield return new("Reason must be at most 500 characters.", [nameof(Reason)]);
     }

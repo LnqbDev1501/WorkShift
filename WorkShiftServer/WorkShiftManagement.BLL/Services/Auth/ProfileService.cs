@@ -59,14 +59,6 @@ public sealed class ProfileService : IProfileService
         if (gender is not ("MALE" or "FEMALE" or "OTHER"))
             throw new ArgumentException("Gender must be MALE, FEMALE, or OTHER.");
 
-        if (!request.DateOfBirth.HasValue)
-            throw new ArgumentException("Date of birth is required.");
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
-        if (request.DateOfBirth.Value < new DateOnly(1900, 1, 1))
-            throw new ArgumentException("Date of birth must be on or after January 1, 1900.");
-        if (request.DateOfBirth.Value > today.AddYears(-18))
-            throw new ArgumentException("User must be at least 18 years old.");
-
         var address = request.Address?.Trim() ?? string.Empty;
         if (address.Length is 0 or > 500)
             throw new ArgumentException("Address must contain between 1 and 500 characters.");
@@ -74,7 +66,7 @@ public sealed class ProfileService : IProfileService
         entity.FullName = fullName;
         entity.Phone = phone;
         entity.Gender = gender;
-        entity.DateOfBirth = request.DateOfBirth.Value;
+        // DateOfBirth and IdentityNo are fixed and cannot be modified via personal profile update.
         entity.Address = address;
         entity.UpdatedAt = DateTime.UtcNow;
         await _userRepo.SaveChangesAsync();

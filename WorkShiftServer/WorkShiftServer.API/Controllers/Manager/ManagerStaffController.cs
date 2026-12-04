@@ -136,7 +136,15 @@ public sealed class ManagerStaffController : ControllerBase
                     ?? throw new InvalidOperationException("Missing AdminUi:StaffSetupUrl configuration.");
                 var setupLink = $"{setupBaseUrl.TrimEnd('/')}?token={Uri.EscapeDataString(token)}";
 
-                await _emailSender.SendAsync(result.Email, setupLink);
+                await _emailSender.SendAsync(new StaffSetupEmailInfo(
+                    result.Email,
+                    result.FullName,
+                    result.IdentityNo,
+                    result.DateOfBirth,
+                    result.Phone,
+                    result.Gender,
+                    result.Address ?? string.Empty,
+                    setupLink));
             }
             catch (Exception exception)
             {
@@ -404,7 +412,15 @@ public sealed class ManagerStaffController : ControllerBase
                 ?? throw new InvalidOperationException("Missing AdminUi:StaffSetupUrl configuration.");
             var setupLink = $"{setupBaseUrl.TrimEnd('/')}?token={Uri.EscapeDataString(token)}";
 
-            await _emailSender.SendAsync(staff.Email, setupLink);
+            await _emailSender.SendAsync(new StaffSetupEmailInfo(
+                staff.Email,
+                staff.FullName,
+                staff.IdentityNo,
+                staff.DateOfBirth,
+                staff.Phone,
+                staff.Gender,
+                staff.Address ?? string.Empty,
+                setupLink));
 
             return Ok(new { message = "Setup email resent successfully." });
         }

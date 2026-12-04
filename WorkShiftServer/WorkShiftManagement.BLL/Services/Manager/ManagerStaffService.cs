@@ -209,14 +209,54 @@ public class ManagerStaffService : IManagerStaffService
 
         await ValidateUpdateFieldsAsync(phone, branchId, staff.UserId);
 
+        string? emailToUpdate = null;
+        string? identityNoToUpdate = null;
+        DateOnly? dateOfBirthToUpdate = null;
+
+        if (staff.Status.Equals("PENDING", StringComparison.OrdinalIgnoreCase))
+        {
+            var normalizedEmail = NormalizeEmail(request.Email ?? string.Empty);
+            if (await _context.Users.AsNoTracking().AnyAsync(u => u.Email.ToLower() == normalizedEmail && u.UserId != staff.UserId && u.DeletedAt == null))
+            {
+                throw new InvalidOperationException("Email is already in use.");
+            }
+
+            var identityNo = request.IdentityNo?.Trim() ?? string.Empty;
+            if (!Regex.IsMatch(identityNo, IdentityNoPattern))
+            {
+                throw new ArgumentException("Identity number is invalid. It must contain 9 or 12 digits starting with a valid Vietnam provincial code.");
+            }
+            if (await _staffRepo.ExistsByIdentityNoAsync(identityNo, staff.UserId))
+            {
+                throw new InvalidOperationException("Identity number is already in use.");
+            }
+
+            if (!request.DateOfBirth.HasValue)
+            {
+                throw new ArgumentException("Date of birth is required.");
+            }
+            ValidateDateOfBirth(request.DateOfBirth.Value);
+
+            if (!string.Equals(staff.Email, normalizedEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                await _authService.UpdateEmailAsync(staff.UserId, normalizedEmail);
+            }
+
+            emailToUpdate = normalizedEmail;
+            identityNoToUpdate = identityNo;
+            dateOfBirthToUpdate = request.DateOfBirth.Value;
+        }
+
         var updated = await _staffRepo.UpdateStaffAsync(
             staffId,
             branchId,
             fullName,
             phone,
             gender,
-            staff.DateOfBirth,
-            address);
+            address,
+            emailToUpdate,
+            identityNoToUpdate,
+            dateOfBirthToUpdate);
 
         if (updated == null)
         {

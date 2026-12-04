@@ -31,12 +31,31 @@
     </div>
     <div>
         <label asp-for="AdjustmentName" class="block text-label-md text-secondary mb-2">@label name *</label>
-        <input asp-for="AdjustmentName" type="text" maxlength="100" required placeholder="e.g. Monthly performance bonus" class="w-full h-[44px] px-3 border border-surface-container-high rounded-xl" />
+        @if (Model.AdjustmentType == EmployeeAdjustmentTypes.Penalty)
+        {
+            var hasCustomCurrent = !string.IsNullOrWhiteSpace(Model.AdjustmentName) &&
+                !EmployeeAdjustmentTypes.CompensationNameOptions.Any(opt => string.Equals(opt, Model.AdjustmentName.Trim(), StringComparison.OrdinalIgnoreCase));
+            <select asp-for="AdjustmentName" required class="w-full h-[44px] px-3 border border-surface-container-high rounded-xl">
+                <option value="">Select compensation name</option>
+                @foreach (var opt in EmployeeAdjustmentTypes.CompensationNameOptions)
+                {
+                    <option value="@opt">@opt</option>
+                }
+                @if (hasCustomCurrent)
+                {
+                    <option value="@Model.AdjustmentName">@Model.AdjustmentName</option>
+                }
+            </select>
+        }
+        else
+        {
+            <input asp-for="AdjustmentName" type="text" maxlength="100" required placeholder="e.g. Monthly performance bonus" class="w-full h-[44px] px-3 border border-surface-container-high rounded-xl" />
+        }
         <span asp-validation-for="AdjustmentName" class="text-red-700 text-sm"></span>
     </div>
     <div>
         <label asp-for="Amount" class="block text-label-md text-secondary mb-2">Amount (₫) *</label>
-        <input asp-for="Amount" type="number" min="1000" max="9999999999999999.99" step="0.01" required class="w-full h-[44px] px-3 border border-surface-container-high rounded-xl" />
+        <input asp-for="Amount" type="number" min="@(Model.AdjustmentType == EmployeeAdjustmentTypes.Penalty ? "0" : "1000")" max="9999999999999999.99" step="0.01" required class="w-full h-[44px] px-3 border border-surface-container-high rounded-xl" />
         <span asp-validation-for="Amount" class="text-red-700 text-sm"></span>
     </div>
 </div>

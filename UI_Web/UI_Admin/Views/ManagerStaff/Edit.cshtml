@@ -2,6 +2,7 @@
 
 @{
     ViewData["Title"] = $"Edit Staff - {Model.FullName}";
+    var isPending = string.Equals(Model.Status, "PENDING", StringComparison.OrdinalIgnoreCase);
 }
 
 <div class="flex flex-col w-full gap-unit-4 px-7 py-6">
@@ -25,43 +26,78 @@
                 @Html.AntiForgeryToken()
                 <input type="hidden" asp-for="UserId" />
                 <input type="hidden" asp-for="Status" />
-                <input type="hidden" asp-for="Email" />
-                <input type="hidden" asp-for="IdentityNo" />
-                <input type="hidden" asp-for="DateOfBirth" value="@(Model.DateOfBirth?.ToString("yyyy-MM-dd"))" />
+                @if (!isPending)
+                {
+                    <input type="hidden" asp-for="Email" />
+                    <input type="hidden" asp-for="IdentityNo" />
+                    <input type="hidden" asp-for="DateOfBirth" value="@(Model.DateOfBirth?.ToString("yyyy-MM-dd"))" />
+                }
                 <div asp-validation-summary="ModelOnly" class="text-error font-body-sm text-body-sm"></div>
 
-                <!-- Non-editable information section -->
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-unit-4 p-4 rounded-xl bg-surface-container-low border border-surface-container-high">
-                    <div class="flex flex-col gap-1 min-w-0">
-                        <span class="font-label-sm text-secondary uppercase tracking-wider text-[11px] flex items-center gap-1">
-                            <span>Email Address</span>
-                            <span class="material-symbols-outlined text-[14px] text-secondary" title="Locked">lock</span>
+                @if (isPending)
+                {
+                    <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm flex items-start gap-2.5">
+                        <span class="material-symbols-outlined text-[20px] text-amber-600 shrink-0 mt-0.5">info</span>
+                        <span>
+                            <strong>Pending Account:</strong> This staff member has not set up their password yet. You can edit all details including Email, National Citizen ID, and Date of Birth.
                         </span>
-                        <span class="font-body-md-medium text-on-surface text-body-md break-all">@Model.Email</span>
-                        <span class="text-[11px] text-secondary">Email cannot be modified by Manager.</span>
                     </div>
+                }
+                else
+                {
+                    <!-- Non-editable information section -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-unit-4 p-4 rounded-xl bg-surface-container-low border border-surface-container-high">
+                        <div class="flex flex-col gap-1 min-w-0">
+                            <span class="font-label-sm text-secondary uppercase tracking-wider text-[11px] flex items-center gap-1">
+                                <span>Email Address</span>
+                                <span class="material-symbols-outlined text-[14px] text-secondary" title="Locked">lock</span>
+                            </span>
+                            <span class="font-body-md-medium text-on-surface text-body-md break-all">@Model.Email</span>
+                            <span class="text-[11px] text-secondary">Email cannot be modified by Manager.</span>
+                        </div>
 
-                    <div class="flex flex-col gap-1 min-w-0">
-                        <span class="font-label-sm text-secondary uppercase tracking-wider text-[11px] flex items-center gap-1">
-                            <span>National Citizen ID / CCCD</span>
-                            <span class="material-symbols-outlined text-[14px] text-secondary" title="Locked">lock</span>
-                        </span>
-                        <span class="font-body-md-medium text-on-surface text-body-md font-code-num">@(string.IsNullOrWhiteSpace(Model.IdentityNo) ? "—" : Model.IdentityNo)</span>
-                        <span class="text-[11px] text-secondary">Citizen identity number is fixed and cannot be modified by Manager.</span>
-                    </div>
+                        <div class="flex flex-col gap-1 min-w-0">
+                            <span class="font-label-sm text-secondary uppercase tracking-wider text-[11px] flex items-center gap-1">
+                                <span>National Citizen ID / CCCD</span>
+                                <span class="material-symbols-outlined text-[14px] text-secondary" title="Locked">lock</span>
+                            </span>
+                            <span class="font-body-md-medium text-on-surface text-body-md font-code-num">@(string.IsNullOrWhiteSpace(Model.IdentityNo) ? "—" : Model.IdentityNo)</span>
+                            <span class="text-[11px] text-secondary">Citizen identity number is fixed and cannot be modified by Manager.</span>
+                        </div>
 
-                    <div class="flex flex-col gap-1 min-w-0">
-                        <span class="font-label-sm text-secondary uppercase tracking-wider text-[11px] flex items-center gap-1">
-                            <span>Date of Birth</span>
-                            <span class="material-symbols-outlined text-[14px] text-secondary" title="Locked">lock</span>
-                        </span>
-                        <span class="font-body-md-medium text-on-surface text-body-md font-code-num">@(Model.DateOfBirth?.ToString("dd/MM/yyyy") ?? "—")</span>
-                        <span class="text-[11px] text-secondary">Date of birth is fixed and cannot be modified by Manager.</span>
+                        <div class="flex flex-col gap-1 min-w-0">
+                            <span class="font-label-sm text-secondary uppercase tracking-wider text-[11px] flex items-center gap-1">
+                                <span>Date of Birth</span>
+                                <span class="material-symbols-outlined text-[14px] text-secondary" title="Locked">lock</span>
+                            </span>
+                            <span class="font-body-md-medium text-on-surface text-body-md font-code-num">@(Model.DateOfBirth?.ToString("dd/MM/yyyy") ?? "—")</span>
+                            <span class="text-[11px] text-secondary">Date of birth is fixed and cannot be modified by Manager.</span>
+                        </div>
                     </div>
-                </div>
+                }
 
                 <!-- Editable Fields -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-y-unit-4 gap-x-unit-6">
+                    @if (isPending)
+                    {
+                        <div class="flex flex-col gap-unit-2 sm:col-span-2">
+                            <label asp-for="Email" class="font-label-md text-label-md text-on-surface">Email Address <span class="text-error">*</span></label>
+                            <input asp-for="Email" id="staff-email" type="email" maxlength="254" required class="w-full h-[40px] px-unit-3 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md placeholder:text-secondary focus:outline-none focus:ring-1 focus:ring-primary-container" />
+                            <span asp-validation-for="Email" class="text-error font-body-sm text-body-sm text-xs text-red-500"></span>
+                        </div>
+
+                        <div class="flex flex-col gap-unit-2">
+                            <label asp-for="IdentityNo" class="font-label-md text-label-md text-on-surface">National Citizen ID / CCCD <span class="text-error">*</span></label>
+                            <input asp-for="IdentityNo" id="staff-identity" type="text" inputmode="numeric" maxlength="12" oninput="this.value = this.value.replace(/[^0-9]/g, '')" required class="w-full h-[40px] px-unit-3 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md font-code-num focus:outline-none focus:ring-1 focus:ring-primary-container" />
+                            <span asp-validation-for="IdentityNo" class="text-error font-body-sm text-body-sm text-xs text-red-500"></span>
+                        </div>
+
+                        <div class="flex flex-col gap-unit-2">
+                            <label asp-for="DateOfBirth" class="font-label-md text-label-md text-on-surface">Date of Birth <span class="text-error">*</span></label>
+                            <input asp-for="DateOfBirth" id="staff-dob" type="date" min="1900-01-01" max="@DateTime.UtcNow.AddYears(-18).ToString("yyyy-MM-dd")" required class="w-full h-[40px] px-unit-3 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md focus:outline-none focus:ring-1 focus:ring-primary-container" />
+                            <span asp-validation-for="DateOfBirth" class="text-error font-body-sm text-body-sm text-xs text-red-500"></span>
+                        </div>
+                    }
                     <div class="flex flex-col gap-unit-2 sm:col-span-2">
                         <label asp-for="FullName" class="font-label-md text-label-md text-on-surface">Full Name <span class="text-error">*</span></label>
                         <input asp-for="FullName" id="staff-fullname" maxlength="150" required class="w-full h-[40px] px-unit-3 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md placeholder:text-secondary focus:outline-none focus:ring-1 focus:ring-primary-container" type="text" />

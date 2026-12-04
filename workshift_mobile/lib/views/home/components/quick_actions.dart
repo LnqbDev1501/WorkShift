@@ -468,8 +468,8 @@ class _QuickActionsState extends State<QuickActions> {
         },
       ),
       _QuickActionData(
-        title: 'My Penalties',
-        subtitle: 'Infractions & deduction',
+        title: 'My Compensations',
+        subtitle: 'Compensation & deduction',
         icon: Icons.gavel_rounded,
         iconColor: AppColors.error,
         iconBgColor: AppColors.errorBg,

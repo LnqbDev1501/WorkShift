@@ -123,6 +123,13 @@ public sealed class ManagerStaffApiService
         content.Add(new StringContent(model.Gender?.Trim() ?? ""), "gender");
         content.Add(new StringContent(model.Address?.Trim() ?? ""), "address");
 
+        if (string.Equals(model.Status, "PENDING", StringComparison.OrdinalIgnoreCase))
+        {
+            content.Add(new StringContent(model.Email?.Trim() ?? ""), "email");
+            content.Add(new StringContent(model.IdentityNo?.Trim() ?? ""), "identityNo");
+            content.Add(new StringContent(model.DateOfBirth?.ToString("yyyy-MM-dd") ?? ""), "dateOfBirth");
+        }
+
         using var response = await _httpClient.PutAsync(
             $"{_apiBaseUrl}/api/manager/staff/{staffId}",
             content,

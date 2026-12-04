@@ -17,7 +17,13 @@ public class UpdateStaffAccountRequest
     public string Gender { get; set; } = null!;
 
     /// <summary>
-    /// Preserved for backward compatibility, not editable by manager.
+    /// Editable by manager only when staff status is PENDING.
+    /// </summary>
+    [StringLength(254, ErrorMessage = "Email cannot exceed 254 characters.")]
+    public string? Email { get; set; }
+
+    /// <summary>
+    /// Editable by manager only when staff status is PENDING.
     /// </summary>
     public DateOnly? DateOfBirth { get; set; }
 
@@ -26,7 +32,7 @@ public class UpdateStaffAccountRequest
     public string Address { get; set; } = null!;
 
     /// <summary>
-    /// Preserved for backward compatibility, not editable by manager.
+    /// Editable by manager only when staff status is PENDING.
     /// </summary>
     public string? IdentityNo { get; set; }
 }

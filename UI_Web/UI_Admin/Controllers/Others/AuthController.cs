@@ -199,7 +199,6 @@ namespace UI_Admin.Controllers
             string fullName,
             string phone,
             string gender,
-            DateOnly? dateOfBirth,
             string address,
             CancellationToken cancellationToken)
         {
@@ -212,7 +211,7 @@ namespace UI_Admin.Controllers
 
             try
             {
-                await _authService.UpdateProfileAsync(fullName, phone, gender, dateOfBirth, address, cancellationToken);
+                await _authService.UpdateProfileAsync(fullName, phone, gender, address, cancellationToken);
                 TempData["ProfileUpdated"] = true;
             }
             catch (InvalidOperationException exception)

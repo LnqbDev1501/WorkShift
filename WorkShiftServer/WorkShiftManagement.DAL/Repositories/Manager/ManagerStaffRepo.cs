@@ -153,7 +153,16 @@ public class ManagerStaffRepo : IManagerStaffRepo
         return staff;
     }
 
-    public async Task<User?> UpdateStaffAsync(Guid staffId, int managerBranchId, string fullName, string phone, string gender, DateOnly? dateOfBirth, string? address)
+    public async Task<User?> UpdateStaffAsync(
+        Guid staffId,
+        int managerBranchId,
+        string fullName,
+        string phone,
+        string gender,
+        string? address,
+        string? email = null,
+        string? identityNo = null,
+        DateOnly? dateOfBirth = null)
     {
         var staff = await _context.Users
             .FirstOrDefaultAsync(u =>
@@ -172,9 +181,22 @@ public class ManagerStaffRepo : IManagerStaffRepo
 
         staff.FullName = fullName.Trim();
         staff.Phone = phone.Trim();
-        // IdentityNo and DateOfBirth are preserved and not modified by manager
         staff.Gender = gender.Trim().ToUpperInvariant();
         staff.Address = string.IsNullOrWhiteSpace(address) ? string.Empty : address.Trim();
+
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            staff.Email = email.Trim().ToLowerInvariant();
+        }
+        if (!string.IsNullOrWhiteSpace(identityNo))
+        {
+            staff.IdentityNo = identityNo.Trim();
+        }
+        if (dateOfBirth.HasValue)
+        {
+            staff.DateOfBirth = dateOfBirth.Value;
+        }
+
         staff.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync();

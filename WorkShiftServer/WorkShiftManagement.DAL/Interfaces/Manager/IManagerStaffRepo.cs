@@ -23,7 +23,16 @@ public interface IManagerStaffRepo
 
     Task<User> CreateStaffAsync(User staff, Guid managerId);
 
-    Task<User?> UpdateStaffAsync(Guid staffId, int managerBranchId, string fullName, string phone, string gender, DateOnly? dateOfBirth, string? address);
+    Task<User?> UpdateStaffAsync(
+        Guid staffId,
+        int managerBranchId,
+        string fullName,
+        string phone,
+        string gender,
+        string? address,
+        string? email = null,
+        string? identityNo = null,
+        DateOnly? dateOfBirth = null);
 
     Task<bool> SoftDeleteStaffAsync(Guid staffId, int managerBranchId);
 

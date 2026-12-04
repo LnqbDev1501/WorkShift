@@ -8,8 +8,16 @@ namespace WorkShiftManagement.BLL.Services.Manager;
 
 public sealed class EmployeeAdjustmentService(IEmployeeAdjustmentRepo repo) : IEmployeeAdjustmentService
 {
+    public static readonly IReadOnlyList<string> AllowedCompensationNames =
+    [
+        "Tác phong, Đồng phục, Vệ sinh cá nhân.",
+        "Quy trình nghiệp vụ, Phục vụ khách hàng.",
+        "Tiền bạc, Tài sản quán.",
+        "Khác."
+    ];
+
     private static void Type(string type)
-    { if (type is not ("REWARD" or "PENALTY")) throw new ArgumentException("Invalid reward/penalty adjustment type."); }
+    { if (type is not ("REWARD" or "PENALTY")) throw new ArgumentException("Invalid reward/compensation adjustment type."); }
     
     private async Task<User> Actor(Guid id, string? requiredRole, CancellationToken ct)
     {
@@ -18,24 +26,24 @@ public sealed class EmployeeAdjustmentService(IEmployeeAdjustmentRepo repo) : IE
             || actor.Role.RoleName is not ("ADMIN" or "MANAGER" or "ACCOUNTANT")
             || requiredRole != null && actor.Role.RoleName != requiredRole
             || actor.Role.RoleName != "ADMIN" && !actor.BranchId.HasValue)
-            throw new UnauthorizedAccessException("You are not authorized to manage employee rewards/penalties.");
+            throw new UnauthorizedAccessException("You are not authorized to manage employee rewards/compensations.");
         return actor;
     }
     
     private static int? Scope(User actor) => actor.Role.RoleName == "ADMIN" ? null : actor.BranchId;
     
-    // Rewards/penalties only feed the payroll that has not been calculated yet. Once the accountant
-    // calculates the period, adjusting a reward/penalty would invalidate the computed payroll, so the
+    // Rewards/compensations only feed the payroll that has not been calculated yet. Once the accountant
+    // calculates the period, adjusting a reward/compensation would invalidate the computed payroll, so the
     // whole lifecycle (create/update/delete plus approve/reject) is limited to DRAFT and OPEN periods.
     private static readonly string[] MutablePeriodStatuses = ["DRAFT", "OPEN"];
     private static bool MutablePeriod(PayrollPeriod? p) => p == null || MutablePeriodStatuses.Contains(p.Status);
     private static void CheckPeriod(PayrollPeriod? p)
-    { if (p != null && !MutablePeriod(p)) throw new InvalidOperationException("The payroll period is settled/closed or invalid; reward/penalty is read-only."); }
+    { if (p != null && !MutablePeriod(p)) throw new InvalidOperationException("The payroll period is settled/closed or invalid; reward/compensation is read-only."); }
 
     private static bool ReviewablePeriod(PayrollPeriod? p) =>
         p == null || !string.Equals(p.Status, "CLOSED", StringComparison.OrdinalIgnoreCase);
     private static void CheckReviewPeriod(PayrollPeriod? p)
-    { if (p != null && !ReviewablePeriod(p)) throw new InvalidOperationException("The payroll period is CLOSED; reward/penalty can no longer be reviewed."); }
+    { if (p != null && !ReviewablePeriod(p)) throw new InvalidOperationException("The payroll period is CLOSED; reward/compensation can no longer be reviewed."); }
 
     public static (DateOnly WeekStart, DateOnly Today) GetCurrentWeekBounds()
     {
@@ -48,12 +56,12 @@ public sealed class EmployeeAdjustmentService(IEmployeeAdjustmentRepo repo) : IE
     private async Task<EmployeeRewardsPenalty> Item(int id, string type, User actor, bool tracking, CancellationToken ct)
     {
         Type(type);
-        if (id <= 0) throw new ArgumentException("Invalid reward/penalty ID.");
+        if (id <= 0) throw new ArgumentException("Invalid reward/compensation ID.");
         return await repo.FindAsync(id, type, Scope(actor), tracking, ct)
-            ?? throw new KeyNotFoundException("Employee reward/penalty record not found within your authorized scope.");
+            ?? throw new KeyNotFoundException("Employee reward/compensation record not found within your authorized scope.");
     }
     
-    private static void Validate(SaveEmployeeAdjustmentRequest r)
+    private static void Validate(SaveEmployeeAdjustmentRequest r, string type)
     {
         if (r == null || r.UserId == Guid.Empty
             || string.IsNullOrWhiteSpace(r.AdjustmentName) || r.AdjustmentName.Trim().Length > 100
@@ -65,11 +73,15 @@ public sealed class EmployeeAdjustmentService(IEmployeeAdjustmentRepo repo) : IE
         if (date < weekStart)
             throw new ArgumentException("Applicable date must be within the current week (from Monday to today).");
         if (date > today)
-            throw new ArgumentException("Cannot create employee reward/penalty for a future date.");
+            throw new ArgumentException("Cannot create employee reward/compensation for a future date.");
 
         // Existing source column is NUMERIC(18,2); reject unsupported precision rather than silently round money.
-        if (r.Amount < 1000m || r.Amount > 9999999999999999.99m || r.Amount != decimal.Truncate(r.Amount * 100) / 100)
-            throw new ArgumentException("Amount must be at least 1,000 VND, max 16 integer digits and 2 decimal places.");
+        var isPenalty = string.Equals(type, "PENALTY", StringComparison.OrdinalIgnoreCase);
+        var minAmount = isPenalty ? 0m : 1000m;
+        if (r.Amount < minAmount || r.Amount > 9999999999999999.99m || r.Amount != decimal.Truncate(r.Amount * 100) / 100)
+            throw new ArgumentException(isPenalty
+                ? "Amount must be at least 0 VND, max 16 integer digits and 2 decimal places."
+                : "Amount must be at least 1,000 VND, max 16 integer digits and 2 decimal places.");
     }
     
     private async Task Targets(User actor, SaveEmployeeAdjustmentRequest r, DateOnly date, CancellationToken ct)
@@ -82,7 +94,7 @@ public sealed class EmployeeAdjustmentService(IEmployeeAdjustmentRepo repo) : IE
 
         var hasContract = await repo.StaffHasContractAsync(r.UserId, effectiveBranchId, ct);
         if (!hasContract)
-            throw new ArgumentException("Reward/penalty can only be created for employees with an active contract.");
+            throw new ArgumentException("Reward/compensation can only be created for employees with an active contract.");
 
         var hasValidShift = await repo.StaffHasValidShiftOnDateAsync(r.UserId, effectiveBranchId, date, ct);
         if (!hasValidShift)
@@ -147,7 +159,7 @@ public sealed class EmployeeAdjustmentService(IEmployeeAdjustmentRepo repo) : IE
         var status = string.IsNullOrWhiteSpace(q.ApprovalStatus) ? null : q.ApprovalStatus.Trim().ToUpperInvariant();
         if (status != null && status is not ("PENDING" or "APPROVED" or "REJECTED")) throw new ArgumentException("Invalid approval status.");
         var scope = Scope(actor);
-        if (scope.HasValue && q.BranchId.HasValue && q.BranchId != scope) throw new UnauthorizedAccessException("Cannot access employee rewards/penalties from another branch.");
+        if (scope.HasValue && q.BranchId.HasValue && q.BranchId != scope) throw new UnauthorizedAccessException("Cannot access employee rewards/compensations from another branch.");
         var from = q.CreatedFrom.HasValue ? DateTime.SpecifyKind(q.CreatedFrom.Value.ToDateTime(TimeOnly.MinValue).AddHours(-7), DateTimeKind.Utc) : (DateTime?)null;
         var to = q.CreatedTo.HasValue ? DateTime.SpecifyKind(q.CreatedTo.Value.AddDays(1).ToDateTime(TimeOnly.MinValue).AddHours(-7), DateTimeKind.Utc) : (DateTime?)null;
         var (items, count) = await repo.ListAsync(type, new(string.IsNullOrWhiteSpace(q.Keyword) ? null : q.Keyword.Trim(), q.UserId,
@@ -158,9 +170,28 @@ public sealed class EmployeeAdjustmentService(IEmployeeAdjustmentRepo repo) : IE
     public async Task<EmployeeAdjustmentResponse> DetailAsync(Guid id, string type, int itemId, CancellationToken ct)
     { var actor = await Actor(id, null, ct); return Map(await Item(itemId, type, actor, false, ct), actor); }
     
+    private static string NormalizeAdjustmentName(string type, string rawName, string? existingName = null)
+    {
+        var trimmed = rawName.Trim();
+        if (type != "PENALTY")
+            return trimmed;
+
+        var matched = AllowedCompensationNames.FirstOrDefault(
+            opt => string.Equals(opt, trimmed, StringComparison.OrdinalIgnoreCase));
+        if (matched != null)
+            return matched;
+
+        if (!string.IsNullOrWhiteSpace(existingName) &&
+            string.Equals(existingName.Trim(), trimmed, StringComparison.OrdinalIgnoreCase))
+            return trimmed;
+
+        throw new ArgumentException("Please select a valid compensation name.");
+    }
+
     public async Task<EmployeeAdjustmentResponse> CreateAsync(Guid id, string type, SaveEmployeeAdjustmentRequest r, CancellationToken ct)
     {
-        Type(type); Validate(r);
+        Type(type); Validate(r, type);
+        var normalizedName = NormalizeAdjustmentName(type, r.AdjustmentName);
         await using var tx = await repo.BeginChangeAsync(ct);
         var date = r.AdjustmentDate ?? GetCurrentWeekBounds().Today;
         var actor = await Actor(id, "MANAGER", ct); await Targets(actor, r, date, ct);
@@ -177,7 +208,7 @@ public sealed class EmployeeAdjustmentService(IEmployeeAdjustmentRepo repo) : IE
             PayrollPeriodId = periodId,
             AdjustmentDate = date,
             AdjustmentType = type,
-            AdjustmentName = r.AdjustmentName.Trim(),
+            AdjustmentName = normalizedName,
             Amount = r.Amount,
             Reason = r.Reason.Trim(),
             ApprovalStatus = "PENDING",
@@ -193,9 +224,10 @@ public sealed class EmployeeAdjustmentService(IEmployeeAdjustmentRepo repo) : IE
     
     public async Task<EmployeeAdjustmentResponse> UpdateAsync(Guid id, string type, int itemId, SaveEmployeeAdjustmentRequest r, CancellationToken ct)
     {
-        Type(type); Validate(r);
+        Type(type); Validate(r, type);
         await using var tx = await repo.BeginChangeAsync(ct);
         var actor = await Actor(id, "MANAGER", ct); var item = await Item(itemId, type, actor, true, ct);
+        var normalizedName = NormalizeAdjustmentName(type, r.AdjustmentName, item.AdjustmentName);
         var date = r.AdjustmentDate ?? item.AdjustmentDate ?? GetCurrentWeekBounds().Today;
         await Pending(item, forAdminReview: false, ct); await Targets(actor, r, date, ct); var old = Snapshot(item);
 
@@ -209,7 +241,7 @@ public sealed class EmployeeAdjustmentService(IEmployeeAdjustmentRepo repo) : IE
         item.UserId = r.UserId;
         item.PayrollPeriodId = periodId;
         item.AdjustmentDate = date;
-        item.AdjustmentName = r.AdjustmentName.Trim();
+        item.AdjustmentName = normalizedName;
         item.Amount = r.Amount;
         item.Reason = r.Reason.Trim();
         repo.Audit(id, "UPDATE_EMPLOYEE_" + type, item, old); await repo.SaveAsync(ct);
@@ -255,7 +287,7 @@ public sealed class EmployeeAdjustmentService(IEmployeeAdjustmentRepo repo) : IE
             var staffBranchId = staff.BranchId.Value;
             var hasContract = await repo.StaffHasContractAsync(item.UserId, staffBranchId, ct);
             if (!hasContract)
-                throw new ArgumentException("Reward/penalty can only be approved for employees with an active contract.");
+                throw new ArgumentException("Reward/compensation can only be approved for employees with an active contract.");
 
             if (item.PayrollPeriodId.HasValue && item.PayrollPeriodId.Value > 0)
             {

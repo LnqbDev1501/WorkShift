@@ -47,7 +47,7 @@ class _StaffPenaltyListViewState extends State<StaffPenaltyListView> {
       if (!mounted) return;
       setState(() {
         _errorMessage =
-            'Unable to load penalties. Please try again.';
+            'Unable to load compensations. Please try again.';
         _isLoading = false;
       });
     }
@@ -91,7 +91,7 @@ class _StaffPenaltyListViewState extends State<StaffPenaltyListView> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text(
-          'My Penalties',
+          'My Compensations',
           style: TextStyle(
             fontSize: 20,
             fontWeight: FontWeight.bold,
@@ -119,7 +119,7 @@ class _StaffPenaltyListViewState extends State<StaffPenaltyListView> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Viewing penalties recorded strictly against your personal account.',
+                    'Viewing compensations recorded strictly against your personal account.',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -148,7 +148,7 @@ class _StaffPenaltyListViewState extends State<StaffPenaltyListView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Total Penalties',
+                          'Total Compensations',
                           style: TextStyle(
                             fontSize: 12,
                             color: AppColors.textSecondary,
@@ -297,7 +297,7 @@ class _StaffPenaltyListViewState extends State<StaffPenaltyListView> {
                     child: Padding(
                       padding: EdgeInsets.symmetric(horizontal: 24.0),
                       child: Text(
-                        'You have no recorded penalties or violations.',
+                        'You have no recorded compensations.',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: AppColors.textSecondary),
                       ),

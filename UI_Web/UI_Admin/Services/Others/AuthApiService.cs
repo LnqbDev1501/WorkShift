@@ -149,7 +149,6 @@ namespace UI_Admin.Services
         string fullName,
         string phone,
         string gender,
-        DateOnly? dateOfBirth,
         string address,
         CancellationToken cancellationToken = default)
     {
@@ -162,7 +161,6 @@ namespace UI_Admin.Services
                 fullName = fullName.Trim(),
                 phone = phone.Trim(),
                 gender = gender.Trim(),
-                dateOfBirth,
                 address = address.Trim()
             })
         };

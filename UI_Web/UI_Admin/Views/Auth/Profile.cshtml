@@ -276,8 +276,10 @@
                             </div>
                             <div class="flex flex-col gap-unit-2">
                                 <span class="font-label-sm text-secondary uppercase tracking-wider text-[11px]">Date of Birth</span>
-                                <span class="view-only font-body-md-medium text-on-surface text-body-md mt-0.5">@(Model.DateOfBirth == default ? "—" : Model.DateOfBirth.ToString("dd/MM/yyyy"))</span>
-                                <input name="DateOfBirth" type="date" value="@(Model.DateOfBirth == default ? "" : Model.DateOfBirth.ToString("yyyy-MM-dd"))" class="edit-only hidden w-full h-[40px] px-unit-3 bg-surface-container-lowest border border-surface-container-high rounded-xl text-on-surface font-body-md text-body-md focus:outline-none focus:ring-1 focus:ring-primary-container" />
+                                <div class="flex items-center gap-2 mt-0.5">
+                                    <span class="font-body-md-medium text-on-surface text-body-md">@(Model.DateOfBirth == default ? "—" : Model.DateOfBirth.ToString("dd/MM/yyyy"))</span>
+                                    <span class="material-symbols-outlined text-[15px] text-secondary" title="Locked">lock</span>
+                                </div>
                             </div>
                             <div class="flex flex-col gap-unit-2 sm:col-span-2 min-w-0">
                                 <span class="font-label-sm text-secondary uppercase tracking-wider text-[11px]">Residential Address</span>

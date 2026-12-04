@@ -149,6 +149,41 @@ public class ManagerStaffController : Controller
             ModelState.AddModelError(nameof(model.Phone), "Phone number must be a valid 10-digit Vietnamese mobile number (032-039, 056, 058, 059, 070, 076-079, 081-086, 088, 089, 090, 091, 093, 094, 096-098).");
         }
 
+        if (string.Equals(model.Status, "PENDING", StringComparison.OrdinalIgnoreCase))
+        {
+            if (string.IsNullOrWhiteSpace(model.Email) || model.Email.Trim().Length > 254 || !new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(model.Email.Trim()))
+            {
+                ModelState.AddModelError(nameof(model.Email), "A valid email address (max 254 characters) is required.");
+            }
+
+            var identityRegex = new System.Text.RegularExpressions.Regex(@"^(00[1-9]|0[1-8][0-9]|09[0-6])(\d{6}|\d{9})$");
+            if (string.IsNullOrWhiteSpace(model.IdentityNo) || !identityRegex.IsMatch(model.IdentityNo.Trim()))
+            {
+                ModelState.AddModelError(nameof(model.IdentityNo), "Identity number is invalid. It must contain 9 or 12 digits starting with a valid Vietnam provincial code.");
+            }
+
+            if (!model.DateOfBirth.HasValue)
+            {
+                ModelState.AddModelError(nameof(model.DateOfBirth), "Date of birth is required.");
+            }
+            else
+            {
+                var today = DateOnly.FromDateTime(DateTime.UtcNow);
+                if (model.DateOfBirth.Value < new DateOnly(1900, 1, 1))
+                {
+                    ModelState.AddModelError(nameof(model.DateOfBirth), "Date of birth must be on or after January 1, 1900.");
+                }
+                else if (model.DateOfBirth.Value > today)
+                {
+                    ModelState.AddModelError(nameof(model.DateOfBirth), "Date of birth cannot be in the future.");
+                }
+                else if (model.DateOfBirth.Value > today.AddYears(-18))
+                {
+                    ModelState.AddModelError(nameof(model.DateOfBirth), "Staff must be at least 18 years old.");
+                }
+            }
+        }
+
         if (!ModelState.IsValid)
         {
             return View(model);
