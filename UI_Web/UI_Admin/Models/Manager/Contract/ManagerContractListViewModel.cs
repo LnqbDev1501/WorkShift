@@ -35,4 +35,5 @@ public class ManagerContractListViewModel
     public Guid? StaffUserIdFilter { get; set; }
 
     public IReadOnlyList<ContractStaffOption> StaffOptions { get; set; } = [];
+    public IReadOnlyList<RegionalWageOptionViewModel> RegionalWageOptions { get; set; } = [];
 }

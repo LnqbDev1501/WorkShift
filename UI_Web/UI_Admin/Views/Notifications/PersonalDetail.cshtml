@@ -140,6 +140,28 @@
                 </div>
             </div>
 
+            @if (Model.RegionalMinimumWageId.HasValue && User.IsInRole("MANAGER"))
+            {
+                <div class="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                    <div class="flex items-start gap-3.5">
+                        <span class="material-symbols-outlined text-amber-600 text-[26px] flex-shrink-0 mt-0.5">gavel</span>
+                        <div class="space-y-0.5">
+                            <h3 class="text-sm font-bold text-amber-950">Regional Minimum Wage Impact</h3>
+                            <p class="text-xs text-amber-800">
+                                Inspect affected branch contracts (Case A / B / C / D) and create Minimum Wage Adjustment Addendums where required.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 flex-shrink-0">
+                        <a asp-controller="ManagerContracts" asp-action="WageImpact" asp-route-wageId="@Model.RegionalMinimumWageId.Value"
+                           class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-sm hover:shadow transition-all">
+                            <span class="material-symbols-outlined text-[16px]">list_alt</span>
+                            View Affected Contracts
+                        </a>
+                    </div>
+                </div>
+            }
+
             <!-- Contextual Payroll Action Banner if related -->
             @if (isPayrollRelated)
             {

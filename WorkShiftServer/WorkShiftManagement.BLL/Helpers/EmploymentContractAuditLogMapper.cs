@@ -150,6 +150,8 @@ public static class EmploymentContractAuditLogMapper
         CompareField("Start date", "startDate", "StartDate");
         CompareField("End date", "endDate", "EndDate");
         CompareField("Hourly rate", "hourlyRate", "HourlyRate");
+        CompareField("Maximum daily working hours", "maxDailyWorkingHours", "MaxDailyWorkingHours");
+        CompareField("Maximum weekly working hours", "maxWeeklyWorkingHours", "MaxWeeklyWorkingHours");
         CompareField("Employee position", "employeePosition", "EmployeePositionSnapshot", "employeePositionSnapshot");
         CompareField("Contract terms", "contractTerms", "ContractTerms");
 
@@ -161,6 +163,8 @@ public static class EmploymentContractAuditLogMapper
         "startdate" or "start_date" => "Start date",
         "enddate" or "end_date" => "End date",
         "hourlyrate" or "hourly_rate" => "Hourly rate",
+        "maxdailyworkinghours" or "max_daily_working_hours" or "max_daily_working_minutes" => "Maximum daily working hours",
+        "maxweeklyworkinghours" or "max_weekly_working_hours" or "max_weekly_working_minutes" => "Maximum weekly working hours",
         "employeeposition" or "employee_position" => "Employee position",
         "contractterms" or "contract_terms" => "Contract terms",
         _ => fieldName

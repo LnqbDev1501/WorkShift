@@ -44,6 +44,24 @@ public class ManagerContractApiService(HttpClient client, IConfiguration configu
         }
     }
 
+    public async Task<UI_Admin.Models.WorkingTimeRuleListItemViewModel?> GetApplicableWorkingTimeRuleAsync(
+        DateOnly? startDate = null, CancellationToken ct = default)
+    {
+        try
+        {
+            var url = startDate.HasValue
+                ? $"{baseUrl}/api/manager/contracts/applicable-working-time-rule?startDate={startDate.Value:yyyy-MM-dd}"
+                : $"{baseUrl}/api/manager/contracts/applicable-working-time-rule";
+            using var response = await client.GetAsync(url, ct);
+            if (!response.IsSuccessStatusCode) return null;
+            return await response.Content.ReadFromJsonAsync<UI_Admin.Models.WorkingTimeRuleListItemViewModel>(cancellationToken: ct);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     public async Task<ContractCreatedResponse> CreateAsync(CreateContractViewModel model, CancellationToken ct)
     {
         // Explicit allowlist: never serialize the view model or dropdown data as the API request.
@@ -60,7 +78,9 @@ public class ManagerContractApiService(HttpClient client, IConfiguration configu
                 contractTerms = string.IsNullOrWhiteSpace(model.ContractTerms) ? null : model.ContractTerms.Trim(),
                 contractType = "RENEWAL",
                 replacesContractId = model.ReplacesContractId,
-                hourlyRate = model.HourlyRate
+                hourlyRate = model.HourlyRate,
+                maxDailyWorkingHours = model.MaxDailyWorkingHours,
+                maxWeeklyWorkingHours = model.MaxWeeklyWorkingHours
             };
         }
         else
@@ -72,7 +92,9 @@ public class ManagerContractApiService(HttpClient client, IConfiguration configu
                 endDate = model.EndDate,
                 employeePosition = model.EmployeePosition.Trim(),
                 contractTerms = string.IsNullOrWhiteSpace(model.ContractTerms) ? null : model.ContractTerms.Trim(),
-                hourlyRate = model.HourlyRate
+                hourlyRate = model.HourlyRate,
+                maxDailyWorkingHours = model.MaxDailyWorkingHours,
+                maxWeeklyWorkingHours = model.MaxWeeklyWorkingHours
             };
         }
 
@@ -128,7 +150,9 @@ public class ManagerContractApiService(HttpClient client, IConfiguration configu
             startDate = model.StartDate,
             endDate = model.EndDate,
             employeePosition = model.EmployeePosition.Trim(),
-            contractTerms = string.IsNullOrWhiteSpace(model.ContractTerms) ? null : model.ContractTerms.Trim()
+            contractTerms = string.IsNullOrWhiteSpace(model.ContractTerms) ? null : model.ContractTerms.Trim(),
+            maxDailyWorkingHours = model.MaxDailyWorkingHours,
+            maxWeeklyWorkingHours = model.MaxWeeklyWorkingHours
         }, ct);
         await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<ManagerContractDetailViewModel>(cancellationToken: ct)
@@ -193,6 +217,22 @@ public class ManagerContractApiService(HttpClient client, IConfiguration configu
         await EnsureSuccessAsync(response, ct);
         return await response.Content.ReadFromJsonAsync<ManagerContractDetailViewModel>(cancellationToken: ct)
             ?? throw new InvalidOperationException("Failed to read sent contract response.");
+    }
+
+    public async Task<ManagerContractDetailViewModel> ApproveContractAsync(int id, CancellationToken ct)
+    {
+        using var response = await client.PostAsync($"{baseUrl}/api/manager/contracts/{id}/approve", null, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<ManagerContractDetailViewModel>(cancellationToken: ct)
+            ?? throw new InvalidOperationException("Failed to read approved contract response.");
+    }
+
+    public async Task<ManagerContractDetailViewModel> ReturnToDraftAsync(int id, string? reason, CancellationToken ct)
+    {
+        using var response = await client.PostAsJsonAsync($"{baseUrl}/api/manager/contracts/{id}/return-to-draft", new { Reason = reason }, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<ManagerContractDetailViewModel>(cancellationToken: ct)
+            ?? throw new InvalidOperationException("Failed to read contract response.");
     }
 
     public async Task<(byte[] Bytes, string ContentType, string FileName)> GetPdfFileAsync(int id, bool isDownload, CancellationToken ct)
@@ -322,6 +362,142 @@ public class ManagerContractApiService(HttpClient client, IConfiguration configu
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(n => n)
             .ToList();
+    }
+
+    // Contract Addendums
+    public async Task<List<ManagerContractAddendumViewModel>> GetAddendumsByContractAsync(int contractId, CancellationToken ct = default)
+    {
+        using var response = await client.GetAsync($"{baseUrl}/api/manager/contracts/{contractId}/addendums", ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<List<ManagerContractAddendumViewModel>>(cancellationToken: ct) ?? [];
+    }
+
+    public async Task<List<RegionalWageOptionViewModel>> GetRegionalWageOptionsAsync(CancellationToken ct = default)
+    {
+        using var response = await client.GetAsync($"{baseUrl}/api/manager/contract-addendums/regional-wages", ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<List<RegionalWageOptionViewModel>>(cancellationToken: ct) ?? [];
+    }
+
+    public async Task<MinimumWageAddendumPreviewViewModel> PreviewMinWageAddendumAsync(
+        int contractId, int regionalMinimumWageId, DateOnly? effectiveFrom, CancellationToken ct = default)
+    {
+        var url = $"{baseUrl}/api/manager/contracts/{contractId}/addendums/min-wage-preview?regionalMinimumWageId={regionalMinimumWageId}";
+        if (effectiveFrom.HasValue)
+            url += $"&effectiveFrom={effectiveFrom.Value:yyyy-MM-dd}";
+        using var response = await client.GetAsync(url, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<MinimumWageAddendumPreviewViewModel>(cancellationToken: ct)
+            ?? throw new InvalidOperationException("Failed to read minimum wage preview.");
+    }
+
+    public async Task<ManagerContractAddendumViewModel> CreateAddendumDraftAsync(int contractId, CreateContractAddendumInputModel model, CancellationToken ct = default)
+    {
+        using var response = await client.PostAsJsonAsync($"{baseUrl}/api/manager/contracts/{contractId}/addendums", model, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<ManagerContractAddendumViewModel>(cancellationToken: ct)
+            ?? throw new InvalidOperationException("Failed to read created addendum.");
+    }
+
+    public async Task<ManagerContractAddendumViewModel> UpdateAddendumDraftAsync(int addendumId, UpdateContractAddendumInputModel model, CancellationToken ct = default)
+    {
+        using var response = await client.PutAsJsonAsync($"{baseUrl}/api/manager/contract-addendums/{addendumId}", model, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<ManagerContractAddendumViewModel>(cancellationToken: ct)
+            ?? throw new InvalidOperationException("Failed to read updated addendum.");
+    }
+
+    public async Task<ManagerContractAddendumViewModel> SendAddendumAsync(int addendumId, CancellationToken ct = default)
+    {
+        using var response = await client.PostAsync($"{baseUrl}/api/manager/contract-addendums/{addendumId}/send", null, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<ManagerContractAddendumViewModel>(cancellationToken: ct)
+            ?? throw new InvalidOperationException("Failed to read sent addendum.");
+    }
+
+    public async Task<ManagerContractAddendumViewModel> ApproveAddendumAsync(int addendumId, CancellationToken ct = default)
+    {
+        using var response = await client.PostAsync($"{baseUrl}/api/manager/contract-addendums/{addendumId}/approve", null, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<ManagerContractAddendumViewModel>(cancellationToken: ct)
+            ?? throw new InvalidOperationException("Failed to read approved addendum.");
+    }
+
+    public async Task<ManagerContractAddendumViewModel> ReturnAddendumToDraftAsync(int addendumId, string? reason, CancellationToken ct = default)
+    {
+        using var response = await client.PostAsJsonAsync($"{baseUrl}/api/manager/contract-addendums/{addendumId}/return-to-draft", new { Reason = reason }, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<ManagerContractAddendumViewModel>(cancellationToken: ct)
+            ?? throw new InvalidOperationException("Failed to read addendum.");
+    }
+
+    public async Task<ManagerContractAddendumViewModel> CancelAddendumAsync(int addendumId, string reason, CancellationToken ct = default)
+    {
+        using var response = await client.PostAsJsonAsync($"{baseUrl}/api/manager/contract-addendums/{addendumId}/cancel", new { Reason = reason }, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<ManagerContractAddendumViewModel>(cancellationToken: ct)
+            ?? throw new InvalidOperationException("Failed to read cancelled addendum.");
+    }
+
+    public async Task<(byte[] Bytes, string ContentType, string FileName)> GetAddendumPdfAsync(int addendumId, bool isDownload, CancellationToken ct = default)
+    {
+        var endpoint = isDownload
+            ? $"{baseUrl}/api/manager/contract-addendums/{addendumId}/pdf/download"
+            : $"{baseUrl}/api/manager/contract-addendums/{addendumId}/pdf";
+        using var response = await client.GetAsync(endpoint, ct);
+        await EnsureSuccessAsync(response, ct);
+        var contentType = response.Content.Headers.ContentType?.MediaType ?? "application/pdf";
+        var fileName = response.Content.Headers.ContentDisposition?.FileName?.Trim('"') ?? $"addendum_{addendumId}.pdf";
+        var bytes = await response.Content.ReadAsByteArrayAsync(ct);
+        return (bytes, contentType, fileName);
+    }
+
+    public async Task<RegionalMinimumWageImpactListViewModel> GetWageImpactAsync(int wageId, CancellationToken ct = default)
+    {
+        using var response = await client.GetAsync($"{baseUrl}/api/manager/regional-minimum-wages/{wageId}/impact", ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<RegionalMinimumWageImpactListViewModel>(cancellationToken: ct)
+            ?? throw new InvalidOperationException("Failed to read regional minimum wage impact list.");
+    }
+
+    public async Task<BulkAddendumOperationResponseViewModel> BulkCreateAddendumsAsync(
+        int wageId, IReadOnlyCollection<int> contractIds, DateOnly? effectiveFrom, string reason, string? terms, CancellationToken ct = default)
+    {
+        using var response = await client.PostAsJsonAsync($"{baseUrl}/api/manager/contract-addendums/bulk-create", new
+        {
+            regionalMinimumWageId = wageId,
+            contractIds,
+            effectiveFrom,
+            reason,
+            terms
+        }, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<BulkAddendumOperationResponseViewModel>(cancellationToken: ct)
+            ?? throw new InvalidOperationException("Failed to read bulk create result.");
+    }
+
+    public async Task<BulkAddendumOperationResponseViewModel> BulkSendAddendumsAsync(
+        IReadOnlyCollection<int> addendumIds, CancellationToken ct = default)
+    {
+        using var response = await client.PostAsJsonAsync($"{baseUrl}/api/manager/contract-addendums/bulk-send", new
+        {
+            addendumIds
+        }, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<BulkAddendumOperationResponseViewModel>(cancellationToken: ct)
+            ?? throw new InvalidOperationException("Failed to read bulk send result.");
+    }
+
+    public async Task<BulkAddendumOperationResponseViewModel> BulkApproveAddendumsAsync(
+        IReadOnlyCollection<int> addendumIds, CancellationToken ct = default)
+    {
+        using var response = await client.PostAsJsonAsync($"{baseUrl}/api/manager/contract-addendums/bulk-approve", new
+        {
+            addendumIds
+        }, ct);
+        await EnsureSuccessAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<BulkAddendumOperationResponseViewModel>(cancellationToken: ct)
+            ?? throw new InvalidOperationException("Failed to read bulk approve result.");
     }
 
     private class PagedApiResponse<T>

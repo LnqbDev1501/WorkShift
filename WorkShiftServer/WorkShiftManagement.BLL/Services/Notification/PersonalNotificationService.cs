@@ -88,7 +88,9 @@ public class PersonalNotificationService : IPersonalNotificationService
             Channels = notification.Channels ?? [],
             CreatedAt = userNotification.CreatedAt,
             IsRead = userNotification.IsRead,
-            ReadAt = userNotification.ReadAt
+            ReadAt = userNotification.ReadAt,
+            RegionalMinimumWageId = notification.RegionalMinimumWageId,
+            AddendumId = notification.AddendumId
         };
     }
 
@@ -111,7 +113,9 @@ public class PersonalNotificationService : IPersonalNotificationService
             TargetBranchId = notification.TargetBranchId,
             TargetRoles = notification.TargetRoles ?? [],
             CreatedByName = notification.CreatedByNavigation?.FullName ?? string.Empty,
-            InAppRecipientCount = recipientCount
+            InAppRecipientCount = recipientCount,
+            RegionalMinimumWageId = notification.RegionalMinimumWageId,
+            AddendumId = notification.AddendumId
         };
     }
 

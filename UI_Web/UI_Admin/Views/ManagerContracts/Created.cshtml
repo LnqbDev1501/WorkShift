@@ -24,6 +24,8 @@
                 <div><dt class="text-sm text-slate-500">Position</dt><dd>@Model.EmployeePosition</dd></div>
                 <div><dt class="text-sm text-slate-500">Branch / Region</dt><dd>@Model.BranchName / @Model.RegionName</dd></div>
                 <div><dt class="text-sm text-slate-500">Hourly Rate</dt><dd>@Model.HourlyRate.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) VND/hr</dd></div>
+                <div><dt class="text-sm text-slate-500">Maximum Daily Working Hours</dt><dd class="font-semibold">@(Model.MaxDailyWorkingHours.HasValue ? $"{Model.MaxDailyWorkingHours.Value:0.##} hours/day" : "Not specified")</dd></div>
+                <div><dt class="text-sm text-slate-500">Maximum Weekly Working Hours</dt><dd class="font-semibold">@(Model.MaxWeeklyWorkingHours.HasValue ? $"{Model.MaxWeeklyWorkingHours.Value:0.##} hours/week" : "Not specified")</dd></div>
                 <div><dt class="text-sm text-slate-500">Start Date</dt><dd>@Model.StartDate.ToString("dd/MM/yyyy")</dd></div>
                 <div><dt class="text-sm text-slate-500">End Date</dt><dd>@(Model.EndDate?.ToString("dd/MM/yyyy") ?? "Indefinite")</dd></div>
             </dl>

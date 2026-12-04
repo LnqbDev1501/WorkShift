@@ -134,6 +134,25 @@
             }
         </div>
     }
+    else if (Model.Status == "PENDING_MANAGER_APPROVAL")
+    {
+        <div class="bg-indigo-50 border border-indigo-200 rounded-2xl p-4 flex items-start gap-3 text-indigo-900 shadow-sm">
+            <span class="material-symbols-outlined text-indigo-600 text-[24px] flex-shrink-0 mt-0.5">hourglass_top</span>
+            <div>
+                <h2 class="text-sm font-bold text-indigo-950">Pending Manager Final Approval</h2>
+                <p class="text-xs text-indigo-800 mt-0.5 leading-relaxed">
+                    @if (Model.StaffAcceptedAt.HasValue)
+                    {
+                        <span>You accepted this contract on <strong>@Model.StaffAcceptedAt.Value.ToString("dd/MM/yyyy HH:mm")</strong>. It is now awaiting final approval from your branch manager before becoming ACTIVE or SCHEDULED.</span>
+                    }
+                    else
+                    {
+                        <span>This contract is currently awaiting manager review.</span>
+                    }
+                </p>
+            </div>
+        </div>
+    }
     else if (Model.Status == "SCHEDULED")
     {
         <div class="bg-blue-50 border border-blue-200 rounded-2xl p-4 flex items-start gap-3 text-blue-900 shadow-sm">
@@ -242,6 +261,24 @@
                         @CurrencyHelper.FormatNumber(Model.HourlyRate) <span class="text-xs font-semibold text-gray-500">₫/hr</span>
                     </div>
                 </div>
+                <div class="grid grid-cols-2 gap-3 pt-2 border-t border-gray-200/70">
+                    <div>
+                        <div class="text-[11px] text-gray-500">Max Daily Hours:</div>
+                        <div class="text-xs font-bold text-gray-900 mt-0.5">
+                            @(Model.MaxDailyWorkingHours.HasValue ? $"{Model.MaxDailyWorkingHours.Value:0.##} hrs/day" : "Not specified")
+                        </div>
+                    </div>
+                    <div>
+                        <div class="text-[11px] text-gray-500">Max Weekly Hours:</div>
+                        <div class="text-xs font-bold text-gray-900 mt-0.5">
+                            @(Model.MaxWeeklyWorkingHours.HasValue ? $"{Model.MaxWeeklyWorkingHours.Value:0.##} hrs/week" : "Not specified")
+                        </div>
+                    </div>
+                </div>
+                @if (!Model.MaxDailyWorkingHours.HasValue || !Model.MaxWeeklyWorkingHours.HasValue)
+                {
+                    <p class="text-[11px] text-gray-400">Subject to the applicable system working time rule.</p>
+                }
             </div>
 
             <!-- Branch & Location -->
@@ -289,6 +326,14 @@
                     {
                         <div>Accepted by you: <span class="font-medium text-emerald-700">@Model.StaffAcceptedAt.Value.ToString("dd/MM/yyyy HH:mm")</span></div>
                     }
+                    @if (Model.ApprovedAt.HasValue)
+                    {
+                        <div>Approved at: <span class="font-medium text-indigo-700">@Model.ApprovedAt.Value.ToString("dd/MM/yyyy HH:mm")</span></div>
+                    }
+                    @if (!string.IsNullOrEmpty(Model.ApprovedByManagerName))
+                    {
+                        <div>Approved by: <span class="font-medium text-gray-700">@Model.ApprovedByManagerName</span></div>
+                    }
                     @if (!string.IsNullOrEmpty(Model.CreatedByManagerName))
                     {
                         <div>Created by manager: <span class="font-medium text-gray-700">@Model.CreatedByManagerName</span></div>
@@ -310,12 +355,12 @@
             </div>
         </div>
 
-        <!-- Full Employment Contract Document & Digital Signature -->
+        <!-- Full Employment Contract Record -->
         <div class="space-y-3 pt-3 border-t border-gray-100">
             <div class="flex items-center justify-between">
                 <h2 class="text-xs font-bold text-gray-500 uppercase tracking-wider flex items-center gap-1.5">
                     <span class="material-symbols-outlined text-[18px] text-red-600">picture_as_pdf</span>
-                    Full Employment Contract &amp; Digital Signature
+                    Employment Contract Record (PDF)
                 </h2>
                 <a asp-action="Pdf" asp-route-id="@Model.ContractId" target="_blank"
                    class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold flex items-center gap-1">
@@ -332,17 +377,17 @@
                 <div class="p-4 rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 border border-emerald-200 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm">
                     <div class="flex items-center gap-3">
                         <div class="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">
-                            ✍️
+                            <span class="material-symbols-outlined text-[22px]">fact_check</span>
                         </div>
                         <div>
-                            <div class="text-sm font-bold text-emerald-950">Review terms and confirm digital contract signature</div>
-                            <div class="text-xs text-emerald-800 mt-0.5">Upon signing, your digital signature will be officially recorded with the certified WorkShift seal.</div>
+                            <div class="text-sm font-bold text-emerald-950">Review and confirm contract information</div>
+                            <div class="text-xs text-emerald-800 mt-0.5">Confirming records your internal acknowledgment on WorkShift before Manager approval.</div>
                         </div>
                     </div>
                     <button type="button" onclick="openAcceptModal()"
-                            class="px-5 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow transition-all flex items-center gap-2 whitespace-nowrap">
-                        <span class="material-symbols-outlined text-[18px]">verified</span>
-                        Confirm &amp; Sign Contract Now
+                            class="px-5 py-2.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer">
+                        <span class="material-symbols-outlined text-[18px]">check_circle</span>
+                        Confirm Contract Information
                     </button>
                 </div>
             }
@@ -468,6 +513,109 @@
     </div>
 </div>
 
+<!-- Contract Addendums (Staff View) -->
+<div class="bg-white border border-gray-100 rounded-3xl p-6 sm:p-8 shadow-sm space-y-5 mt-6">
+    <div class="flex items-center justify-between border-b border-gray-100 pb-4">
+        <div class="flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-indigo-600 text-[22px]">post_add</span>
+            <div>
+                <h2 class="text-sm font-bold text-gray-900">Contract Addendums</h2>
+                <p class="text-xs text-gray-500">Review and confirm addendums issued for this employment contract.</p>
+            </div>
+        </div>
+        <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700">@Model.Addendums.Count addendum(s)</span>
+    </div>
+
+    @if (Model.Addendums.Count == 0)
+    {
+        <div class="p-6 text-center text-xs text-gray-500 bg-gray-50 rounded-2xl border border-gray-100">
+            No addendums have been sent for this contract.
+        </div>
+    }
+    else
+    {
+        <div class="space-y-4">
+            @foreach (var add in Model.Addendums)
+            {
+                <div class="p-5 rounded-2xl border border-gray-200 bg-gray-50/60 space-y-3">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="font-mono text-xs font-bold text-gray-900">@add.AddendumNumber</span>
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-100 text-indigo-800">@add.Status</span>
+                                <span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-gray-200 text-gray-700">@add.AddendumType</span>
+                            </div>
+                            <div class="text-xs text-gray-500 mt-1">Effective from: <strong>@add.EffectiveFrom.ToString("dd/MM/yyyy")</strong></div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            @if (add.HasPdf)
+                            {
+                                <a asp-action="AddendumPdf" asp-route-addendumId="@add.AddendumId" asp-route-contractId="@Model.ContractId" target="_blank"
+                                   class="px-3 py-1.5 rounded-xl bg-white border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-100">View PDF</a>
+                            }
+                            @if (add.CanAccept)
+                            {
+                                <form method="post" asp-action="AcceptAddendum" class="inline" onsubmit="this.querySelector('button').disabled=true;">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="addendumId" value="@add.AddendumId" />
+                                    <input type="hidden" name="contractId" value="@Model.ContractId" />
+                                    <button type="submit" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer">Accept</button>
+                                </form>
+                                <button type="button" onclick="openRejectAddendumModal(@add.AddendumId, '@add.AddendumNumber')"
+                                        class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold cursor-pointer">Reject</button>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="text-xs text-gray-700"><strong>Reason:</strong> @add.Reason</div>
+                    @if (!string.IsNullOrWhiteSpace(add.Terms))
+                    {
+                        <div class="text-xs text-gray-700 bg-white p-3 rounded-xl border border-gray-200 whitespace-pre-line">@add.Terms</div>
+                    }
+                    @if (add.OldHourlyRate.HasValue && add.NewHourlyRate.HasValue)
+                    {
+                        <div class="text-xs text-gray-700">
+                            Hourly Rate: <strong>@add.OldHourlyRate.Value.ToString("N0")</strong> → <strong class="text-emerald-700">@add.NewHourlyRate.Value.ToString("N0") VND/h</strong>
+                        </div>
+                    }
+                    @if (add.Status == "PENDING_MANAGER_APPROVAL")
+                    {
+                        <div class="text-xs text-indigo-700 font-medium">Waiting for Manager final approval.</div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- Reject Addendum Modal -->
+<div id="rejectAddendumModal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+        <h3 class="text-base font-bold text-gray-900">Reject Contract Addendum</h3>
+        <p id="rejectAddendumNum" class="text-xs font-mono text-gray-500"></p>
+        <form method="post" asp-action="RejectAddendum" onsubmit="this.querySelector('button[type=submit]').disabled=true;">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="rejectAddendumId" name="addendumId" value="" />
+            <input type="hidden" name="contractId" value="@Model.ContractId" />
+            <div class="mb-4">
+                <label class="block text-xs font-semibold text-gray-700 mb-1">Rejection Reason</label>
+                <textarea name="reason" rows="3" required maxlength="1000" class="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl" placeholder="Please provide your reason..."></textarea>
+            </div>
+            <div class="flex justify-end gap-2">
+                <button type="button" onclick="document.getElementById('rejectAddendumModal').classList.add('hidden')" class="px-4 py-2 text-xs font-semibold text-gray-600 border border-gray-200 rounded-xl">Cancel</button>
+                <button type="submit" class="px-4 py-2 text-xs font-bold text-white bg-rose-600 rounded-xl">Confirm Reject</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+    function openRejectAddendumModal(id, num) {
+        document.getElementById('rejectAddendumId').value = id;
+        document.getElementById('rejectAddendumNum').innerText = num;
+        document.getElementById('rejectAddendumModal').classList.remove('hidden');
+    }
+</script>
+
 <!-- Modal Confirm Contract Acceptance -->
 <div id="acceptModal" class="hidden fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 space-y-5 shadow-2xl border border-gray-100 animate-scale-in">
@@ -477,8 +625,8 @@
                     <span class="material-symbols-outlined text-[24px]">verified</span>
                 </span>
                 <div>
-                    <h3 class="text-base font-bold text-gray-900">Confirm &amp; Digitally Sign Contract</h3>
-                    <p class="text-xs text-gray-500">Official legal contract execution between Employee and WorkShift System</p>
+                    <h3 class="text-base font-bold text-gray-900">Confirm Contract Information</h3>
+                    <p class="text-xs text-gray-500">Internal contract confirmation between Employee and Branch Manager on WorkShift</p>
                 </div>
             </div>
             <button type="button" onclick="closeAcceptModal()" class="w-8 h-8 rounded-full hover:bg-gray-100 text-gray-400 hover:text-gray-600 flex items-center justify-center font-bold text-lg">×</button>
@@ -495,6 +643,14 @@
                 <span class="font-bold text-emerald-700">@CurrencyHelper.FormatVnd(Model.HourlyRate)/h</span>
             </div>
             <div>
+                <span class="text-gray-400 block text-[11px]">Max Daily Hours:</span>
+                <span class="font-bold text-gray-900">@(Model.MaxDailyWorkingHours.HasValue ? $"{Model.MaxDailyWorkingHours.Value:0.##} hrs/day" : "Not specified")</span>
+            </div>
+            <div>
+                <span class="text-gray-400 block text-[11px]">Max Weekly Hours:</span>
+                <span class="font-bold text-gray-900">@(Model.MaxWeeklyWorkingHours.HasValue ? $"{Model.MaxWeeklyWorkingHours.Value:0.##} hrs/week" : "Not specified")</span>
+            </div>
+            <div>
                 <span class="text-gray-400 block text-[11px]">Start Date:</span>
                 <span class="font-bold text-gray-900">@Model.StartDate.ToString("dd/MM/yyyy")</span>
             </div>
@@ -504,35 +660,38 @@
             </div>
         </div>
 
-        <!-- Two-party digital signature preview -->
+        <!-- Two-party internal confirmation preview -->
         <div class="border border-indigo-100 bg-indigo-50/30 rounded-2xl p-4 space-y-2">
             <div class="text-[11px] font-bold text-indigo-900 uppercase tracking-wider text-center">
-                Two-Party Legal Execution Preview (From PDF)
+                Internal Confirmation Workflow (WorkShift)
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <!-- Left: Employee -->
-                <div class="bg-white rounded-xl p-3 border-2 border-dashed border-blue-200 text-center space-y-1 shadow-sm">
-                    <div class="text-[10px] font-bold text-blue-900 uppercase">EMPLOYEE REPRESENTATIVE</div>
-                    <div class="text-[10px] text-gray-400 italic">(Digital Signature)</div>
+                <div class="bg-white rounded-xl p-3 border border-blue-200 text-center space-y-1 shadow-sm">
+                    <div class="text-[10px] font-bold text-blue-900 uppercase">EMPLOYEE CONFIRMATION</div>
+                    <div class="text-[10px] text-gray-400 italic">(Staff Confirmation)</div>
                     <div class="py-2">
                         <div class="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-full border border-blue-200">
-                            <span class="material-symbols-outlined text-[14px]">edit_square</span>
-                            Ready to Sign
+                            <span class="material-symbols-outlined text-[14px]">check_circle</span>
+                            Ready to Confirm
                         </div>
                     </div>
                     <div class="text-xs font-bold text-gray-800">@(User.Identity?.Name ?? "Employee")</div>
                     <div class="text-[10px] text-gray-500">Position: @Model.EmployeePosition</div>
                 </div>
 
-                <!-- Right: WorkShift Stamp -->
-                <div class="bg-white rounded-xl p-3 border-2 border-red-200 text-center space-y-1 shadow-sm">
-                    <div class="text-[10px] font-bold text-red-900 uppercase">WORKSHIFT COMPANY</div>
-                    <div class="text-[10px] text-gray-400 italic">(Certified Official Seal)</div>
-                    <div class="py-1 flex items-center justify-center">
-                        <img src="/images/workshift_stamp.png" alt="WorkShift Stamp" class="h-10 object-contain drop-shadow-sm" />
+                <!-- Right: Manager Approval -->
+                <div class="bg-white rounded-xl p-3 border border-emerald-200 text-center space-y-1 shadow-sm">
+                    <div class="text-[10px] font-bold text-emerald-900 uppercase">MANAGER APPROVAL</div>
+                    <div class="text-[10px] text-gray-400 italic">(Pending Final Review)</div>
+                    <div class="py-2">
+                        <div class="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
+                            <span class="material-symbols-outlined text-[14px]">verified_user</span>
+                            Next Step
+                        </div>
                     </div>
-                    <div class="text-[10px] font-bold text-red-700">✓ VERIFIED BY SYSTEM</div>
-                    <div class="text-[9.5px] text-gray-500 truncate">@Model.BranchName</div>
+                    <div class="text-[10px] text-gray-600 font-medium truncate">@Model.BranchName</div>
+                    <div class="text-[10px] text-gray-400">Internal operational approval</div>
                 </div>
             </div>
         </div>
@@ -541,7 +700,7 @@
         <label class="flex items-start gap-2.5 text-xs text-gray-600 cursor-pointer select-none">
             <input type="checkbox" id="acceptContractTermsCheckbox" class="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500 border-gray-300" onchange="toggleSignButton(this.checked)" />
             <span class="leading-relaxed">
-                I have carefully read all terms of this employment contract, understand my rights and obligations, and agree to digitally sign this contract.
+                I have reviewed the contract details and working time limits, and confirm this internal employment record on WorkShift (separate from formal external contract signing).
             </span>
         </label>
 
@@ -553,8 +712,8 @@
             </button>
             <button type="submit" id="submitSignBtn" disabled
                     class="px-5 py-2 text-xs font-bold text-white bg-gray-300 cursor-not-allowed rounded-xl shadow-sm transition-all flex items-center gap-1.5">
-                <span class="material-symbols-outlined text-[16px]">draw</span>
-                Confirm &amp; Sign Contract
+                <span class="material-symbols-outlined text-[16px]">check_circle</span>
+                Confirm Contract Information
             </button>
         </form>
     </div>
@@ -585,6 +744,8 @@
                     <option value="">-- Select field to change --</option>
                     <option value="EmployeePosition">Position / Title</option>
                     <option value="HourlyRate">Base Hourly Rate</option>
+                    <option value="MaxDailyWorkingHours">Maximum Daily Working Hours (hours)</option>
+                    <option value="MaxWeeklyWorkingHours">Maximum Weekly Working Hours (hours)</option>
                     <option value="StartDate">Contract Start Date</option>
                     <option value="EndDate">Contract End Date</option>
                     <option value="ContractTerms">Contract Terms</option>
@@ -682,6 +843,20 @@
                 textWrapper.classList.remove('hidden');
                 textInput.setAttribute('name', 'ProposedValue');
                 textInput.setAttribute('required', 'required');
+
+                if (fieldName === 'MaxDailyWorkingHours' || fieldName === 'MaxWeeklyWorkingHours') {
+                    textInput.type = 'number';
+                    textInput.step = '0.25';
+                    textInput.min = '0.25';
+                    textInput.max = fieldName === 'MaxDailyWorkingHours' ? '24' : '168';
+                    textInput.placeholder = fieldName === 'MaxDailyWorkingHours' ? 'e.g. 5 or 4.5 (hours/day)' : 'e.g. 25 or 24.5 (hours/week)';
+                } else {
+                    textInput.type = 'text';
+                    textInput.removeAttribute('step');
+                    textInput.removeAttribute('min');
+                    textInput.removeAttribute('max');
+                    textInput.placeholder = 'Enter your proposed value...';
+                }
             }
         }
     </script>

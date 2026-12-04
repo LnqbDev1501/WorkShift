@@ -157,6 +157,10 @@ public class EmploymentContractRepo : IEmploymentContractRepo
                     endDate = contract.EndDate,
                     hourlyRate = contract.HourlyRate,
                     employeePosition = contract.EmployeePositionSnapshot,
+                    maxDailyWorkingMinutes = contract.MaxDailyWorkingMinutes,
+                    maxWeeklyWorkingMinutes = contract.MaxWeeklyWorkingMinutes,
+                    maxDailyWorkingHours = contract.MaxDailyWorkingMinutes.HasValue ? contract.MaxDailyWorkingMinutes.Value / 60m : (decimal?)null,
+                    maxWeeklyWorkingHours = contract.MaxWeeklyWorkingMinutes.HasValue ? contract.MaxWeeklyWorkingMinutes.Value / 60m : (decimal?)null,
                     replacesContractId = contract.ReplacesContractId,
                     note = note
                 }),
@@ -283,6 +287,7 @@ public class EmploymentContractRepo : IEmploymentContractRepo
             .Include(c => c.Branch).ThenInclude(b => b!.Region).ThenInclude(r => r.RegionalMinimumWage)
             .Include(c => c.Region).ThenInclude(r => r.RegionalMinimumWage)
             .Include(c => c.CreatedByNavigation)
+            .Include(c => c.ApprovedByNavigation)
             .Include(c => c.ContractChangeRequest)
             .FirstOrDefaultAsync(c => c.ContractId == contractId, cancellationToken);
     }
@@ -362,6 +367,12 @@ public class EmploymentContractRepo : IEmploymentContractRepo
         existing.HourlyRate = contract.HourlyRate;
         existing.EmployeePositionSnapshot = contract.EmployeePositionSnapshot;
         existing.ContractTerms = contract.ContractTerms;
+        existing.MaxDailyWorkingMinutes = contract.MaxDailyWorkingMinutes;
+        existing.MaxWeeklyWorkingMinutes = contract.MaxWeeklyWorkingMinutes;
+        existing.StaffRespondedAt = null;
+        existing.StaffAcceptedAt = null;
+        existing.ApprovedBy = null;
+        existing.ApprovedAt = null;
         existing.UpdatedAt = now;
 
         var staffUser = await _context.Users.FirstOrDefaultAsync(u => u.UserId == existing.UserId, cancellationToken);
@@ -398,6 +409,10 @@ public class EmploymentContractRepo : IEmploymentContractRepo
                 hourlyRate = existing.HourlyRate,
                 employeePosition = existing.EmployeePositionSnapshot,
                 contractTerms = existing.ContractTerms,
+                maxDailyWorkingMinutes = existing.MaxDailyWorkingMinutes,
+                maxWeeklyWorkingMinutes = existing.MaxWeeklyWorkingMinutes,
+                maxDailyWorkingHours = existing.MaxDailyWorkingMinutes.HasValue ? existing.MaxDailyWorkingMinutes.Value / 60m : (decimal?)null,
+                maxWeeklyWorkingHours = existing.MaxWeeklyWorkingMinutes.HasValue ? existing.MaxWeeklyWorkingMinutes.Value / 60m : (decimal?)null,
                 note = note,
                 updatedAt = now
             }),
@@ -657,8 +672,8 @@ public class EmploymentContractRepo : IEmploymentContractRepo
         existing.ContractTemplateVersion = templateVersion;
         existing.PdfGeneratedAt = generatedAt;
         existing.SentToStaffAt = sentAt;
-        existing.ApprovedBy = managerId;
-        existing.ApprovedAt = sentAt;
+        existing.ApprovedBy = null;
+        existing.ApprovedAt = null;
         existing.StaffRespondedAt = null;
         existing.StaffAcceptedAt = null;
         existing.Status = "PENDING_STAFF";
@@ -844,6 +859,7 @@ public class EmploymentContractRepo : IEmploymentContractRepo
             .Include(c => c.Branch).ThenInclude(b => b!.Region).ThenInclude(r => r.RegionalMinimumWage)
             .Include(c => c.Region).ThenInclude(r => r.RegionalMinimumWage)
             .Include(c => c.CreatedByNavigation)
+            .Include(c => c.ApprovedByNavigation)
             .Include(c => c.ContractChangeRequest)
             .FirstOrDefaultAsync(c => c.ContractId == contractId && c.UserId == staffUserId && c.Status != "DRAFT", cancellationToken);
     }
@@ -885,7 +901,7 @@ public class EmploymentContractRepo : IEmploymentContractRepo
             .ToListAsync(cancellationToken);
     }
 
-    public async Task StaffAcceptContractAsync(int contractId, Guid staffUserId, string newStatus, DateTime acceptedAtUtc, CancellationToken cancellationToken = default)
+    public async Task StaffAcceptContractAsync(int contractId, Guid staffUserId, DateTime acceptedAtUtc, CancellationToken cancellationToken = default)
     {
         var strategy = _context.Database.CreateExecutionStrategy();
         await strategy.ExecuteAsync(async () =>
@@ -926,47 +942,12 @@ public class EmploymentContractRepo : IEmploymentContractRepo
                 throw new InvalidOperationException("The contract start date has passed. The contract can no longer be accepted.");
             }
 
-            if (newStatus == "ACTIVE" && existing.ReplacesContractId.HasValue)
-            {
-                var oldActive = await _context.EmploymentContracts
-                    .FirstOrDefaultAsync(c => c.ContractId == existing.ReplacesContractId.Value && c.Status == "ACTIVE", cancellationToken);
-                if (oldActive != null)
-                {
-                    var oldStatusPre = oldActive.Status;
-                    oldActive.Status = "EXPIRED";
-                    await CancelIncompleteAssignmentsAsync(oldActive, staffUserId, acceptedAtUtc, cancellationToken);
-                    // Do not alter oldActive.EndDate - preserve the contractual end date.
-                    oldActive.UpdatedAt = acceptedAtUtc;
-
-                    _context.AuditLogs.Add(new AuditLog
-                    {
-                        UserId = staffUserId,
-                        Action = "AUTO_EXPIRE_REPLACED_CONTRACT",
-                        TableName = "employment_contracts",
-                        RecordId = oldActive.ContractId.ToString(),
-                        OldValue = JsonSerializer.Serialize(new { fromStatus = oldStatusPre }),
-                        NewValue = JsonSerializer.Serialize(new
-                        {
-                            fromStatus = oldStatusPre,
-                            toStatus = "EXPIRED",
-                            expiredAt = acceptedAtUtc,
-                            reason = $"The contract expired automatically because replacement contract {existing.ContractNumber} took effect upon acceptance.",
-                            replacedByContractId = existing.ContractId
-                        }),
-                        CreatedAt = acceptedAtUtc
-                    });
-
-                    // Save expiration first before activating existing to satisfy uq_one_active_contract_per_staff
-                    await _context.SaveChangesAsync(cancellationToken);
-                }
-            }
-
             var oldStatus = existing.Status;
-            existing.Status = newStatus;
+            existing.Status = "PENDING_MANAGER_APPROVAL";
             existing.StaffRespondedAt = acceptedAtUtc;
             existing.StaffAcceptedAt = acceptedAtUtc;
-            existing.ApprovedBy ??= existing.CreatedBy;
-            existing.ApprovedAt ??= existing.SentToStaffAt ?? acceptedAtUtc;
+            existing.ApprovedBy = null;
+            existing.ApprovedAt = null;
             existing.UpdatedAt = acceptedAtUtc;
 
             // Reject any pending change request since staff has accepted the contract
@@ -982,31 +963,186 @@ public class EmploymentContractRepo : IEmploymentContractRepo
                 cr.UpdatedAt = acceptedAtUtc;
             }
 
-            var staffUser = await _context.Users.FirstOrDefaultAsync(u => u.UserId == staffUserId, cancellationToken);
-            if (staffUser != null)
+            _context.AuditLogs.Add(new AuditLog
             {
-                staffUser.BranchId = existing.BranchId;
-                var positionTrimmed = existing.EmployeePositionSnapshot?.Trim();
-                if (!string.IsNullOrWhiteSpace(positionTrimmed))
+                UserId = staffUserId,
+                Action = "STAFF_ACCEPT_CONTRACT",
+                TableName = "employment_contracts",
+                RecordId = existing.ContractId.ToString(),
+                OldValue = JsonSerializer.Serialize(new { fromStatus = oldStatus }),
+                NewValue = JsonSerializer.Serialize(new
                 {
-                    var allEmployeeTypes = await _context.EmployeeTypes.ToListAsync(cancellationToken);
-                    var matchedType = allEmployeeTypes.FirstOrDefault(t =>
-                        string.Equals(t.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase) &&
-                        string.Equals(t.TypeName.Trim(), positionTrimmed, StringComparison.OrdinalIgnoreCase))
-                        ?? allEmployeeTypes.FirstOrDefault(t =>
-                        string.Equals(t.TypeName.Trim(), positionTrimmed, StringComparison.OrdinalIgnoreCase));
+                    fromStatus = oldStatus,
+                    toStatus = "PENDING_MANAGER_APPROVAL",
+                    staffAcceptedAt = acceptedAtUtc,
+                    note = "The employee accepted the contract. Pending final manager approval."
+                }),
+                CreatedAt = acceptedAtUtc
+            });
 
-                    if (matchedType != null)
-                    {
-                        staffUser.EmployeeTypeId = matchedType.EmployeeTypeId;
-                    }
+            await _context.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        });
+    }
+
+    public async Task ApproveContractAsync(
+        int contractId,
+        Guid managerId,
+        string newStatus,
+        DateTime approvedAtUtc,
+        string filePath,
+        string templateVersion,
+        DateTime pdfGeneratedAt,
+        CancellationToken cancellationToken = default)
+    {
+        var strategy = _context.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+
+            EmploymentContract? existing;
+            if (_context.Database.IsRelational())
+            {
+                try
+                {
+                    var lockedList = await _context.EmploymentContracts
+                        .FromSqlInterpolated($"SELECT * FROM public.employment_contracts WHERE contract_id = {contractId} FOR UPDATE")
+                        .AsTracking()
+                        .ToListAsync(cancellationToken);
+                    existing = lockedList.FirstOrDefault();
                 }
-                staffUser.UpdatedAt = acceptedAtUtc;
+                catch
+                {
+                    existing = await _context.EmploymentContracts
+                        .FirstOrDefaultAsync(c => c.ContractId == contractId, cancellationToken);
+                }
+            }
+            else
+            {
+                existing = await _context.EmploymentContracts
+                    .FirstOrDefaultAsync(c => c.ContractId == contractId, cancellationToken);
             }
 
-            var note = newStatus == "ACTIVE"
-                ? "The employee accepted the contract. It takes effect immediately."
-                : "The employee accepted the contract. It is SCHEDULED to activate on its start date.";
+            if (existing == null)
+                throw new KeyNotFoundException("Employment contract was not found.");
+            if (existing.Status != "PENDING_MANAGER_APPROVAL")
+                throw new InvalidOperationException("Only contracts in PENDING_MANAGER_APPROVAL status can be approved.");
+            if (!existing.StaffAcceptedAt.HasValue)
+                throw new InvalidOperationException("The employee has not accepted this contract yet.");
+
+            var hasPendingCr = await _context.ContractChangeRequests
+                .AnyAsync(cr => cr.ContractId == contractId && (cr.Status == "DRAFT" || cr.Status == "SUBMITTED"), cancellationToken);
+            if (hasPendingCr)
+                throw new InvalidOperationException("Cannot approve the contract while a change request is pending review.");
+
+            var todayVn = GetVietnamDate(approvedAtUtc);
+            if (todayVn > existing.StartDate)
+            {
+                throw new InvalidOperationException("The contract start date has passed. Please return the contract to draft, update the start date, and resend to staff.");
+            }
+
+            if (!existing.MaxDailyWorkingMinutes.HasValue || !existing.MaxWeeklyWorkingMinutes.HasValue)
+            {
+                throw new InvalidOperationException("Both Maximum Daily Working Hours and Maximum Weekly Working Hours must be configured before approving this contract. Please return to draft, update the limits, and resend to staff.");
+            }
+            if (existing.MaxWeeklyWorkingMinutes.Value < existing.MaxDailyWorkingMinutes.Value)
+            {
+                throw new InvalidOperationException("Maximum Weekly Working Hours must be greater than or equal to Maximum Daily Working Hours. Please return to draft to update the limits.");
+            }
+
+            var applicableRules = await _context.WorkingTimeRules
+                .AsNoTracking()
+                .Where(r => r.Status == Rules.WorkingTimeRuleLifecycle.Active ||
+                            r.Status == Rules.WorkingTimeRuleLifecycle.Published ||
+                            r.Status == Rules.WorkingTimeRuleLifecycle.Inactive)
+                .ToListAsync(cancellationToken);
+            var applicableRule = Rules.WorkingTimeRuleLifecycle.SelectApplicable(applicableRules, existing.StartDate)
+                ?? throw new InvalidOperationException($"No applicable working time rule is effective on the contract start date ({existing.StartDate:yyyy-MM-dd}).");
+            if (existing.MaxDailyWorkingMinutes.Value > applicableRule.MaxDailyMinutes ||
+                existing.MaxWeeklyWorkingMinutes.Value > applicableRule.MaxWeeklyMinutes)
+            {
+                throw new InvalidOperationException(
+                    $"Contract working hour limits ({existing.MaxDailyWorkingMinutes.Value / 60m:0.##}h/day, {existing.MaxWeeklyWorkingMinutes.Value / 60m:0.##}h/week) exceed the applicable Working Time Rule '{applicableRule.RuleName}' ({applicableRule.MaxDailyMinutes / 60m:0.##}h/day, {applicableRule.MaxWeeklyMinutes / 60m:0.##}h/week) effective on {existing.StartDate:yyyy-MM-dd}. Please return the contract to draft, adjust the limits, and resend to staff for confirmation.");
+            }
+
+            var staffUserId = existing.UserId;
+
+            if (newStatus == "ACTIVE" && existing.ReplacesContractId.HasValue)
+            {
+                var oldActive = await _context.EmploymentContracts
+                    .FirstOrDefaultAsync(c => c.ContractId == existing.ReplacesContractId.Value && c.Status == "ACTIVE", cancellationToken);
+                if (oldActive != null)
+                {
+                    var oldStatusPre = oldActive.Status;
+                    oldActive.Status = "EXPIRED";
+                    await CancelIncompleteAssignmentsAsync(oldActive, managerId, approvedAtUtc, cancellationToken);
+                    // Do not alter oldActive.EndDate - preserve the contractual end date.
+                    oldActive.UpdatedAt = approvedAtUtc;
+
+                    var oldScheduledSalaries = await _context.StaffSalaryHistories
+                        .Where(s => s.ContractId == oldActive.ContractId && s.Status == "SCHEDULED")
+                        .ToListAsync(cancellationToken);
+                    foreach (var oldSched in oldScheduledSalaries)
+                    {
+                        oldSched.Status = "INACTIVE";
+                    }
+
+                    _context.AuditLogs.Add(new AuditLog
+                    {
+                        UserId = managerId,
+                        Action = "AUTO_EXPIRE_REPLACED_CONTRACT",
+                        TableName = "employment_contracts",
+                        RecordId = oldActive.ContractId.ToString(),
+                        OldValue = JsonSerializer.Serialize(new { fromStatus = oldStatusPre }),
+                        NewValue = JsonSerializer.Serialize(new
+                        {
+                            fromStatus = oldStatusPre,
+                            toStatus = "EXPIRED",
+                            expiredAt = approvedAtUtc,
+                            reason = $"The contract expired automatically because replacement contract {existing.ContractNumber} was approved and took effect.",
+                            replacedByContractId = existing.ContractId
+                        }),
+                        CreatedAt = approvedAtUtc
+                    });
+
+                    // Save expiration first before activating existing to satisfy uq_one_active_contract_per_staff
+                    await _context.SaveChangesAsync(cancellationToken);
+                }
+            }
+
+            var oldStatus = existing.Status;
+            existing.Status = newStatus;
+            existing.ApprovedBy = managerId;
+            existing.ApprovedAt = approvedAtUtc;
+            existing.ContractFilePath = filePath;
+            existing.ContractTemplateVersion = templateVersion;
+            existing.PdfGeneratedAt = pdfGeneratedAt;
+            existing.UpdatedAt = approvedAtUtc;
+
+            if (newStatus == "ACTIVE")
+            {
+                var staffUser = await _context.Users.FirstOrDefaultAsync(u => u.UserId == staffUserId, cancellationToken);
+                if (staffUser != null)
+                {
+                    staffUser.BranchId = existing.BranchId;
+                    var positionTrimmed = existing.EmployeePositionSnapshot?.Trim();
+                    if (!string.IsNullOrWhiteSpace(positionTrimmed))
+                    {
+                        var allEmployeeTypes = await _context.EmployeeTypes.ToListAsync(cancellationToken);
+                        var matchedType = allEmployeeTypes.FirstOrDefault(t =>
+                            string.Equals(t.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(t.TypeName.Trim(), positionTrimmed, StringComparison.OrdinalIgnoreCase))
+                            ?? allEmployeeTypes.FirstOrDefault(t =>
+                            string.Equals(t.TypeName.Trim(), positionTrimmed, StringComparison.OrdinalIgnoreCase));
+
+                        if (matchedType != null)
+                        {
+                            staffUser.EmployeeTypeId = matchedType.EmployeeTypeId;
+                        }
+                    }
+                    staffUser.UpdatedAt = approvedAtUtc;
+                }
+            }
 
             var salaryStatus = (newStatus == "ACTIVE") ? "ACTIVE" : "SCHEDULED";
 
@@ -1066,15 +1202,13 @@ public class EmploymentContractRepo : IEmploymentContractRepo
                     EffectiveTo = existing.EndDate,
                     Status = salaryStatus,
                     Reason = $"Initial hourly rate under employment contract {existing.ContractNumber}.",
-                    CreatedBy = existing.CreatedBy,
-                    CreatedAt = acceptedAtUtc
+                    CreatedBy = managerId,
+                    CreatedAt = approvedAtUtc
                 };
                 _context.StaffSalaryHistories.Add(salaryHistory);
             }
             else
             {
-                // A proposal refers to this history as the immutable hourly-rate source.
-                // Never resync a changed contract rate into an existing salary record.
                 if (existingSalary.HourlyRate != existing.HourlyRate
                     || existingSalary.EffectiveFrom != existing.StartDate
                     || existingSalary.UserId != existing.UserId)
@@ -1082,10 +1216,14 @@ public class EmploymentContractRepo : IEmploymentContractRepo
                 existingSalary.Status = salaryStatus;
             }
 
+            var note = newStatus == "ACTIVE"
+                ? "The manager approved the contract. It takes effect immediately."
+                : "The manager approved the contract. It is SCHEDULED to activate on its start date.";
+
             _context.AuditLogs.Add(new AuditLog
             {
-                UserId = staffUserId,
-                Action = "STAFF_ACCEPT_CONTRACT",
+                UserId = managerId,
+                Action = "MANAGER_APPROVE_CONTRACT",
                 TableName = "employment_contracts",
                 RecordId = existing.ContractId.ToString(),
                 OldValue = JsonSerializer.Serialize(new { fromStatus = oldStatus }),
@@ -1093,10 +1231,13 @@ public class EmploymentContractRepo : IEmploymentContractRepo
                 {
                     fromStatus = oldStatus,
                     toStatus = newStatus,
-                    staffAcceptedAt = acceptedAtUtc,
+                    approvedBy = managerId,
+                    approvedAt = approvedAtUtc,
+                    contractFilePath = filePath,
+                    contractTemplateVersion = templateVersion,
                     note = note
                 }),
-                CreatedAt = acceptedAtUtc
+                CreatedAt = approvedAtUtc
             });
 
             try
@@ -1111,6 +1252,51 @@ public class EmploymentContractRepo : IEmploymentContractRepo
 
             await transaction.CommitAsync(cancellationToken);
         });
+    }
+
+    public async Task ReturnToDraftAsync(int contractId, Guid managerId, string? reason, CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        var existing = await _context.EmploymentContracts
+            .FirstOrDefaultAsync(c => c.ContractId == contractId, cancellationToken);
+        if (existing == null)
+            throw new KeyNotFoundException("Employment contract was not found.");
+        if (existing.Status != "PENDING_MANAGER_APPROVAL")
+            throw new InvalidOperationException("Only contracts in PENDING_MANAGER_APPROVAL status can be returned to draft.");
+
+        var hasPendingCr = await _context.ContractChangeRequests
+            .AnyAsync(cr => cr.ContractId == contractId && (cr.Status == "DRAFT" || cr.Status == "SUBMITTED"), cancellationToken);
+        if (hasPendingCr)
+            throw new InvalidOperationException("Cannot return to draft while a change request is pending review. Please review the change request instead.");
+
+        var now = DateTime.UtcNow;
+        var oldStatus = existing.Status;
+        existing.Status = "DRAFT";
+        existing.StaffAcceptedAt = null;
+        existing.StaffRespondedAt = null;
+        existing.ApprovedBy = null;
+        existing.ApprovedAt = null;
+        existing.UpdatedAt = now;
+
+        _context.AuditLogs.Add(new AuditLog
+        {
+            UserId = managerId,
+            Action = "RETURN_CONTRACT_TO_DRAFT",
+            TableName = "employment_contracts",
+            RecordId = existing.ContractId.ToString(),
+            OldValue = JsonSerializer.Serialize(new { fromStatus = oldStatus }),
+            NewValue = JsonSerializer.Serialize(new
+            {
+                fromStatus = oldStatus,
+                toStatus = "DRAFT",
+                reason = string.IsNullOrWhiteSpace(reason) ? "Returned to draft by manager for revision. Previous staff acceptance was invalidated." : reason.Trim(),
+                note = "Returned to draft for revision; employee must re-accept after resending."
+            }),
+            CreatedAt = now
+        });
+
+        await _context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task<int> ActivateDueScheduledContractsAsync(DateOnly todayVnDate, CancellationToken cancellationToken = default)
@@ -1269,6 +1455,14 @@ public class EmploymentContractRepo : IEmploymentContractRepo
                     // DO NOT shorten oldContract.EndDate! Preserve the legal contract term!
                     oldContract.UpdatedAt = now;
 
+                    var oldScheduledSalaries = await _context.StaffSalaryHistories
+                        .Where(s => s.ContractId == oldContract.ContractId && s.Status == "SCHEDULED")
+                        .ToListAsync(cancellationToken);
+                    foreach (var oldSched in oldScheduledSalaries)
+                    {
+                        oldSched.Status = "INACTIVE";
+                    }
+
                     _context.AuditLogs.Add(new AuditLog
                     {
                         UserId = null,
@@ -1412,7 +1606,7 @@ public class EmploymentContractRepo : IEmploymentContractRepo
             c.UpdatedAt = now;
 
             var activeSalaries = await _context.StaffSalaryHistories
-                .Where(s => s.ContractId == c.ContractId && s.Status == "ACTIVE")
+                .Where(s => s.ContractId == c.ContractId && (s.Status == "ACTIVE" || s.Status == "SCHEDULED"))
                 .ToListAsync(cancellationToken);
             foreach (var sh in activeSalaries)
             {
@@ -1438,11 +1632,35 @@ public class EmploymentContractRepo : IEmploymentContractRepo
             });
         }
 
-        // Revoke active biometric face profiles for staff whose contracts have expired and purge biometric vectors
+        // Revoke active biometric face profiles ONLY for staff who do not have a valid active or ready-to-activate approved successor contract
+        var expiredContractIds = expiredContracts.Select(c => c.ContractId).ToHashSet();
         var expiredUserIds = expiredContracts.Select(c => c.UserId).Distinct().ToList();
-        var expiredActiveFaceProfiles = await _context.FaceProfiles
-            .Where(f => expiredUserIds.Contains(f.UserId) && f.Status == "ACTIVE")
+
+        var usersToKeepFaceProfile = await _context.EmploymentContracts
+            .AsNoTracking()
+            .Include(c => c.User)
+            .Where(c => expiredUserIds.Contains(c.UserId)
+                     && !expiredContractIds.Contains(c.ContractId)
+                     && c.User != null
+                     && c.User.Status == "ACTIVE"
+                     && c.User.DeletedAt == null
+                     && (c.EndDate == null || c.EndDate >= todayVnDate)
+                     && (c.Status == "ACTIVE"
+                         || (c.Status == "SCHEDULED"
+                             && c.StaffAcceptedAt != null
+                             && c.ApprovedAt != null
+                             && c.StartDate <= todayVnDate)))
+            .Select(c => c.UserId)
+            .Distinct()
             .ToListAsync(cancellationToken);
+
+        var userIdsToRevokeFaceProfile = expiredUserIds.Except(usersToKeepFaceProfile).ToList();
+
+        var expiredActiveFaceProfiles = userIdsToRevokeFaceProfile.Count == 0
+            ? new List<FaceProfile>()
+            : await _context.FaceProfiles
+                .Where(f => userIdsToRevokeFaceProfile.Contains(f.UserId) && f.Status == "ACTIVE")
+                .ToListAsync(cancellationToken);
         foreach (var fp in expiredActiveFaceProfiles)
         {
             fp.Status = "REVOKED";
@@ -1821,6 +2039,14 @@ public class EmploymentContractRepo : IEmploymentContractRepo
             .FirstOrDefaultAsync(cr => cr.ContractId == contractId && (cr.Status == "DRAFT" || cr.Status == "SUBMITTED" || cr.Status == "APPROVED"), cancellationToken);
     }
 
+    public Task<ContractChangeRequest?> GetPendingChangeRequestByContractIdAsync(int contractId, CancellationToken cancellationToken = default)
+    {
+        return _context.ContractChangeRequests
+            .AsNoTracking()
+            .Include(cr => cr.ContractChangeRequestItems)
+            .FirstOrDefaultAsync(cr => cr.ContractId == contractId && (cr.Status == "DRAFT" || cr.Status == "SUBMITTED"), cancellationToken);
+    }
+
     public Task<ContractChangeRequest?> GetChangeRequestByIdAsync(int changeRequestId, CancellationToken cancellationToken = default)
     {
         return _context.ContractChangeRequests
@@ -2197,4 +2423,59 @@ public class EmploymentContractRepo : IEmploymentContractRepo
 
         return null;
     }
+
+    public async Task<decimal?> GetEffectiveRegionalMinimumWageAsync(int regionId, DateOnly effectiveDate, CancellationToken cancellationToken = default)
+    {
+        if (regionId <= 0) return null;
+
+        var region = await _context.Regions
+            .AsNoTracking()
+            .Include(r => r.RegionalMinimumWage)
+            .FirstOrDefaultAsync(r => r.RegionId == regionId, cancellationToken);
+
+        if (region == null || !region.IsActive || region.RegionalMinimumWage == null || region.RegionalMinimumWageId == null)
+            return null;
+
+        var currentWage = region.RegionalMinimumWage;
+
+        // Check for any PUBLISH replacement wage(s) in the chain whose EffectiveFrom <= effectiveDate
+        var publishWages = await _context.RegionalMinimumWages
+            .AsNoTracking()
+            .Where(w => w.Status == "PUBLISH" && w.ReplacedWageId != null && w.EffectiveFrom != null && w.EffectiveFrom <= effectiveDate)
+            .ToListAsync(cancellationToken);
+
+        var visitedIds = new HashSet<int> { currentWage.RegionalMinimumWageId };
+        while (true)
+        {
+            var nextWage = publishWages
+                .Where(w => w.ReplacedWageId == currentWage.RegionalMinimumWageId && !visitedIds.Contains(w.RegionalMinimumWageId))
+                .OrderByDescending(w => w.EffectiveFrom)
+                .FirstOrDefault();
+
+            if (nextWage == null)
+                break;
+
+            visitedIds.Add(nextWage.RegionalMinimumWageId);
+            currentWage = nextWage;
+        }
+
+        if (currentWage.Status is not ("ACTIVE" or "PUBLISH"))
+            return null;
+        if (currentWage.MinimumHourlyRate <= 0 || currentWage.EffectiveFrom == null)
+            return null;
+        if (effectiveDate < currentWage.EffectiveFrom.Value)
+            return null;
+        if (currentWage.EffectiveTo != null && effectiveDate > currentWage.EffectiveTo.Value)
+            return null;
+
+        return currentWage.MinimumHourlyRate;
+    }
+
+    public async Task<IReadOnlyList<WorkingTimeRule>> GetWorkingTimeRulesAsync(CancellationToken cancellationToken = default) =>
+        await _context.WorkingTimeRules
+            .AsNoTracking()
+            .Where(r => r.Status == Rules.WorkingTimeRuleLifecycle.Active ||
+                        r.Status == Rules.WorkingTimeRuleLifecycle.Published ||
+                        r.Status == Rules.WorkingTimeRuleLifecycle.Inactive)
+            .ToListAsync(cancellationToken);
 }

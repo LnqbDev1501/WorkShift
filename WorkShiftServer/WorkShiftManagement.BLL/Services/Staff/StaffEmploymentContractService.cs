@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using WorkShiftManagement.BLL.DTOs.Admin.Response;
 using WorkShiftManagement.BLL.DTOs.Staff.Request;
 using WorkShiftManagement.BLL.DTOs.Staff.Response;
+using WorkShiftManagement.BLL.Helpers;
 using WorkShiftManagement.BLL.Interfaces.Admin;
 using WorkShiftManagement.BLL.Interfaces.Staff;
 using WorkShiftManagement.BLL.Interfaces.Upload;
@@ -75,6 +76,8 @@ public class StaffEmploymentContractService(
             StartDate = c.StartDate,
             EndDate = c.EndDate,
             HourlyRate = c.HourlyRate,
+            MaxDailyWorkingHours = ContractWorkingTimeHelper.ToHours(c.MaxDailyWorkingMinutes),
+            MaxWeeklyWorkingHours = ContractWorkingTimeHelper.ToHours(c.MaxWeeklyWorkingMinutes),
             EmployeeFullName = !string.IsNullOrWhiteSpace(c.EmployeeFullNameSnapshot)
                 ? c.EmployeeFullNameSnapshot
                 : (!string.IsNullOrWhiteSpace(c.User?.FullName) ? c.User.FullName : string.Empty),
@@ -131,6 +134,9 @@ public class StaffEmploymentContractService(
                 ?? await repository.GetBranchRegionalMinimumWageAsync(contract.BranchId, contract.StartDate, cancellationToken);
         }
 
+        var workingTimeRules = await repository.GetWorkingTimeRulesAsync(cancellationToken);
+        var applicableRule = ContractWorkingTimeHelper.ResolveApplicableRule(workingTimeRules, contract.StartDate);
+
         return new StaffContractDetailResponse
         {
             ContractId = contract.ContractId,
@@ -139,6 +145,11 @@ public class StaffEmploymentContractService(
             StartDate = contract.StartDate,
             EndDate = contract.EndDate,
             HourlyRate = contract.HourlyRate,
+            MaxDailyWorkingHours = ContractWorkingTimeHelper.ToHours(contract.MaxDailyWorkingMinutes),
+            MaxWeeklyWorkingHours = ContractWorkingTimeHelper.ToHours(contract.MaxWeeklyWorkingMinutes),
+            ApplicableRuleMaxDailyHours = ContractWorkingTimeHelper.ToHours(applicableRule?.MaxDailyMinutes),
+            ApplicableRuleMaxWeeklyHours = ContractWorkingTimeHelper.ToHours(applicableRule?.MaxWeeklyMinutes),
+            ApplicableWorkingTimeRuleName = applicableRule?.RuleName,
             EmployeeFullName = !string.IsNullOrWhiteSpace(contract.EmployeeFullNameSnapshot)
                 ? contract.EmployeeFullNameSnapshot
                 : (!string.IsNullOrWhiteSpace(contract.User?.FullName) ? contract.User.FullName : string.Empty),
@@ -154,6 +165,8 @@ public class StaffEmploymentContractService(
             CreatedAt = contract.CreatedAt,
             SentToStaffAt = contract.SentToStaffAt,
             StaffAcceptedAt = contract.StaffAcceptedAt,
+            ApprovedByManagerName = contract.ApprovedByNavigation?.FullName,
+            ApprovedAt = contract.ApprovedAt,
             HasPdf = !string.IsNullOrWhiteSpace(contract.ContractFilePath),
             CanAccept = canAccept,
             CannotAcceptReason = cannotAcceptReason,
@@ -186,10 +199,10 @@ public class StaffEmploymentContractService(
             throw new InvalidOperationException("The contract start date has passed. The contract can no longer be accepted.");
         }
 
-        var newStatus = (todayVn == contract.StartDate) ? "ACTIVE" : "SCHEDULED";
+        var newStatus = "PENDING_MANAGER_APPROVAL";
         var nowUtc = DateTime.UtcNow;
 
-        await repository.StaffAcceptContractAsync(contractId, staffUserId, newStatus, nowUtc, cancellationToken);
+        await repository.StaffAcceptContractAsync(contractId, staffUserId, nowUtc, cancellationToken);
 
         // Notify Manager post-commit
         try
@@ -198,7 +211,7 @@ public class StaffEmploymentContractService(
             {
                 NotificationType = "SYSTEM",
                 Title = "Staff Accepted Employment Contract",
-                Content = $"{contract.EmployeeFullNameSnapshot} has accepted employment contract {contract.ContractNumber}. Contract status: {newStatus}.",
+                Content = $"{contract.EmployeeFullNameSnapshot} has accepted employment contract {contract.ContractNumber}. Please review and give final approval.",
                 CreatedBy = staffUserId,
                 TargetBranchId = contract.BranchId,
                 TargetType = "Branch",
@@ -282,13 +295,20 @@ public class StaffEmploymentContractService(
             ? "ACCEPTANCE"
             : "CHANGE_REQUEST";
 
-        // Extract proposed start date if any, to check minimum wage against it
+        // Extract proposed start date and working hours if any, to validate combined candidate state
         DateOnly effectiveStartDate = contract.StartDate;
-        var startDateItem = request.Items.FirstOrDefault(x => string.Equals(x.FieldName.Trim(), "StartDate", StringComparison.OrdinalIgnoreCase));
+        var startDateItem = request.Items.FirstOrDefault(x =>
+            string.Equals(x.FieldName.Trim(), "StartDate", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(x.FieldName.Trim(), "start_date", StringComparison.OrdinalIgnoreCase));
         if (startDateItem != null && DateOnly.TryParse(startDateItem.ProposedValue.Trim(), out var parsedProposedStart))
         {
             effectiveStartDate = parsedProposedStart;
         }
+
+        int? candidateDailyMinutes = contract.MaxDailyWorkingMinutes;
+        int? candidateWeeklyMinutes = contract.MaxWeeklyWorkingMinutes;
+        bool hasDailyProposed = false;
+        bool hasWeeklyProposed = false;
 
         var changeRequest = new ContractChangeRequest
         {
@@ -305,11 +325,13 @@ public class StaffEmploymentContractService(
         foreach (var item in request.Items)
         {
             string cleanField = item.FieldName.Trim();
+            string normalizedProposedValue = item.ProposedValue.Trim();
+
             if (string.Equals(cleanField, "EmployeePosition", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(cleanField, "Position", StringComparison.OrdinalIgnoreCase))
             {
                 var validPositions = await repository.GetActivePositionNamesAsync(cancellationToken);
-                var isMatched = validPositions.Any(p => string.Equals(p, item.ProposedValue.Trim(), StringComparison.OrdinalIgnoreCase));
+                var isMatched = validPositions.Any(p => string.Equals(p, normalizedProposedValue, StringComparison.OrdinalIgnoreCase));
                 if (!isMatched)
                 {
                     throw new ArgumentException($"Position '{item.ProposedValue}' is invalid or is not an active position.");
@@ -318,8 +340,8 @@ public class StaffEmploymentContractService(
             else if (string.Equals(cleanField, "HourlyRate", StringComparison.OrdinalIgnoreCase) ||
                      string.Equals(cleanField, "hourly_rate", StringComparison.OrdinalIgnoreCase))
             {
-                if (!decimal.TryParse(item.ProposedValue.Trim(), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var proposedRate) &&
-                    !decimal.TryParse(item.ProposedValue.Trim(), out proposedRate))
+                if (!decimal.TryParse(normalizedProposedValue, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var proposedRate) &&
+                    !decimal.TryParse(normalizedProposedValue, out proposedRate))
                 {
                     throw new ArgumentException("Proposed hourly rate must be a valid number.");
                 }
@@ -343,6 +365,22 @@ public class StaffEmploymentContractService(
                     throw new ArgumentException($"Proposed hourly rate ({proposedRate:#,##0} VND/hour) cannot be lower than the regional minimum wage ({minWage.Value:#,##0} VND/hour).");
                 }
             }
+            else if (string.Equals(cleanField, "MaxDailyWorkingHours", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(cleanField, "max_daily_working_hours", StringComparison.OrdinalIgnoreCase))
+            {
+                cleanField = "MaxDailyWorkingHours";
+                candidateDailyMinutes = ContractWorkingTimeHelper.ParseHoursToMinutes(normalizedProposedValue, "Maximum Daily Working Hours", isWeekly: false);
+                normalizedProposedValue = ContractWorkingTimeHelper.FormatMinutesAsHours(candidateDailyMinutes);
+                hasDailyProposed = true;
+            }
+            else if (string.Equals(cleanField, "MaxWeeklyWorkingHours", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(cleanField, "max_weekly_working_hours", StringComparison.OrdinalIgnoreCase))
+            {
+                cleanField = "MaxWeeklyWorkingHours";
+                candidateWeeklyMinutes = ContractWorkingTimeHelper.ParseHoursToMinutes(normalizedProposedValue, "Maximum Weekly Working Hours", isWeekly: true);
+                normalizedProposedValue = ContractWorkingTimeHelper.FormatMinutesAsHours(candidateWeeklyMinutes);
+                hasWeeklyProposed = true;
+            }
 
             string? originalValue = cleanField.ToLowerInvariant() switch
             {
@@ -351,18 +389,31 @@ public class StaffEmploymentContractService(
                 "employeeposition" or "position" => contract.EmployeePositionSnapshot,
                 "contractterms" or "terms" => contract.ContractTerms,
                 "hourlyrate" => contract.HourlyRate % 1 == 0 ? contract.HourlyRate.ToString("0") : contract.HourlyRate.ToString("0.##"),
+                "maxdailyworkinghours" => ContractWorkingTimeHelper.FormatMinutesAsHours(contract.MaxDailyWorkingMinutes),
+                "maxweeklyworkinghours" => ContractWorkingTimeHelper.FormatMinutesAsHours(contract.MaxWeeklyWorkingMinutes),
                 _ => null
             };
 
             changeRequest.ContractChangeRequestItems.Add(new ContractChangeRequestItem
             {
                 FieldName = cleanField,
-                OriginalValue = originalValue != null ? JsonSerializer.Serialize(originalValue) : null,
-                ProposedValue = JsonSerializer.Serialize(item.ProposedValue.Trim()),
+                OriginalValue = !string.IsNullOrEmpty(originalValue) ? JsonSerializer.Serialize(originalValue) : null,
+                ProposedValue = JsonSerializer.Serialize(normalizedProposedValue),
                 Reason = item.Reason?.Trim(),
                 CreatedAt = now,
                 UpdatedAt = now
             });
+        }
+
+        if (hasDailyProposed || hasWeeklyProposed || candidateDailyMinutes.HasValue || candidateWeeklyMinutes.HasValue)
+        {
+            var workingTimeRules = await repository.GetWorkingTimeRulesAsync(cancellationToken);
+            var applicableRule = ContractWorkingTimeHelper.ResolveApplicableRule(workingTimeRules, effectiveStartDate);
+            ContractWorkingTimeHelper.ValidateContractWorkingTime(
+                candidateDailyMinutes,
+                candidateWeeklyMinutes,
+                applicableRule,
+                effectiveStartDate);
         }
 
         await repository.CreateChangeRequestAsync(changeRequest, contract.Status, cancellationToken);
@@ -611,7 +662,11 @@ public class StaffEmploymentContractService(
     {
         if (string.IsNullOrWhiteSpace(value)) return value;
         if (string.Equals(fieldName, "HourlyRate", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(fieldName, "hourly_rate", StringComparison.OrdinalIgnoreCase))
+            string.Equals(fieldName, "hourly_rate", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(fieldName, "MaxDailyWorkingHours", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(fieldName, "max_daily_working_hours", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(fieldName, "MaxWeeklyWorkingHours", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(fieldName, "max_weekly_working_hours", StringComparison.OrdinalIgnoreCase))
         {
             if (decimal.TryParse(value, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var d) ||
                 decimal.TryParse(value, out d))

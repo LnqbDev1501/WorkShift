@@ -32,8 +32,8 @@ public sealed class ShiftAssignmentService(IShiftAssignmentRepo repo, IScheduleW
                 throw new InvalidOperationException("Only active staff in an active STAFF role can be assigned.");
             if (!staff.EmployeeTypeId.HasValue || staff.EmployeeType?.Status != "ACTIVE")
                 throw new InvalidOperationException("Staff must have an active employee type.");
-            if (!await staffRepo.HasRegistrationContractAsync(staff.UserId, branchId, shiftId, DateTime.UtcNow, ct))
-                throw new InvalidOperationException("Cannot assign this employee: an accepted, ACTIVE employment contract at this branch must be effective now and cover the entire shift. Check the contract status, acceptance, start date, end date, and termination date.");
+            var registrationContract = await staffRepo.GetRegistrationContractAsync(staff.UserId, branchId, shiftId, DateTime.UtcNow, ct)
+                ?? throw new InvalidOperationException("Cannot assign this employee: an accepted, ACTIVE employment contract at this branch must be effective now and cover the entire shift. Check the contract status, acceptance, start date, end date, and termination date.");
             var requirement = shift.ShiftEmployeeRequirements.SingleOrDefault(r => r.EmployeeTypeId == staff.EmployeeTypeId)
                 ?? throw new InvalidOperationException("The shift does not require this employee type.");
             if (requirement.RequiredCount <= 0 || requirement.EmployeeType.Status != "ACTIVE")
@@ -53,7 +53,8 @@ public sealed class ShiftAssignmentService(IShiftAssignmentRepo repo, IScheduleW
                 throw new InvalidOperationException("Staff has an overlapping shift.");
             if (await repo.HasApprovedLeaveAsync(staff.UserId, shift.ScheduledStartAt, shift.ScheduledEndAt, ct))
                 throw new InvalidOperationException("Staff has approved leave during this shift.");
-            ValidateWorkingTime(shift, otherShifts, await repo.GetRulesAsync(ct));
+            var weekContracts = await repo.GetStaffSchedulingContractsAsync(staff.UserId, from, to.AddDays(-1), ct);
+            ValidateWorkingTime(shift, otherShifts, await repo.GetRulesAsync(ct), registrationContract, weekContracts);
 
             var now = DateTime.UtcNow;
             var assignment = existing ?? new ShiftAssignment

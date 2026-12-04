@@ -85,6 +85,33 @@ public sealed class StaffShiftRepo(AppDbContext context) : IStaffShiftRepo
             context.WorkShifts.Where(s => s.ShiftId == shiftId), context.EmploymentContracts,
             staffId, branchId, now).AnyAsync(ct);
 
+    public async Task<EmploymentContract?> GetRegistrationContractAsync(Guid staffId, int branchId, int shiftId,
+        DateTime now, CancellationToken ct)
+    {
+        var shift = await context.WorkShifts.AsNoTracking()
+            .Where(s => s.ShiftId == shiftId && s.ScheduleWeek.BranchId == branchId && s.ScheduledEndAt > s.ScheduledStartAt)
+            .Select(s => new { s.ScheduledStartAt, s.ScheduledEndAt })
+            .SingleOrDefaultAsync(ct);
+        if (shift == null) return null;
+
+        var startVnDate = DateOnly.FromDateTime(shift.ScheduledStartAt.AddHours(7));
+        var endVn = shift.ScheduledEndAt.AddHours(7);
+        var endVnDate = DateOnly.FromDateTime(endVn);
+        var endVnTime = TimeOnly.FromDateTime(endVn);
+
+        return await StaffShiftContractPolicy.ActiveContracts(context.EmploymentContracts, branchId, now)
+            .Where(c => c.UserId == staffId &&
+                c.StartDate <= startVnDate &&
+                (!c.EndDate.HasValue || endVnDate <= c.EndDate.Value ||
+                    (endVnDate == c.EndDate.Value.AddDays(1) && endVnTime == TimeOnly.MinValue)) &&
+                (!c.TerminationEffectiveAt.HasValue ||
+                    endVnDate < DateOnly.FromDateTime(c.TerminationEffectiveAt.Value) ||
+                    (endVnDate == DateOnly.FromDateTime(c.TerminationEffectiveAt.Value) && endVnTime == TimeOnly.MinValue)))
+            .AsNoTracking()
+            .OrderByDescending(c => c.ContractId)
+            .FirstOrDefaultAsync(ct);
+    }
+
     public Task<StaffShiftReadModel?> GetDetailAsync(int shiftId, Guid staffId, int branchId, CancellationToken ct) =>
         WithDetails(context.WorkShifts.Where(s => s.ShiftId == shiftId && s.ScheduleWeek.Status != "DRAFT" &&
             (s.ScheduleWeek.BranchId == branchId || s.ShiftAssignments.Any(a => a.UserId == staffId))), staffId)

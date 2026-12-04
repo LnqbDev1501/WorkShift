@@ -222,6 +222,95 @@ class StaffContractService {
     }
   }
 
+  /// Lấy danh sách phụ lục của hợp đồng (Contract Addendums)
+  Future<List<StaffContractAddendumModel>> getMyAddendums(int contractId) async {
+    try {
+      final response = await _apiClient.get(
+        '/api/staff/contracts/$contractId/addendums',
+      );
+      if (response.data != null && response.data is List) {
+        return (response.data as List)
+            .map(
+              (e) => StaffContractAddendumModel.fromJson(
+                e as Map<String, dynamic>,
+              ),
+            )
+            .toList();
+      }
+      return [];
+    } on DioException catch (e) {
+      throw _extractErrorMessage(e, 'Failed to load contract addendums');
+    } catch (e) {
+      throw e.toString();
+    }
+  }
+
+  /// Staff đồng ý phụ lục hợp đồng
+  Future<StaffContractAddendumModel> acceptAddendum(int addendumId) async {
+    try {
+      final response = await _apiClient.post(
+        '/api/staff/contract-addendums/$addendumId/accept',
+      );
+      if (response.data != null && response.data is Map<String, dynamic>) {
+        return StaffContractAddendumModel.fromJson(
+          response.data as Map<String, dynamic>,
+        );
+      }
+      throw 'No response received from server.';
+    } on DioException catch (e) {
+      throw _extractErrorMessage(e, 'Failed to accept contract addendum');
+    } catch (e) {
+      throw e.toString();
+    }
+  }
+
+  /// Staff từ chối phụ lục hợp đồng
+  Future<StaffContractAddendumModel> rejectAddendum(
+    int addendumId,
+    String reason,
+  ) async {
+    try {
+      final response = await _apiClient.post(
+        '/api/staff/contract-addendums/$addendumId/reject',
+        data: {'reason': reason},
+      );
+      if (response.data != null && response.data is Map<String, dynamic>) {
+        return StaffContractAddendumModel.fromJson(
+          response.data as Map<String, dynamic>,
+        );
+      }
+      throw 'No response received from server.';
+    } on DioException catch (e) {
+      throw _extractErrorMessage(e, 'Failed to reject contract addendum');
+    } catch (e) {
+      throw e.toString();
+    }
+  }
+
+  /// Tải bytes PDF phụ lục hợp đồng
+  Future<Uint8List> getAddendumPdfBytes(
+    int addendumId, {
+    bool isDownload = false,
+  }) async {
+    try {
+      final endpoint = isDownload
+          ? '/api/staff/contract-addendums/$addendumId/pdf/download'
+          : '/api/staff/contract-addendums/$addendumId/pdf';
+      final response = await _apiClient.dio.get<List<int>>(
+        endpoint,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      if (response.data != null) {
+        return Uint8List.fromList(response.data!);
+      }
+      throw 'Failed to read addendum PDF.';
+    } on DioException catch (e) {
+      throw _extractErrorMessage(e, 'Failed to load addendum PDF');
+    } catch (e) {
+      throw e.toString();
+    }
+  }
+
   String _extractErrorMessage(DioException e, String defaultMessage) {
     if (e.response?.data != null && e.response!.data is Map<String, dynamic>) {
       final data = e.response!.data as Map<String, dynamic>;

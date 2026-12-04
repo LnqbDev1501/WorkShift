@@ -71,4 +71,16 @@ public interface IRegionalMinimumWageRepo
     /// <param name="currentDate">Current business date.</param>
     /// <returns>True if successfully activated; false if already processed or invalid state.</returns>
     Task<bool> ActivateDueWageTransactionAsync(int newWageId, DateOnly currentDate);
+
+    Task<User?> GetManagerByIdAsync(Guid managerId, CancellationToken cancellationToken = default);
+    Task<List<Region>> GetAffectedRegionsByWageChainAsync(int wageId, CancellationToken cancellationToken = default);
+    Task<List<EmploymentContract>> GetEffectiveContractsForWageAsync(IReadOnlyCollection<int> regionIds, DateOnly effectiveDate, int? branchIdFilter = null, CancellationToken cancellationToken = default);
+    Task<Dictionary<int, decimal>> GetEffectiveAddendumRatesAsync(IReadOnlyCollection<int> contractIds, DateOnly effectiveDate, CancellationToken cancellationToken = default);
+    Task<Dictionary<int, decimal>> GetSalaryRatesAtDateAsync(IReadOnlyCollection<int> contractIds, DateOnly effectiveDate, CancellationToken cancellationToken = default);
+    Task<List<User>> GetActiveBranchManagersAsync(IReadOnlyCollection<int> branchIds, CancellationToken cancellationToken = default);
+    Task<bool> AddBranchWageNotificationIfAbsentAsync(WorkShiftManagement.DAL.Entities.Notification notification, IReadOnlyCollection<Guid> recipientUserIds, CancellationToken cancellationToken = default);
+    Task<Dictionary<int, List<Guid>>> GetPublishedWageNotifiedManagersByBranchAsync(int regionalMinimumWageId, CancellationToken cancellationToken = default);
+    Task<Dictionary<int, ContractAddendum>> GetAddendumsForWageAsync(IReadOnlyCollection<int> contractIds, int regionalMinimumWageId, CancellationToken cancellationToken = default);
+    Task<HashSet<int>> GetStatutorySalaryContractIdsForWageAsync(IReadOnlyCollection<int> contractIds, int regionalMinimumWageId, CancellationToken cancellationToken = default);
+    Task<int> CancelPendingOrScheduledAddendumsForWageAsync(int regionalMinimumWageId, Guid callerId, DateTime cancelledAtUtc, CancellationToken cancellationToken = default);
 }

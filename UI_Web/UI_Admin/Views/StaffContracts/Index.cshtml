@@ -61,6 +61,7 @@
                 <select name="status" class="w-full px-3 py-2 text-xs bg-gray-50 border border-gray-200 rounded-xl focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all outline-none">
                     <option value="">All Statuses</option>
                     <option value="PENDING_STAFF" selected="@(Model.StatusFilter == "PENDING_STAFF")">Pending My Acceptance</option>
+                    <option value="PENDING_MANAGER_APPROVAL" selected="@(Model.StatusFilter == "PENDING_MANAGER_APPROVAL")">Pending Manager Approval</option>
                     <option value="ACTIVE" selected="@(Model.StatusFilter == "ACTIVE")">Active</option>
                     <option value="SCHEDULED" selected="@(Model.StatusFilter == "SCHEDULED")">Scheduled</option>
                     <option value="EXPIRED" selected="@(Model.StatusFilter == "EXPIRED")">Expired</option>
@@ -140,6 +141,11 @@
                                         case "PENDING_STAFF":
                                             <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
                                                 <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>Pending Acceptance
+                                            </span>
+                                            break;
+                                        case "PENDING_MANAGER_APPROVAL":
+                                            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                                <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>Pending Manager Approval
                                             </span>
                                             break;
                                         case "SCHEDULED":

@@ -18,6 +18,10 @@ public class StaffSalaryHistoryDto
     public DateOnly? EffectiveTo { get; set; }
     public string Status { get; set; } = string.Empty;
     public string? Reason { get; set; }
+    public int? RegionalMinimumWageId { get; set; }
+    public int? ContractAddendumId { get; set; }
+    public int? SalaryChangeRequestId { get; set; }
+    public string SourceType { get; set; } = string.Empty;
     public Guid CreatedBy { get; set; }
     public DateTime CreatedAt { get; set; }
 }

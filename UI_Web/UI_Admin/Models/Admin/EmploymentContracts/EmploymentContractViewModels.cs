@@ -17,6 +17,8 @@ public class EmploymentContractListItemViewModel
     public DateOnly StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
     public decimal HourlyRate { get; set; }
+    public decimal? MaxDailyWorkingHours { get; set; }
+    public decimal? MaxWeeklyWorkingHours { get; set; }
     public string Status { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
     public bool HasPdf { get; set; }
@@ -34,6 +36,8 @@ public class EmploymentContractDetailViewModel
     public DateOnly StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
     public decimal HourlyRate { get; set; }
+    public decimal? MaxDailyWorkingHours { get; set; }
+    public decimal? MaxWeeklyWorkingHours { get; set; }
     public string? ContractTerms { get; set; }
     public int? ReplacesContractId { get; set; }
 

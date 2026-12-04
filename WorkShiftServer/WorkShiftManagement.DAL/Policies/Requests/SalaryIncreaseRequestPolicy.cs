@@ -56,9 +56,10 @@ public static class SalaryIncreaseRequestPolicy
             || request.User.Role.Status != "ACTIVE" || request.User.BranchId != request.BranchId || request.Branch.Status != "ACTIVE")
             throw new InvalidOperationException("Contract, staff member, or salary increase request detail is invalid.");
         ValidateRate(d.CurrentHourlyRate, d.ProposedHourlyRate);
-        var current = salaries.Where(s => s.UserId == request.UserId
+        var rawCurrent = salaries.Where(s => s.UserId == request.UserId
             && s.Status is "ACTIVE" or "INACTIVE" or "SCHEDULED"
             && s.EffectiveFrom <= today && (!s.EffectiveTo.HasValue || s.EffectiveTo >= today)).ToList();
+        var current = StaffSalaryHistoryTimeline.FilterAuthoritativeForDate(rawCurrent);
         if (current.Count != 1)
             throw new InvalidOperationException("Exactly one current active salary rate is required before reviewing salary increase request.");
         if (current[0].ContractId != d.CurrentContractId || current[0].HourlyRate != d.CurrentHourlyRate)

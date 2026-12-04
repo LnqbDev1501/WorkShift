@@ -33,12 +33,32 @@ public sealed class PayrollCalculationRepo(AppDbContext db) : IPayrollCalculatio
             .Where(a => a.Shift.ScheduleWeekId == period.ScheduleWeekId
                 && a.Status != "CANCELLED" && a.Shift.Status != "CANCELLED").AsSplitQuery().ToListAsync(ct);
         var ids = timesheets.Select(t => t.UserId).Union(assignments.Select(a => a.UserId)).ToList();
+        var rawSalaries = await db.StaffSalaryHistories.AsNoTracking()
+            .Include(s => s.Contract)
+            .Include(s => s.ContractAddendum)
+            .Where(s => ids.Contains(s.UserId) && s.EffectiveFrom <= period.EndDate
+                && (s.EffectiveTo == null || s.EffectiveTo >= period.StartDate))
+            .ToListAsync(ct);
+
+        var salaryIdStrings = rawSalaries.Select(s => s.SalaryHistoryId.ToString()).ToList();
+        var cancelledSalaryIds = salaryIdStrings.Count == 0
+            ? new HashSet<int>()
+            : (await db.AuditLogs.AsNoTracking()
+                .Where(a => a.TableName == "staff_salary_history"
+                         && salaryIdStrings.Contains(a.RecordId)
+                         && (a.Action == "CANCEL_SCHEDULED_BELOW_MIN_WAGE"
+                             || a.Action == "SUPERSEDE_SCHEDULED_BY_MIN_WAGE"
+                             || a.Action == "CANCEL_SCHEDULED_ADDENDUM_SALARY"))
+                .Select(a => a.RecordId)
+                .ToListAsync(ct))
+                .Select(r => int.TryParse(r, out var id) ? id : 0)
+                .Where(id => id > 0)
+                .ToHashSet();
+
         return new PayrollCalculationInputs
         {
             Period = period, EmployeeIds = ids, Timesheets = timesheets, Assignments = assignments,
-            Salaries = await db.StaffSalaryHistories.AsNoTracking().Include(s => s.Contract)
-                .Where(s => ids.Contains(s.UserId) && s.EffectiveFrom <= period.EndDate
-                    && (s.EffectiveTo == null || s.EffectiveTo >= period.StartDate)).ToListAsync(ct),
+            Salaries = rawSalaries.Where(s => !cancelledSalaryIds.Contains(s.SalaryHistoryId)).ToList(),
             Adjustments = await db.EmployeeRewardsPenalties.AsNoTracking()
                 .Where(a => a.PayrollPeriodId == period.PayrollPeriodId && !a.IsDeleted).ToListAsync(ct),
             Holidays = await db.PublicHolidayConfigs.AsNoTracking().Where(h => h.IsActive

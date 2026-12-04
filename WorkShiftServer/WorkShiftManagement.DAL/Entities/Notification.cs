@@ -35,9 +35,17 @@ public partial class Notification
 
     public short? TerminationNoticeNo { get; set; }
 
+    public int? RegionalMinimumWageId { get; set; }
+
+    public int? AddendumId { get; set; }
+
+    public virtual ContractAddendum? Addendum { get; set; }
+
     public virtual EmploymentContract? Contract { get; set; }
 
     public virtual User CreatedByNavigation { get; set; } = null!;
+
+    public virtual RegionalMinimumWage? RegionalMinimumWage { get; set; }
 
     public virtual Branch? TargetBranch { get; set; }
 

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 
 namespace WorkShiftManagement.DAL.Entities;
@@ -54,6 +54,12 @@ public partial class User
     public virtual ICollection<AuditLog> AuditLogs { get; set; } = new List<AuditLog>();
 
     public virtual Branch? Branch { get; set; }
+
+    public virtual ICollection<ContractAddendum> ContractAddendumApprovedByNavigations { get; set; } = new List<ContractAddendum>();
+
+    public virtual ICollection<ContractAddendum> ContractAddendumCancelledByNavigations { get; set; } = new List<ContractAddendum>();
+
+    public virtual ICollection<ContractAddendum> ContractAddendumCreatedByNavigations { get; set; } = new List<ContractAddendum>();
 
     public virtual ICollection<ContractChangeRequest> ContractChangeRequestRequestedByNavigations { get; set; } = new List<ContractChangeRequest>();
 

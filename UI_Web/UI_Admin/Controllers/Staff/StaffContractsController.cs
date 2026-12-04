@@ -52,6 +52,7 @@ public class StaffContractsController(StaffContractApiService api) : Controller
             detail.ChangeRequests = await api.GetMyContractChangeRequestsAsync(id, ct);
             detail.ChangeRequestForm = new SubmitStaffContractChangeRequestViewModel { ContractId = id };
             try { detail.PositionOptions = await api.GetActivePositionOptionsAsync(ct); } catch { detail.PositionOptions = []; }
+            try { detail.Addendums = await api.GetMyAddendumsAsync(id, ct); } catch { detail.Addendums = []; }
             return View(detail);
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
@@ -162,5 +163,50 @@ public class StaffContractsController(StaffContractApiService api) : Controller
         }
 
         return RedirectToAction(nameof(Details), new { id });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> AcceptAddendum(int addendumId, int contractId, CancellationToken ct = default)
+    {
+        try
+        {
+            var res = await api.AcceptAddendumAsync(addendumId, ct);
+            TempData["SuccessMessage"] = $"Addendum {res.AddendumNumber} accepted. Waiting for manager approval.";
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = $"Unable to accept addendum: {ex.Message}";
+        }
+        return RedirectToAction(nameof(Details), new { id = contractId });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> RejectAddendum(int addendumId, int contractId, string reason, CancellationToken ct = default)
+    {
+        try
+        {
+            var res = await api.RejectAddendumAsync(addendumId, reason, ct);
+            TempData["SuccessMessage"] = $"Addendum {res.AddendumNumber} rejected.";
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = $"Unable to reject addendum: {ex.Message}";
+        }
+        return RedirectToAction(nameof(Details), new { id = contractId });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> AddendumPdf(int addendumId, int contractId, CancellationToken ct = default)
+    {
+        try
+        {
+            var res = await api.GetAddendumPdfAsync(addendumId, isDownload: false, ct);
+            return File(res.Bytes, res.ContentType);
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(Details), new { id = contractId });
+        }
     }
 }

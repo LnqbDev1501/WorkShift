@@ -24,6 +24,11 @@ public class ManagerContractChangeRequestResponse
     public DateOnly? CurrentStartDate { get; set; }
     public DateOnly? CurrentEndDate { get; set; }
     public decimal? CurrentHourlyRate { get; set; }
+    public decimal? CurrentMaxDailyWorkingHours { get; set; }
+    public decimal? CurrentMaxWeeklyWorkingHours { get; set; }
+    public decimal? ApplicableMaxDailyHours { get; set; }
+    public decimal? ApplicableMaxWeeklyHours { get; set; }
+    public string? ApplicableWorkingTimeRuleName { get; set; }
     public string? CurrentEmployeePosition { get; set; }
     public string? CurrentContractTerms { get; set; }
     public string? BranchName { get; set; }

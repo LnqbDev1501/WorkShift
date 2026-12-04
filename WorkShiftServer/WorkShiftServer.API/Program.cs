@@ -259,6 +259,13 @@ builder.Services.AddSingleton<WorkShiftManagement.BLL.Interfaces.Manager.IContra
     WorkShiftManagement.BLL.Services.Manager.ContractPdfGenerator>();
 builder.Services.AddScoped<WorkShiftManagement.BLL.Interfaces.Staff.IStaffEmploymentContractService,
     WorkShiftManagement.BLL.Services.Staff.StaffEmploymentContractService>();
+builder.Services.AddScoped<IContractAddendumRepo, ContractAddendumRepo>();
+builder.Services.AddScoped<WorkShiftManagement.BLL.Interfaces.Manager.IManagerContractAddendumService,
+    WorkShiftManagement.BLL.Services.Manager.ManagerContractAddendumService>();
+builder.Services.AddSingleton<WorkShiftManagement.BLL.Interfaces.Manager.IContractAddendumPdfGenerator,
+    WorkShiftManagement.BLL.Services.Manager.ContractAddendumPdfGenerator>();
+builder.Services.AddScoped<WorkShiftManagement.BLL.Interfaces.Staff.IStaffContractAddendumService,
+    WorkShiftManagement.BLL.Services.Staff.StaffContractAddendumService>();
 builder.Services.AddScoped<IBranchRepo, BranchRepo>();
 builder.Services.AddScoped<IBranchService, BranchService>();
 builder.Services.AddScoped<ICategoryRepo, CategoryRepo>();
@@ -438,6 +445,18 @@ try
         .AddOrUpdate<WorkShiftManagement.BLL.Interfaces.Staff.IStaffEmploymentContractService>(
             "overdue-contracts-cancellation",
             service => service.CancelOverduePendingContractsAsync(CancellationToken.None),
+            "*/15 * * * *");
+
+    app.Services.GetRequiredService<IRecurringJobManager>()
+        .AddOrUpdate<IRegionalMinimumWageService>(
+            "regional-minimum-wage-activation",
+            service => service.ActivateDueWagesAsync(),
+            "*/15 * * * *");
+
+    app.Services.GetRequiredService<IRecurringJobManager>()
+        .AddOrUpdate<IManagerContractAddendumService>(
+            "contract-addendum-activation",
+            service => service.ActivateDueAddendumsAsync(CancellationToken.None),
             "*/15 * * * *");
 
     app.Services.GetRequiredService<IRecurringJobManager>()

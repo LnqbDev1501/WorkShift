@@ -36,13 +36,21 @@ public partial class StaffSalaryHistory
     /// </summary>
     public int? SalaryChangeRequestId { get; set; }
 
+    public int? ContractAddendumId { get; set; }
+
+    public int? RegionalMinimumWageId { get; set; }
+
     public virtual EmploymentContract Contract { get; set; } = null!;
+
+    public virtual ContractAddendum? ContractAddendum { get; set; }
 
     public virtual User CreatedByNavigation { get; set; } = null!;
 
     public virtual ICollection<PayrollDetail> PayrollDetails { get; set; } = new List<PayrollDetail>();
 
     public virtual ICollection<Payroll> Payrolls { get; set; } = new List<Payroll>();
+
+    public virtual RegionalMinimumWage? RegionalMinimumWage { get; set; }
 
     public virtual SalaryChangeRequest? SalaryChangeRequest { get; set; }
 

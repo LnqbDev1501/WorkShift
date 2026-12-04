@@ -555,8 +555,19 @@
                                             </div>
                                             <div>
                                                 <div class="font-semibold text-slate-900">@p.EmployeeFullName</div>
+                                                @{
+                                                    var workRates = p.Details?
+                                                        .Where(d => d.Type == "WORK" && d.Rate.HasValue)
+                                                        .Select(d => d.Rate!.Value)
+                                                        .Distinct()
+                                                        .OrderBy(r => r)
+                                                        .ToList() ?? [];
+                                                    var rateLabel = workRates.Count > 1
+                                                        ? $"{string.Join(" → ", workRates.Select(r => D.Money(r)))}/h (Multi-rate)"
+                                                        : $"{D.Money(workRates.Count == 1 ? workRates[0] : p.HourlyRate)}/h";
+                                                }
                                                 <div class="text-xs text-slate-400 mt-0.5">
-                                                    @(p.EmployeePosition ?? "Employee") • @D.Money(p.HourlyRate)/h • Payroll #@p.PayrollId · V@(p.VersionNo)
+                                                    @(p.EmployeePosition ?? "Employee") • @rateLabel • Payroll #@p.PayrollId · V@(p.VersionNo)
                                                 </div>
                                             </div>
                                         </div>

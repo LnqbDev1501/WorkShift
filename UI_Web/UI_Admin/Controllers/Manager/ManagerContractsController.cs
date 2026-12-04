@@ -63,6 +63,19 @@ public class ManagerContractsController(ManagerContractApiService api, IMemoryCa
             // Dropdown error should not prevent displaying existing contracts
         }
 
+        try
+        {
+            model.RegionalWageOptions = await api.GetRegionalWageOptionsAsync(cancellationToken);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            return await ExpiredAsync();
+        }
+        catch
+        {
+            // Wage options failure should not block rendering contract list
+        }
+
         return View(model);
     }
 
@@ -101,6 +114,19 @@ public class ManagerContractsController(ManagerContractApiService api, IMemoryCa
             {
                 contract.HistoryLoadFailed = true;
                 contract.HistoryErrorMessage = "Connection error loading contract history: " + ex.Message;
+            }
+
+            try
+            {
+                contract.Addendums = await api.GetAddendumsByContractAsync(id, cancellationToken);
+                if (string.Equals(contract.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+                {
+                    contract.RegionalWageOptions = await api.GetRegionalWageOptionsAsync(cancellationToken);
+                }
+            }
+            catch
+            {
+                contract.Addendums = [];
             }
 
             return View(contract);
@@ -149,6 +175,33 @@ public class ManagerContractsController(ManagerContractApiService api, IMemoryCa
         {
             var wage = await api.GetBranchMinimumWageAsync(cancellationToken);
             return Json(new { minimumWage = wage });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { message = ex.Message });
+        }
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> ApplicableWorkingTimeRule([FromQuery] DateOnly? startDate, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var rule = await api.GetApplicableWorkingTimeRuleAsync(startDate, cancellationToken);
+            if (rule == null)
+            {
+                return NotFound(new { message = "No applicable working time rule was found for the selected start date." });
+            }
+            return Json(new
+            {
+                workingTimeRuleId = rule.WorkingTimeRuleId,
+                ruleName = rule.RuleName,
+                maxDailyHours = rule.MaxDailyHours,
+                maxWeeklyHours = rule.MaxWeeklyHours,
+                status = rule.Status,
+                effectiveFrom = rule.EffectiveFrom?.ToString("yyyy-MM-dd"),
+                effectiveTo = rule.EffectiveTo?.ToString("yyyy-MM-dd")
+            });
         }
         catch (Exception ex)
         {
@@ -248,9 +301,21 @@ public class ManagerContractsController(ManagerContractApiService api, IMemoryCa
                 StartDate = contract.StartDate,
                 EndDate = contract.EndDate,
                 EmployeePosition = contract.EmployeePosition,
+                MaxDailyWorkingHours = contract.MaxDailyWorkingHours,
+                MaxWeeklyWorkingHours = contract.MaxWeeklyWorkingHours,
                 ContractTerms = contract.ContractTerms,
                 PositionOptions = await api.GetActivePositionOptionsAsync(cancellationToken)
             };
+
+            var rule = await api.GetApplicableWorkingTimeRuleAsync(contract.StartDate, cancellationToken);
+            if (rule != null)
+            {
+                model.ApplicableRuleName = rule.RuleName;
+                model.ApplicableRuleStatus = rule.Status;
+                model.ApplicableRuleEffectiveFrom = rule.EffectiveFrom;
+                model.ApplicableRuleMaxDailyHours = rule.MaxDailyHours;
+                model.ApplicableRuleMaxWeeklyHours = rule.MaxWeeklyHours;
+            }
 
             return View(model);
         }
@@ -569,6 +634,52 @@ public class ManagerContractsController(ManagerContractApiService api, IMemoryCa
         }
     }
 
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Approve(int id, CancellationToken cancellationToken = default)
+    {
+        if (id <= 0) return RedirectToAction(nameof(Index));
+        try
+        {
+            var updated = await api.ApproveContractAsync(id, cancellationToken);
+            TempData["SuccessMessage"] = $"Contract {updated.ContractNumber} has been approved and is now {updated.Status}.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Unauthorized) return await ExpiredAsync();
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(Details), new { id });
+        }
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReturnToDraft(int id, string? reason = null, CancellationToken cancellationToken = default)
+    {
+        if (id <= 0) return RedirectToAction(nameof(Index));
+        try
+        {
+            await api.ReturnToDraftAsync(id, reason, cancellationToken);
+            TempData["SuccessMessage"] = "The contract has been returned to DRAFT. Please update and resend it to the staff member for confirmation.";
+            return RedirectToAction(nameof(Edit), new { id });
+        }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Unauthorized) return await ExpiredAsync();
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(Details), new { id });
+        }
+    }
+
     [HttpGet]
     public async Task<IActionResult> Pdf(int id, CancellationToken cancellationToken = default)
     {
@@ -730,6 +841,16 @@ public class ManagerContractsController(ManagerContractApiService api, IMemoryCa
             model.CurrentHourlyRate = existing.HourlyRate;
             model.Status = existing.Status;
             model.PositionOptions = await api.GetActivePositionOptionsAsync(ct);
+
+            var rule = await api.GetApplicableWorkingTimeRuleAsync(model.StartDate ?? existing.StartDate, ct);
+            if (rule != null)
+            {
+                model.ApplicableRuleName = rule.RuleName;
+                model.ApplicableRuleStatus = rule.Status;
+                model.ApplicableRuleEffectiveFrom = rule.EffectiveFrom;
+                model.ApplicableRuleMaxDailyHours = rule.MaxDailyHours;
+                model.ApplicableRuleMaxWeeklyHours = rule.MaxWeeklyHours;
+            }
         }
         catch
         {
@@ -795,6 +916,23 @@ public class ManagerContractsController(ManagerContractApiService api, IMemoryCa
             model.RegionalMinimumWage = 0m;
         }
 
+        try
+        {
+            var rule = await api.GetApplicableWorkingTimeRuleAsync(model.StartDate, ct);
+            if (rule != null)
+            {
+                model.ApplicableRuleName = rule.RuleName;
+                model.ApplicableRuleStatus = rule.Status;
+                model.ApplicableRuleEffectiveFrom = rule.EffectiveFrom;
+                model.ApplicableRuleMaxDailyHours = rule.MaxDailyHours;
+                model.ApplicableRuleMaxWeeklyHours = rule.MaxWeeklyHours;
+            }
+        }
+        catch
+        {
+            // Ignore rule enrichment failure on initial GET
+        }
+
         return View("Create", model);
     }
 
@@ -802,5 +940,350 @@ public class ManagerContractsController(ManagerContractApiService api, IMemoryCa
     {
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return RedirectToAction("Login", "Auth", new { returnUrl = Url.Action(nameof(Index), "ManagerContracts") });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> PreviewMinWageAddendum(int contractId, int regionalMinimumWageId, DateOnly? effectiveFrom, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var preview = await api.PreviewMinWageAddendumAsync(contractId, regionalMinimumWageId, effectiveFrom, cancellationToken);
+            return Json(preview);
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreateAddendum(int contractId, CreateContractAddendumInputModel model, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var created = await api.CreateAddendumDraftAsync(contractId, model, cancellationToken);
+            TempData["SuccessMessage"] = $"Addendum draft {created.AddendumNumber} created.";
+        }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Unauthorized) return await ExpiredAsync();
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Details), new { id = contractId });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> UpdateAddendum(int addendumId, int contractId, UpdateContractAddendumInputModel model, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var updated = await api.UpdateAddendumDraftAsync(addendumId, model, cancellationToken);
+            TempData["SuccessMessage"] = $"Addendum draft {updated.AddendumNumber} updated.";
+        }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Unauthorized) return await ExpiredAsync();
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Details), new { id = contractId });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> SendAddendum(int addendumId, int contractId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var sent = await api.SendAddendumAsync(addendumId, cancellationToken);
+            TempData["SuccessMessage"] = $"Addendum {sent.AddendumNumber} sent to staff.";
+        }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Unauthorized) return await ExpiredAsync();
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Details), new { id = contractId });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ApproveAddendum(int addendumId, int contractId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var approved = await api.ApproveAddendumAsync(addendumId, cancellationToken);
+            TempData["SuccessMessage"] = $"Addendum {approved.AddendumNumber} approved ({approved.Status}).";
+        }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Unauthorized) return await ExpiredAsync();
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Details), new { id = contractId });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReturnAddendumToDraft(int addendumId, int contractId, string? reason = null, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var updated = await api.ReturnAddendumToDraftAsync(addendumId, reason, cancellationToken);
+            TempData["SuccessMessage"] = $"Addendum {updated.AddendumNumber} returned to DRAFT.";
+        }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Unauthorized) return await ExpiredAsync();
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Details), new { id = contractId });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> CancelAddendum(int addendumId, int contractId, string reason, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var cancelled = await api.CancelAddendumAsync(addendumId, reason, cancellationToken);
+            TempData["SuccessMessage"] = $"Addendum {cancelled.AddendumNumber} cancelled.";
+        }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Unauthorized) return await ExpiredAsync();
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(Details), new { id = contractId });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> AddendumPdf(int addendumId, int contractId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var res = await api.GetAddendumPdfAsync(addendumId, isDownload: false, cancellationToken);
+            return File(res.Bytes, res.ContentType);
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(Details), new { id = contractId });
+        }
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> DownloadAddendumPdf(int addendumId, int contractId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var res = await api.GetAddendumPdfAsync(addendumId, isDownload: true, cancellationToken);
+            return File(res.Bytes, res.ContentType, res.FileName);
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(Details), new { id = contractId });
+        }
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> WageImpact(int wageId, bool showCaseA = false, CancellationToken cancellationToken = default)
+    {
+        if (wageId <= 0) return RedirectToAction(nameof(Index));
+        try
+        {
+            var impact = await api.GetWageImpactAsync(wageId, cancellationToken);
+            ViewBag.ShowCaseA = showCaseA;
+            if (TempData["BulkOperationResultJson"] is string resultJson && !string.IsNullOrWhiteSpace(resultJson))
+            {
+                try
+                {
+                    ViewBag.BulkResult = System.Text.Json.JsonSerializer.Deserialize<BulkAddendumUiResultViewModel>(resultJson);
+                }
+                catch
+                {
+                    // Ignore malformed TempData payload
+                }
+            }
+            return View(impact);
+        }
+        catch (HttpRequestException ex)
+        {
+            if (ex.StatusCode == HttpStatusCode.Unauthorized) return await ExpiredAsync();
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(Index));
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+            return RedirectToAction(nameof(Index));
+        }
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> BulkCreateAddendums(
+        int wageId,
+        List<int> contractIds,
+        DateOnly? effectiveFrom,
+        string reason,
+        string? terms,
+        CancellationToken cancellationToken = default)
+    {
+        if (wageId <= 0) return RedirectToAction(nameof(Index));
+        if (contractIds == null || contractIds.Count == 0)
+        {
+            TempData["ErrorMessage"] = "Please select at least one eligible contract.";
+            return RedirectToAction(nameof(WageImpact), new { wageId });
+        }
+
+        try
+        {
+            var res = await api.BulkCreateAddendumsAsync(wageId, contractIds, effectiveFrom, reason, terms, cancellationToken);
+            StoreBulkResultTempData("Bulk Create", res);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            return await ExpiredAsync();
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(WageImpact), new { wageId });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> BulkSendAddendums(
+        int wageId,
+        List<int> addendumIds,
+        CancellationToken cancellationToken = default)
+    {
+        return await RunBulkAddendumActionAsync(wageId, addendumIds, "Bulk Send",
+            ids => api.BulkSendAddendumsAsync(ids, cancellationToken));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> BulkApproveAddendums(
+        int wageId,
+        List<int> addendumIds,
+        CancellationToken cancellationToken = default)
+    {
+        return await RunBulkAddendumActionAsync(wageId, addendumIds, "Bulk Approve",
+            ids => api.BulkApproveAddendumsAsync(ids, cancellationToken));
+    }
+
+    private async Task<IActionResult> RunBulkAddendumActionAsync(
+        int wageId,
+        List<int>? addendumIds,
+        string label,
+        Func<IReadOnlyCollection<int>, Task<BulkAddendumOperationResponseViewModel>> executor)
+    {
+        if (wageId <= 0) return RedirectToAction(nameof(Index));
+        if (addendumIds == null || addendumIds.Count == 0)
+        {
+            TempData["ErrorMessage"] = "Please select at least one addendum.";
+            return RedirectToAction(nameof(WageImpact), new { wageId });
+        }
+
+        try
+        {
+            var res = await executor(addendumIds);
+            StoreBulkResultTempData(label, res);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            return await ExpiredAsync();
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = ex.Message;
+        }
+        return RedirectToAction(nameof(WageImpact), new { wageId });
+    }
+
+    private void StoreBulkResultTempData(string actionName, BulkAddendumOperationResponseViewModel res)
+    {
+        TempData["BulkOperationResultJson"] = System.Text.Json.JsonSerializer.Serialize(new BulkAddendumUiResultViewModel
+        {
+            ActionName = actionName,
+            Result = res
+        });
+
+        var failedOrSkipped = res.FailedCount + res.SkippedCount;
+
+        if (res.SucceededCount > 0 && failedOrSkipped == 0)
+        {
+            var (successTitle, successMessage) = actionName switch
+            {
+                "Bulk Create" => (
+                    "Addendums created successfully.",
+                    $"{res.SucceededCount} contract addendums have been created."
+                ),
+                "Bulk Send" => (
+                    "Addendums sent successfully.",
+                    $"{res.SucceededCount} contract addendums have been sent to staff."
+                ),
+                "Bulk Approve" => (
+                    "Addendums approved successfully.",
+                    $"{res.SucceededCount} contract addendums have been approved."
+                ),
+                _ => (
+                    "Operation completed successfully.",
+                    $"{res.SucceededCount} item(s) have been processed."
+                )
+            };
+
+            TempData["SuccessTitle"] = successTitle;
+            TempData["SuccessMessage"] = successMessage;
+        }
+        else if (res.SucceededCount > 0)
+        {
+            var actionTitle = actionName switch
+            {
+                "Bulk Create" => "Create Addendums",
+                "Bulk Send" => "Send Addendums",
+                "Bulk Approve" => "Approve Addendums",
+                _ => actionName
+            };
+            TempData["WarningTitle"] = $"{actionTitle} — Partial Success";
+            TempData["WarningMessage"] = $"{res.SucceededCount} succeeded, {res.SkippedCount} skipped, and {res.FailedCount} failed out of {res.RequestedCount} selected.";
+        }
+        else
+        {
+            var actionTitle = actionName switch
+            {
+                "Bulk Create" => "Create Addendums",
+                "Bulk Send" => "Send Addendums",
+                "Bulk Approve" => "Approve Addendums",
+                _ => actionName
+            };
+            TempData["ErrorTitle"] = $"{actionTitle} Failed";
+            TempData["ErrorMessage"] = res.RequestedCount > 0
+                ? $"No addendums were processed ({res.SkippedCount} skipped, {res.FailedCount} failed)."
+                : "No addendums were processed.";
+        }
     }
 }

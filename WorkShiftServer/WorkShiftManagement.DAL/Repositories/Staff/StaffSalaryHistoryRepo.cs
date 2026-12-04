@@ -24,8 +24,10 @@ public class StaffSalaryHistoryRepo : IStaffSalaryHistoryRepo
         return await _context.StaffSalaryHistories
             .AsNoTracking()
             .Include(s => s.Contract)
+            .Include(s => s.ContractAddendum)
             .Where(s => s.UserId == userId &&
                         s.Status != "SCHEDULED" &&
+                        !(s.Status == "INACTIVE" && s.ContractAddendum != null && s.ContractAddendum.Status == "CANCELLED") &&
                         s.EffectiveFrom <= workDate &&
                         (s.EffectiveTo == null || s.EffectiveTo >= workDate))
             .OrderByDescending(s => s.EffectiveFrom)

@@ -14,5 +14,7 @@ public record ContractStaffOptionResponse(
     string? CurrentStatus = null,
     int? DaysUntilExpiration = null,
     string? ExpirationCategory = null,
-    string? CurrentContractTerms = null
+    string? CurrentContractTerms = null,
+    decimal? CurrentMaxDailyWorkingHours = null,
+    decimal? CurrentMaxWeeklyWorkingHours = null
 );

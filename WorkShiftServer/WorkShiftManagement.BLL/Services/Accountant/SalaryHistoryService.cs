@@ -163,6 +163,14 @@ public sealed class SalaryHistoryService : ISalaryHistoryService
             Status = history.Status,
             Reason = history.Reason,
             SalaryIncreaseRequestId = history.SalaryIncreaseRequestId,
+            SalaryChangeRequestId = history.SalaryChangeRequestId,
+            RegionalMinimumWageId = history.RegionalMinimumWageId,
+            ContractAddendumId = history.ContractAddendumId,
+            SourceType = history.ChangeType == "INITIAL"
+                ? "INITIAL_CONTRACT"
+                : history.RegionalMinimumWageId.HasValue
+                    ? "STATUTORY_MINIMUM_WAGE"
+                    : "SALARY_INCREASE_REQUEST",
             CreatedBy = history.CreatedBy,
             CreatedByFullName = history.CreatedByNavigation.FullName,
             CreatedAt = history.CreatedAt,

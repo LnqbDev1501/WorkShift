@@ -31,21 +31,157 @@ internal static class ShiftAssignmentRules
     internal static DateOnly StartOfWeek(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
     internal static DateTime ToUtc(DateOnly date) => DateTime.SpecifyKind(date.ToDateTime(TimeOnly.MinValue).AddHours(-7), DateTimeKind.Utc);
 
-    internal static void ValidateWorkingTime(WorkShift candidate, List<WorkShift> others, List<WorkingTimeRule> rules)
+    internal static void ValidateWorkingTime(
+        WorkShift candidate,
+        List<WorkShift> others,
+        List<WorkingTimeRule> rules,
+        EmploymentContract? activeContract = null,
+        IReadOnlyList<EmploymentContract>? weekContracts = null)
     {
+        EnsureConsistentWorkingMinutes(activeContract);
+
         var first = DateOnly.FromDateTime(candidate.ScheduledStartAt.AddHours(7));
         var last = DateOnly.FromDateTime(candidate.ScheduledEndAt.AddTicks(-1).AddHours(7));
         var all = others.Append(candidate).ToList();
+
+        // 1. Validate daily limits across every Vietnam calendar day spanned by the candidate shift
         for (var day = first; day <= last; day = day.AddDays(1))
         {
             var rule = WorkingTimeRuleLifecycle.SelectApplicable(rules, day)
                 ?? throw new InvalidOperationException($"No working time rule applies on {day:yyyy-MM-dd}.");
+            var contract = ResolveContractForDate(day, activeContract, weekContracts, requireOnMissing: false);
+            var effectiveDaily = contract?.MaxDailyWorkingMinutes is int cDaily
+                ? Math.Min(rule.MaxDailyMinutes, cDaily)
+                : rule.MaxDailyMinutes;
+
             var dayStart = ToUtc(day);
-            var weekStart = ToUtc(StartOfWeek(day));
-            if (all.Sum(s => MinutesWithin(s, dayStart, dayStart.AddDays(1))) > rule.MaxDailyMinutes + 0.000001)
-                throw new InvalidOperationException($"The assignment exceeds the daily working time limit on {day:yyyy-MM-dd}.");
-            if (all.Sum(s => MinutesWithin(s, weekStart, weekStart.AddDays(7))) > rule.MaxWeeklyMinutes + 0.000001)
-                throw new InvalidOperationException("The assignment exceeds the weekly working time limit.");
+            var dailyMinutes = all.Sum(s => MinutesWithin(s, dayStart, dayStart.AddDays(1)));
+            if (dailyMinutes > effectiveDaily + 0.000001)
+            {
+                if (contract?.MaxDailyWorkingMinutes is int contractDaily &&
+                    contractDaily < rule.MaxDailyMinutes &&
+                    dailyMinutes <= rule.MaxDailyMinutes + 0.000001)
+                {
+                    throw new InvalidOperationException(
+                        $"The selected shift exceeds your contractual daily working hour limit ({ContractWorkingTimeHelper.FormatMinutesAsHours(contractDaily)} hours/day) on {day:yyyy-MM-dd}.");
+                }
+
+                throw new InvalidOperationException(
+                    $"The assignment exceeds the daily working time limit ({ContractWorkingTimeHelper.FormatMinutesAsHours(rule.MaxDailyMinutes)} hours/day) on {day:yyyy-MM-dd}.");
+            }
+        }
+
+        // 2. Validate weekly limits (Monday-Sunday) using the lowest effective weekly cap across all relevant working days in the week
+        var firstWeek = StartOfWeek(first);
+        var lastWeek = StartOfWeek(last);
+        for (var weekStart = firstWeek; weekStart <= lastWeek; weekStart = weekStart.AddDays(7))
+        {
+            var weekStartUtc = ToUtc(weekStart);
+            var weeklyMinutes = all.Sum(s => MinutesWithin(s, weekStartUtc, weekStartUtc.AddDays(7)));
+
+            int? minEffectiveWeekly = null;
+            int? minRuleWeekly = null;
+            int? minContractWeekly = null;
+
+            for (var d = weekStart; d <= weekStart.AddDays(6); d = d.AddDays(1))
+            {
+                var dStartUtc = ToUtc(d);
+                if (all.Sum(s => MinutesWithin(s, dStartUtc, dStartUtc.AddDays(1))) <= 0.000001)
+                    continue;
+
+                var rule = WorkingTimeRuleLifecycle.SelectApplicable(rules, d)
+                    ?? throw new InvalidOperationException($"No working time rule applies on {d:yyyy-MM-dd}.");
+                var requireHistoricalContract = weekContracts != null;
+                var contract = ResolveContractForDate(d, activeContract, weekContracts, requireOnMissing: requireHistoricalContract);
+
+                var effectiveWeekly = contract?.MaxWeeklyWorkingMinutes is int cWeekly
+                    ? Math.Min(rule.MaxWeeklyMinutes, cWeekly)
+                    : rule.MaxWeeklyMinutes;
+
+                if (!minEffectiveWeekly.HasValue || effectiveWeekly < minEffectiveWeekly.Value)
+                    minEffectiveWeekly = effectiveWeekly;
+                if (!minRuleWeekly.HasValue || rule.MaxWeeklyMinutes < minRuleWeekly.Value)
+                    minRuleWeekly = rule.MaxWeeklyMinutes;
+                if (contract?.MaxWeeklyWorkingMinutes is int cw && (!minContractWeekly.HasValue || cw < minContractWeekly.Value))
+                    minContractWeekly = cw;
+            }
+
+            if (minEffectiveWeekly.HasValue && weeklyMinutes > minEffectiveWeekly.Value + 0.000001)
+            {
+                if (minRuleWeekly.HasValue &&
+                    minContractWeekly.HasValue &&
+                    minContractWeekly.Value < minRuleWeekly.Value &&
+                    weeklyMinutes <= minRuleWeekly.Value + 0.000001)
+                {
+                    throw new InvalidOperationException(
+                        $"The selected shift exceeds your contractual weekly working hour limit ({ContractWorkingTimeHelper.FormatMinutesAsHours(minContractWeekly)} hours/week).");
+                }
+
+                throw new InvalidOperationException(
+                    $"The assignment exceeds the weekly working time limit ({ContractWorkingTimeHelper.FormatMinutesAsHours(minRuleWeekly)} hours/week).");
+            }
+        }
+    }
+
+    private static EmploymentContract? ResolveContractForDate(
+        DateOnly day,
+        EmploymentContract? activeContract,
+        IReadOnlyList<EmploymentContract>? weekContracts,
+        bool requireOnMissing)
+    {
+        if (activeContract != null && CoversDate(activeContract, day))
+        {
+            EnsureConsistentWorkingMinutes(activeContract);
+            return activeContract;
+        }
+
+        if (weekContracts != null && weekContracts.Count > 0)
+        {
+            var matched = weekContracts
+                .Where(c => CoversDate(c, day) &&
+                    (c.Status == "ACTIVE" || ((c.Status is "EXPIRED" or "TERMINATED") && c.ApprovedAt.HasValue)))
+                .OrderByDescending(c => c.Status == "ACTIVE")
+                .ThenByDescending(c => c.ApprovedAt)
+                .ThenByDescending(c => c.ContractId)
+                .FirstOrDefault();
+
+            if (matched != null)
+            {
+                EnsureConsistentWorkingMinutes(matched);
+                return matched;
+            }
+        }
+
+        if (requireOnMissing)
+        {
+            throw new InvalidOperationException(
+                $"Cannot reliably determine the historical employment contract effective on {day:yyyy-MM-dd} during the transition week.");
+        }
+
+        return activeContract;
+    }
+
+    private static bool CoversDate(EmploymentContract contract, DateOnly day)
+    {
+        if (contract.StartDate > day)
+            return false;
+        if (contract.EndDate.HasValue && day > contract.EndDate.Value)
+            return false;
+        if (contract.TerminationEffectiveAt.HasValue)
+        {
+            var termVnDate = DateOnly.FromDateTime(contract.TerminationEffectiveAt.Value.AddHours(7));
+            if (day >= termVnDate)
+                return false;
+        }
+        return true;
+    }
+
+    private static void EnsureConsistentWorkingMinutes(EmploymentContract? contract)
+    {
+        if (contract != null && contract.MaxDailyWorkingMinutes.HasValue != contract.MaxWeeklyWorkingMinutes.HasValue)
+        {
+            throw new InvalidOperationException(
+                $"Employment contract {contract.ContractNumber} has inconsistent working time limits (only one of daily/weekly limits is set).");
         }
     }
 
@@ -59,5 +195,4 @@ internal static class ShiftAssignmentRules
             throw new InvalidOperationException("An existing shift has invalid working time data.");
         return (end - start).TotalMinutes;
     }
-
 }

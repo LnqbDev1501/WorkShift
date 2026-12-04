@@ -9,4 +9,8 @@ public class UpdateEmploymentContractRequest
     [Required, StringLength(100)]
     public string EmployeePosition { get; set; } = string.Empty;
     public string? ContractTerms { get; set; }
+    [Required(ErrorMessage = "Maximum Daily Working Hours is required.")]
+    public decimal? MaxDailyWorkingHours { get; set; }
+    [Required(ErrorMessage = "Maximum Weekly Working Hours is required.")]
+    public decimal? MaxWeeklyWorkingHours { get; set; }
 }

@@ -136,6 +136,24 @@
                     <span class="material-symbols-outlined text-[18px]">download</span>
                     <span>Download PDF</span>
                 </a>
+                @if (statusUpper == "PENDING_MANAGER_APPROVAL" && Model.CanApprove)
+                {
+                    <button type="button"
+                            onclick="openApproveModal()"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl shadow-sm transition-all cursor-pointer">
+                        <span class="material-symbols-outlined text-[18px]">verified</span>
+                        <span>Approve Contract</span>
+                    </button>
+                }
+                @if (statusUpper == "PENDING_MANAGER_APPROVAL" && Model.CanReturnToDraft)
+                {
+                    <button type="button"
+                            onclick="openReturnToDraftModal()"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-semibold rounded-xl shadow-sm transition-all cursor-pointer">
+                        <span class="material-symbols-outlined text-[18px]">edit_note</span>
+                        <span>Return to Draft</span>
+                    </button>
+                }
                 @if (isCancellable)
                 {
                     @if (Model.IsStaffCurrentlyInShift)
@@ -314,11 +332,65 @@
     }
 
     @{
-        var isCrPending = Model.OpenChangeRequestId.HasValue &&
-            string.Equals(Model.OpenChangeRequestStatus, "SUBMITTED", StringComparison.OrdinalIgnoreCase);
-        var showPendingCrBanner = statusUpper == "PENDING_MANAGER_APPROVAL" || isCrPending;
+        var isCrPending = Model.HasPendingChangeRequest ||
+            (Model.OpenChangeRequestId.HasValue &&
+            (string.Equals(Model.OpenChangeRequestStatus, "SUBMITTED", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(Model.OpenChangeRequestStatus, "DRAFT", StringComparison.OrdinalIgnoreCase)));
+        var isReadyForFinalApproval = statusUpper == "PENDING_MANAGER_APPROVAL" && !isCrPending && Model.StaffAcceptedAt.HasValue;
+        var showPendingCrBanner = (statusUpper == "PENDING_MANAGER_APPROVAL" && !isReadyForFinalApproval) || isCrPending;
     }
-    @if (showPendingCrBanner)
+    @if (isReadyForFinalApproval)
+    {
+        <div class="p-5 rounded-2xl @(Model.CanApprove ? "bg-emerald-50 border border-emerald-200" : "bg-amber-50 border border-amber-200") shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div class="flex items-start gap-3.5">
+                <div class="p-2.5 @(Model.CanApprove ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700") rounded-xl shrink-0 mt-0.5">
+                    <span class="material-symbols-outlined text-[24px]">@(Model.CanApprove ? "task_alt" : "event_busy")</span>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h3 class="font-bold @(Model.CanApprove ? "text-emerald-900" : "text-amber-900") text-sm">
+                            @(Model.CanApprove ? "Staff Accepted — Ready for Manager Final Approval" : "Staff Accepted — Action Required Before Approval")
+                        </h3>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold @(Model.CanApprove ? "bg-emerald-200 text-emerald-800" : "bg-amber-200 text-amber-800")">
+                            PENDING_MANAGER_APPROVAL
+                        </span>
+                    </div>
+                    <p class="text-xs @(Model.CanApprove ? "text-emerald-700" : "text-amber-700") mt-1">
+                        The employee accepted this contract on <strong>@Model.StaffAcceptedAt!.Value.ToString("dd/MM/yyyy HH:mm")</strong>.
+                        @if (Model.CanApprove)
+                        {
+                            <span>Approve the contract to finalize it and activate the initial salary history.</span>
+                        }
+                        else if (!string.IsNullOrWhiteSpace(Model.CannotApproveReason))
+                        {
+                            <span>@Model.CannotApproveReason</span>
+                        }
+                    </p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                @if (Model.CanApprove)
+                {
+                    <button type="button"
+                            onclick="openApproveModal()"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm transition-all cursor-pointer">
+                        <span class="material-symbols-outlined text-[18px]">verified</span>
+                        <span>Approve Contract</span>
+                    </button>
+                }
+                @if (Model.CanReturnToDraft)
+                {
+                    <button type="button"
+                            onclick="openReturnToDraftModal()"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl shadow-sm transition-all cursor-pointer">
+                        <span class="material-symbols-outlined text-[18px]">edit_note</span>
+                        <span>Return to Draft</span>
+                    </button>
+                }
+            </div>
+        </div>
+    }
+    else if (showPendingCrBanner)
     {
         <div class="p-5 rounded-2xl bg-amber-50 border border-amber-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div class="flex items-start gap-3.5">
@@ -527,6 +599,30 @@
                         <p class="text-xs text-slate-500 font-medium">Position / Title</p>
                         <p class="text-sm font-semibold text-slate-900 mt-0.5">@Model.EmployeePosition</p>
                     </div>
+                    <div>
+                        <p class="text-xs text-slate-500 font-medium">Maximum Daily Working Hours</p>
+                        @if (Model.MaxDailyWorkingHours.HasValue)
+                        {
+                            <p class="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">@Model.MaxDailyWorkingHours.Value.ToString("0.##") hours/day</p>
+                        }
+                        else
+                        {
+                            <p class="text-sm font-semibold text-slate-500 italic mt-0.5">Not specified</p>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Subject to the applicable system working time rule.</p>
+                        }
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 font-medium">Maximum Weekly Working Hours</p>
+                        @if (Model.MaxWeeklyWorkingHours.HasValue)
+                        {
+                            <p class="text-sm font-semibold text-slate-900 tabular-nums mt-0.5">@Model.MaxWeeklyWorkingHours.Value.ToString("0.##") hours/week</p>
+                        }
+                        else
+                        {
+                            <p class="text-sm font-semibold text-slate-500 italic mt-0.5">Not specified</p>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Subject to the applicable system working time rule.</p>
+                        }
+                    </div>
                     @if (!string.IsNullOrWhiteSpace(Model.ContractTerms))
                     {
                         <div class="sm:col-span-2 border-t border-slate-100 pt-4 mt-2">
@@ -631,6 +727,20 @@
                             </li>
                         }
 
+                        <!-- Manager Approved -->
+                        @if (Model.ApprovedAt.HasValue)
+                        {
+                            <li class="ml-4">
+                                <div class="absolute w-2.5 h-2.5 rounded-full bg-indigo-600 -left-[5px] mt-1"></div>
+                                <p class="text-xs font-semibold text-indigo-700">Manager Approved</p>
+                                <p class="text-[11px] text-slate-500 tabular-nums">@Model.ApprovedAt.Value.ToString("dd/MM/yyyy HH:mm")</p>
+                                @if (!string.IsNullOrWhiteSpace(Model.ApprovedByManagerName))
+                                {
+                                    <p class="text-[11px] text-slate-400 font-mono">by @Model.ApprovedByManagerName</p>
+                                }
+                            </li>
+                        }
+
                         <!-- Rejected -->
                         @if (statusUpper == "REJECTED" && !string.IsNullOrWhiteSpace(Model.ManagerRejectionComment))
                         {
@@ -696,6 +806,137 @@
     </div>
 
     <!-- Complete Contract Audit History Section -->
+    <!-- Contract Addendums Section -->
+    <div id="contract-addendums-section" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="px-6 py-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
+            <div class="flex items-center gap-3">
+                <div class="p-2.5 bg-indigo-50 text-indigo-600 rounded-xl">
+                    <span class="material-symbols-outlined text-[24px]">post_add</span>
+                </div>
+                <div>
+                    <h2 class="text-base font-bold text-slate-900">Contract Addendums</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Manage minimum wage adjustments and other contract term addendums.</p>
+                </div>
+            </div>
+            @if (statusUpper == "ACTIVE")
+            {
+                <button type="button"
+                        onclick="openCreateAddendumModal()"
+                        class="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-sm transition-all cursor-pointer self-start sm:self-auto">
+                    <span class="material-symbols-outlined text-[18px]">add</span>
+                    <span>Create Addendum</span>
+                </button>
+            }
+        </div>
+
+        <div class="p-6">
+            @if (Model.Addendums == null || Model.Addendums.Count == 0)
+            {
+                <div class="py-8 text-center text-slate-500 text-xs bg-slate-50 rounded-xl border border-slate-200/70">
+                    No addendums have been created for this contract yet.
+                </div>
+            }
+            else
+            {
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="border-b border-slate-200 text-slate-500 uppercase tracking-wider text-[11px]">
+                                <th class="py-3 px-3 font-semibold">Addendum No.</th>
+                                <th class="py-3 px-3 font-semibold">Type</th>
+                                <th class="py-3 px-3 font-semibold">Effective Date</th>
+                                <th class="py-3 px-3 font-semibold">Hourly Rate</th>
+                                <th class="py-3 px-3 font-semibold">Status</th>
+                                <th class="py-3 px-3 font-semibold">Created At</th>
+                                <th class="py-3 px-3 font-semibold text-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            @foreach (var add in Model.Addendums)
+                            {
+                                var addStatus = add.Status?.ToUpperInvariant() ?? "DRAFT";
+                                var addBadgeClass = addStatus switch
+                                {
+                                    "ACTIVE" => "bg-emerald-50 text-emerald-700 border border-emerald-200",
+                                    "SCHEDULED" => "bg-blue-50 text-blue-700 border border-blue-200",
+                                    "PENDING_STAFF" => "bg-purple-50 text-purple-700 border border-purple-200",
+                                    "PENDING_MANAGER_APPROVAL" => "bg-amber-50 text-amber-700 border border-amber-200",
+                                    "REJECTED" or "CANCELLED" => "bg-rose-50 text-rose-700 border border-rose-200",
+                                    _ => "bg-slate-100 text-slate-700 border border-slate-200"
+                                };
+                                <tr class="hover:bg-slate-50/70">
+                                    <td class="py-3 px-3 font-mono font-semibold text-slate-900">@add.AddendumNumber</td>
+                                    <td class="py-3 px-3">
+                                        <span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700">@add.AddendumType</span>
+                                    </td>
+                                    <td class="py-3 px-3 tabular-nums">@add.EffectiveFrom.ToString("dd/MM/yyyy")</td>
+                                    <td class="py-3 px-3 tabular-nums">
+                                        @if (add.OldHourlyRate.HasValue && add.NewHourlyRate.HasValue)
+                                        {
+                                            <span>@add.OldHourlyRate.Value.ToString("N0") → <strong class="text-emerald-700">@add.NewHourlyRate.Value.ToString("N0")</strong> VND/h</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-slate-400">—</span>
+                                        }
+                                    </td>
+                                    <td class="py-3 px-3">
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold @addBadgeClass">@add.Status</span>
+                                    </td>
+                                    <td class="py-3 px-3 tabular-nums text-slate-500">@add.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                                    <td class="py-3 px-3 text-right">
+                                        <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
+                                            <a asp-action="AddendumPdf" asp-route-addendumId="@add.AddendumId" asp-route-contractId="@Model.ContractId" target="_blank"
+                                               class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">PDF</a>
+                                            @if (add.CanEdit)
+                                            {
+                                                <button type="button"
+                                                        onclick="openEditAddendumModal(@add.AddendumId, '@add.AddendumType', '@add.EffectiveFrom.ToString("yyyy-MM-dd")', '@Html.Raw((add.Reason ?? "").Replace("'", "\\'").Replace("\r", "").Replace("\n", "\\n"))', '@Html.Raw((add.Terms ?? "").Replace("'", "\\'").Replace("\r", "").Replace("\n", "\\n"))', @(add.RegionalMinimumWageId?.ToString() ?? "null"))"
+                                                        class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer">Edit</button>
+                                            }
+                                            @if (add.CanSend)
+                                            {
+                                                <button type="button"
+                                                        onclick="openAddendumActionModal('send', @add.AddendumId, '@add.AddendumNumber')"
+                                                        class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold cursor-pointer">Send</button>
+                                            }
+                                            @if (add.CanApprove)
+                                            {
+                                                <button type="button"
+                                                        onclick="openAddendumActionModal('approve', @add.AddendumId, '@add.AddendumNumber')"
+                                                        class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">Approve</button>
+                                            }
+                                            @if (add.CanReturnToDraft)
+                                            {
+                                                <button type="button"
+                                                        onclick="openAddendumActionModal('return', @add.AddendumId, '@add.AddendumNumber')"
+                                                        class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-800 font-semibold cursor-pointer">Return Draft</button>
+                                            }
+                                            @if (add.CanCancel)
+                                            {
+                                                <button type="button"
+                                                        onclick="openAddendumActionModal('cancel', @add.AddendumId, '@add.AddendumNumber')"
+                                                        class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold cursor-pointer">Cancel</button>
+                                            }
+                                        </div>
+                                        @if (!string.IsNullOrWhiteSpace(add.StaffRejectionReason))
+                                        {
+                                            <div class="text-[11px] text-rose-600 mt-1 text-right">Rejected: @add.StaffRejectionReason</div>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(add.CancellationReason))
+                                        {
+                                            <div class="text-[11px] text-slate-500 mt-1 text-right">Cancelled: @add.CancellationReason</div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+
     <div id="contract-history-section" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
         <div class="px-6 py-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
             <div class="flex items-center gap-3">
@@ -1038,6 +1279,92 @@
     </div>
 }
 
+<!-- Approve Contract Modal -->
+@if (statusUpper == "PENDING_MANAGER_APPROVAL" && Model.CanApprove)
+{
+    <div id="approve-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 animate-scale-up">
+            <div class="flex items-center gap-3 mb-4">
+                <div class="p-2.5 bg-emerald-100 text-emerald-600 rounded-xl">
+                    <span class="material-symbols-outlined text-[24px]">verified</span>
+                </div>
+                <div>
+                    <h3 class="text-lg font-bold text-slate-900">Approve Employment Contract</h3>
+                    <p class="text-xs text-slate-500 font-mono mt-0.5">@Model.ContractNumber</p>
+                </div>
+            </div>
+
+            <p class="text-sm text-slate-600 mb-5">
+                Approving this contract will finalize it (<strong>@(Model.StartDate <= todayVn ? "ACTIVE" : "SCHEDULED")</strong>), create the initial salary history record, and update the official contract PDF. Are you sure you want to approve?
+            </p>
+
+            <form method="post" asp-action="Approve" onsubmit="disableApproveBtn(this)">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.ContractId" />
+
+                <div class="flex items-center justify-end gap-3">
+                    <button type="button"
+                            onclick="closeApproveModal()"
+                            class="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-100 rounded-xl text-sm font-medium transition-colors cursor-pointer">
+                        Cancel
+                    </button>
+                    <button type="submit" id="confirm-approve-btn"
+                            class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold transition-colors shadow-sm cursor-pointer inline-flex items-center gap-2">
+                        <span class="material-symbols-outlined text-[18px]">verified</span>
+                        <span>Confirm & Approve</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+<!-- Return to Draft Modal -->
+@if (statusUpper == "PENDING_MANAGER_APPROVAL" && Model.CanReturnToDraft)
+{
+    <div id="return-draft-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 animate-scale-up">
+            <div class="flex items-center gap-3 mb-4">
+                <div class="p-2.5 bg-amber-100 text-amber-600 rounded-xl">
+                    <span class="material-symbols-outlined text-[24px]">edit_note</span>
+                </div>
+                <div>
+                    <h3 class="text-lg font-bold text-slate-900">Return Contract to Draft</h3>
+                    <p class="text-xs text-slate-500 font-mono mt-0.5">@Model.ContractNumber</p>
+                </div>
+            </div>
+
+            <p class="text-sm text-slate-600 mb-4">
+                Returning this contract to <strong>DRAFT</strong> will invalidate the employee's previous acceptance. After editing, you must resend the contract to the employee for confirmation.
+            </p>
+
+            <form method="post" asp-action="ReturnToDraft" onsubmit="disableReturnDraftBtn(this)">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.ContractId" />
+                <div class="mb-4">
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Reason (Optional)</label>
+                    <input type="text" name="reason" maxlength="250"
+                           placeholder="e.g., Update contract start date or terms..."
+                           class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+
+                <div class="flex items-center justify-end gap-3">
+                    <button type="button"
+                            onclick="closeReturnToDraftModal()"
+                            class="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-100 rounded-xl text-sm font-medium transition-colors cursor-pointer">
+                        Cancel
+                    </button>
+                    <button type="submit" id="confirm-return-draft-btn"
+                            class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-sm font-semibold transition-colors shadow-sm cursor-pointer inline-flex items-center gap-2">
+                        <span class="material-symbols-outlined text-[18px]">edit_note</span>
+                        <span>Return to Draft</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
 <!-- Cancel Contract Modal (Draft or Unactive before start date) -->
 @if (isCancellable)
 {
@@ -1302,6 +1629,102 @@
     </div>
 }
 
+<!-- Create / Edit Addendum Modal -->
+@if (statusUpper == "ACTIVE")
+{
+    <div id="addendum-form-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-lg w-full p-6 my-8">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="addendum-modal-title" class="text-lg font-bold text-slate-900">Create Contract Addendum</h3>
+                <button type="button" onclick="closeAddendumFormModal()" class="text-slate-400 hover:text-slate-600 text-xl font-bold cursor-pointer">×</button>
+            </div>
+            <form id="addendum-form" method="post" asp-action="CreateAddendum" onsubmit="disableAddendumSubmitBtn()">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="contractId" value="@Model.ContractId" />
+                <input type="hidden" id="addendum-edit-id" name="addendumId" value="" />
+
+                <div class="space-y-4 text-sm">
+                    <div id="addendum-type-group">
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Addendum Type</label>
+                        <select id="addendum-type-select" name="AddendumType" onchange="onAddendumTypeChange()"
+                                class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm">
+                            <option value="OTHER">OTHER (Other Terms)</option>
+                            <option value="MINIMUM_WAGE_ADJUSTMENT">MINIMUM_WAGE_ADJUSTMENT (Minimum Wage)</option>
+                        </select>
+                    </div>
+
+                    <div id="addendum-wage-group" class="hidden space-y-3 p-3 bg-indigo-50/60 border border-indigo-200 rounded-xl">
+                        <div>
+                            <label class="block text-xs font-semibold text-indigo-900 mb-1">Regional Minimum Wage Rule</label>
+                            <select id="addendum-wage-select" name="RegionalMinimumWageId" onchange="previewMinWage()"
+                                    class="w-full px-3 py-2 border border-indigo-200 bg-white rounded-xl text-xs">
+                                <option value="">-- Select Regional Minimum Wage --</option>
+                                @foreach (var w in Model.RegionalWageOptions)
+                                {
+                                    <option value="@w.RegionalMinimumWageId">
+                                        @w.WageName — @w.MinimumHourlyRate.ToString("N0") VND/h (@w.Status@(w.EffectiveFrom.HasValue ? $", from {w.EffectiveFrom.Value:dd/MM/yyyy}" : ""))
+                                    </option>
+                                }
+                            </select>
+                        </div>
+                        <div id="min-wage-preview-box" class="hidden text-xs p-2.5 rounded-lg bg-white border border-slate-200 space-y-1"></div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Effective From</label>
+                        <input type="date" id="addendum-effective-from" name="EffectiveFrom" required onchange="previewMinWage()"
+                               value="@todayVn.ToString("yyyy-MM-dd")"
+                               class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm" />
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Reason</label>
+                        <textarea id="addendum-reason" name="Reason" rows="2" required maxlength="2000"
+                                  class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
+                                  placeholder="Explain why this addendum is issued..."></textarea>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Terms</label>
+                        <textarea id="addendum-terms" name="Terms" rows="3"
+                                  class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm"
+                                  placeholder="Detailed addendum terms (required before sending OTHER addendum)..."></textarea>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-3 mt-6">
+                    <button type="button" onclick="closeAddendumFormModal()" class="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-sm cursor-pointer">Cancel</button>
+                    <button type="submit" id="addendum-submit-btn" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-sm font-semibold cursor-pointer">Save Draft</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+<!-- Addendum Action Confirmation Modal (Send / Approve / Return / Cancel) -->
+<div id="addendum-action-modal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6">
+        <h3 id="addendum-action-title" class="text-lg font-bold text-slate-900 mb-1">Confirm Action</h3>
+        <p id="addendum-action-subtitle" class="text-xs font-mono text-slate-500 mb-3"></p>
+        <p id="addendum-action-desc" class="text-sm text-slate-600 mb-4"></p>
+
+        <form id="addendum-action-form" method="post" onsubmit="disableAddendumActionBtn()">
+            @Html.AntiForgeryToken()
+            <input type="hidden" id="addendum-action-id" name="addendumId" value="" />
+            <input type="hidden" name="contractId" value="@Model.ContractId" />
+            <div id="addendum-action-reason-wrap" class="hidden mb-4">
+                <label id="addendum-action-reason-label" class="block text-xs font-semibold text-slate-700 mb-1">Reason</label>
+                <input type="text" id="addendum-action-reason" name="reason" maxlength="500"
+                       class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl" />
+            </div>
+            <div class="flex items-center justify-end gap-3">
+                <button type="button" onclick="closeAddendumActionModal()" class="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl text-sm cursor-pointer">Cancel</button>
+                <button type="submit" id="addendum-action-confirm-btn" class="px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold cursor-pointer">Confirm</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 @section Scripts {
 <script>
     function openSendModal() {
@@ -1319,6 +1742,42 @@
         if (btn) {
             btn.disabled = true;
             btn.innerHTML = '<span class="material-symbols-outlined animate-spin text-[18px]">progress_activity</span> Sending...';
+        }
+    }
+
+    function openApproveModal() {
+        var modal = document.getElementById('approve-modal');
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeApproveModal() {
+        var modal = document.getElementById('approve-modal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function disableApproveBtn(form) {
+        var btn = document.getElementById('confirm-approve-btn');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="material-symbols-outlined animate-spin text-[18px]">progress_activity</span> Approving...';
+        }
+    }
+
+    function openReturnToDraftModal() {
+        var modal = document.getElementById('return-draft-modal');
+        if (modal) modal.classList.remove('hidden');
+    }
+
+    function closeReturnToDraftModal() {
+        var modal = document.getElementById('return-draft-modal');
+        if (modal) modal.classList.add('hidden');
+    }
+
+    function disableReturnDraftBtn(form) {
+        var btn = document.getElementById('confirm-return-draft-btn');
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="material-symbols-outlined animate-spin text-[18px]">progress_activity</span> Returning...';
         }
     }
 
@@ -1388,10 +1847,14 @@
 
     window.onclick = function(event) {
         var sendModal = document.getElementById('send-modal');
+        var approveModal = document.getElementById('approve-modal');
+        var returnDraftModal = document.getElementById('return-draft-modal');
         var cancelModal = document.getElementById('cancel-modal');
         var terminateModal = document.getElementById('terminate-modal');
         var warningModal = document.getElementById('termination-warning-modal');
         if (event.target === sendModal) closeSendModal();
+        if (event.target === approveModal) closeApproveModal();
+        if (event.target === returnDraftModal) closeReturnToDraftModal();
         if (event.target === cancelModal) closeCancelModal();
         if (event.target === terminateModal) closeTerminateModal();
         if (event.target === warningModal) closeTerminationWarningModal();
@@ -1400,10 +1863,154 @@
     document.addEventListener('keydown', function(event) {
         if (event.key === 'Escape') {
             closeSendModal();
+            closeApproveModal();
+            closeReturnToDraftModal();
             closeCancelModal();
             closeTerminateModal();
             closeTerminationWarningModal();
+            closeAddendumFormModal();
+            closeAddendumActionModal();
         }
     });
+
+    function openCreateAddendumModal() {
+        var form = document.getElementById('addendum-form');
+        if (!form) return;
+        form.action = '@Url.Action("CreateAddendum", "ManagerContracts")';
+        document.getElementById('addendum-modal-title').innerText = 'Create Contract Addendum';
+        document.getElementById('addendum-edit-id').value = '';
+        document.getElementById('addendum-type-group').classList.remove('hidden');
+        document.getElementById('addendum-type-select').value = 'OTHER';
+        document.getElementById('addendum-wage-select').value = '';
+        document.getElementById('addendum-effective-from').value = '@todayVn.ToString("yyyy-MM-dd")';
+        document.getElementById('addendum-reason').value = '';
+        document.getElementById('addendum-terms').value = '';
+        document.getElementById('min-wage-preview-box').classList.add('hidden');
+        onAddendumTypeChange();
+        document.getElementById('addendum-form-modal').classList.remove('hidden');
+    }
+
+    function openEditAddendumModal(id, type, eff, reason, terms, wageId) {
+        var form = document.getElementById('addendum-form');
+        if (!form) return;
+        form.action = '@Url.Action("UpdateAddendum", "ManagerContracts")';
+        document.getElementById('addendum-modal-title').innerText = 'Edit Contract Addendum Draft';
+        document.getElementById('addendum-edit-id').value = id;
+        document.getElementById('addendum-type-group').classList.add('hidden');
+        document.getElementById('addendum-type-select').value = type;
+        document.getElementById('addendum-wage-select').value = wageId || '';
+        document.getElementById('addendum-effective-from').value = eff;
+        document.getElementById('addendum-reason').value = reason || '';
+        document.getElementById('addendum-terms').value = terms || '';
+        onAddendumTypeChange();
+        if (type === 'MINIMUM_WAGE_ADJUSTMENT' && wageId) previewMinWage();
+        document.getElementById('addendum-form-modal').classList.remove('hidden');
+    }
+
+    function closeAddendumFormModal() {
+        var m = document.getElementById('addendum-form-modal');
+        if (m) m.classList.add('hidden');
+    }
+
+    function onAddendumTypeChange() {
+        var t = document.getElementById('addendum-type-select').value;
+        var wg = document.getElementById('addendum-wage-group');
+        if (t === 'MINIMUM_WAGE_ADJUSTMENT') {
+            wg.classList.remove('hidden');
+        } else {
+            wg.classList.add('hidden');
+            document.getElementById('addendum-wage-select').value = '';
+        }
+    }
+
+    async function previewMinWage() {
+        var t = document.getElementById('addendum-type-select').value;
+        var wageId = document.getElementById('addendum-wage-select').value;
+        var eff = document.getElementById('addendum-effective-from').value;
+        var box = document.getElementById('min-wage-preview-box');
+        if (t !== 'MINIMUM_WAGE_ADJUSTMENT' || !wageId) {
+            box.classList.add('hidden');
+            return;
+        }
+        box.classList.remove('hidden');
+        box.innerHTML = 'Checking eligibility...';
+        try {
+            var url = '@Url.Action("PreviewMinWageAddendum", "ManagerContracts")?contractId=@Model.ContractId&regionalMinimumWageId=' + encodeURIComponent(wageId) + (eff ? '&effectiveFrom=' + encodeURIComponent(eff) : '');
+            var resp = await fetch(url);
+            var data = await resp.json();
+            if (!resp.ok) {
+                box.innerHTML = '<span class="text-rose-600 font-semibold">' + (data.message || 'Unable to preview.') + '</span>';
+                return;
+            }
+            var color = data.isEligible ? 'text-emerald-700' : 'text-rose-600';
+            box.innerHTML = '<div class="font-bold ' + color + '">' + data.caseType + ': ' + (data.isEligible ? 'Eligible' : 'Not Eligible') + '</div>'
+                + '<div>Contractual Rate: <strong>' + Number(data.effectiveContractualHourlyRate).toLocaleString() + '</strong> VND/h</div>'
+                + '<div>Actual Salary Rate: <strong>' + Number(data.actualHourlyRate).toLocaleString() + '</strong> VND/h</div>'
+                + '<div>New Min Wage: <strong>' + Number(data.newMinimumHourlyRate).toLocaleString() + '</strong> VND/h</div>'
+                + (data.suggestedNewHourlyRate ? '<div>New Addendum Rate: <strong class="text-emerald-700">' + Number(data.suggestedNewHourlyRate).toLocaleString() + ' VND/h</strong></div>' : '')
+                + '<div class="text-slate-600 mt-1">' + data.message + '</div>';
+        } catch (e) {
+            box.innerHTML = '<span class="text-rose-600">Preview failed.</span>';
+        }
+    }
+
+    function disableAddendumSubmitBtn() {
+        var btn = document.getElementById('addendum-submit-btn');
+        if (btn) { btn.disabled = true; btn.innerText = 'Saving...'; }
+    }
+
+    function openAddendumActionModal(action, id, num) {
+        var form = document.getElementById('addendum-action-form');
+        var reasonWrap = document.getElementById('addendum-action-reason-wrap');
+        var reasonInput = document.getElementById('addendum-action-reason');
+        var btn = document.getElementById('addendum-action-confirm-btn');
+        document.getElementById('addendum-action-id').value = id;
+        document.getElementById('addendum-action-subtitle').innerText = num;
+        reasonInput.value = '';
+        reasonInput.required = false;
+        reasonWrap.classList.add('hidden');
+
+        if (action === 'send') {
+            form.action = '@Url.Action("SendAddendum", "ManagerContracts")';
+            document.getElementById('addendum-action-title').innerText = 'Send Addendum to Staff';
+            document.getElementById('addendum-action-desc').innerText = 'Generate the addendum PDF and send it to the staff member for confirmation.';
+            btn.className = 'px-4 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold cursor-pointer';
+            btn.innerText = 'Confirm & Send';
+        } else if (action === 'approve') {
+            form.action = '@Url.Action("ApproveAddendum", "ManagerContracts")';
+            document.getElementById('addendum-action-title').innerText = 'Approve Addendum';
+            document.getElementById('addendum-action-desc').innerText = 'Finalize manager approval and generate the final addendum PDF.';
+            btn.className = 'px-4 py-2 bg-emerald-600 text-white rounded-xl text-sm font-semibold cursor-pointer';
+            btn.innerText = 'Confirm & Approve';
+        } else if (action === 'return') {
+            form.action = '@Url.Action("ReturnAddendumToDraft", "ManagerContracts")';
+            document.getElementById('addendum-action-title').innerText = 'Return Addendum to Draft';
+            document.getElementById('addendum-action-desc').innerText = 'Returning to DRAFT will clear the previous staff confirmation.';
+            reasonWrap.classList.remove('hidden');
+            document.getElementById('addendum-action-reason-label').innerText = 'Reason (Optional)';
+            btn.className = 'px-4 py-2 bg-amber-600 text-white rounded-xl text-sm font-semibold cursor-pointer';
+            btn.innerText = 'Return to Draft';
+        } else if (action === 'cancel') {
+            form.action = '@Url.Action("CancelAddendum", "ManagerContracts")';
+            document.getElementById('addendum-action-title').innerText = 'Cancel Addendum';
+            document.getElementById('addendum-action-desc').innerText = 'Please provide a cancellation reason.';
+            reasonWrap.classList.remove('hidden');
+            document.getElementById('addendum-action-reason-label').innerText = 'Cancellation Reason (Required)';
+            reasonInput.required = true;
+            btn.className = 'px-4 py-2 bg-rose-600 text-white rounded-xl text-sm font-semibold cursor-pointer';
+            btn.innerText = 'Confirm Cancel';
+        }
+        document.getElementById('addendum-action-modal').classList.remove('hidden');
+    }
+
+    function closeAddendumActionModal() {
+        var m = document.getElementById('addendum-action-modal');
+        if (m) m.classList.add('hidden');
+    }
+
+    function disableAddendumActionBtn() {
+        var btn = document.getElementById('addendum-action-confirm-btn');
+        if (btn) { btn.disabled = true; btn.innerText = 'Processing...'; }
+    }
 </script>
 }

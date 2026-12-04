@@ -883,10 +883,11 @@ public class StaffEmployeeRequestRepo : IStaffEmployeeRequestRepo
         await ValidateMonthlyLimitAsync(staffId, "SALARY_INCREASE", rule.MaxRequestsPerMonth, todayVn, cancellationToken);
         if (await _context.EmployeeRequests.AnyAsync(r => r.UserId == staffId && r.RequestType == "SALARY_INCREASE" && r.Status == "PENDING", cancellationToken))
             throw new InvalidOperationException("You already have a PENDING salary increase request. Please wait for Manager review or cancel it before submitting a new one.");
-        var salaries = await _context.StaffSalaryHistories.AsNoTracking().Include(s => s.Contract)
+        var rawSalaries = await _context.StaffSalaryHistories.AsNoTracking().Include(s => s.Contract).Include(s => s.ContractAddendum)
             .Where(s => s.UserId == staffId && (s.Status == "ACTIVE" || s.Status == "INACTIVE" || s.Status == "SCHEDULED")
                 && s.EffectiveFrom <= todayVn && (!s.EffectiveTo.HasValue || s.EffectiveTo >= todayVn))
             .ToListAsync(cancellationToken);
+        var salaries = StaffSalaryHistoryTimeline.FilterAuthoritativeForDate(rawSalaries);
         if (salaries.Count != 1) throw new InvalidOperationException("Exactly one active salary rate record is required for today; records are missing or overlapping.");
         var salary = salaries[0];
         SalaryIncreaseRequestPolicy.ValidateSource(staff, branchId, salary, proposedHourlyRate, todayVn);

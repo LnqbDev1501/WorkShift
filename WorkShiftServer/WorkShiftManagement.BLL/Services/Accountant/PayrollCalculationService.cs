@@ -13,7 +13,8 @@ public sealed class PayrollCalculationBlockedException(EmployeeCalculationReadin
     public EmployeeCalculationReadiness Readiness { get; } = readiness;
 }
 
-public sealed class PayrollCalculationService(IPayrollCalculationRepo repo) : IPayrollCalculationService
+public sealed class PayrollCalculationService(
+    IPayrollCalculationRepo repo) : IPayrollCalculationService
 {
     private async Task<int?> Scope(Guid actor, bool write, CancellationToken ct)
     {

@@ -10,6 +10,11 @@ public class StaffContractDetailResponse
     public DateOnly StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
     public decimal HourlyRate { get; set; }
+    public decimal? MaxDailyWorkingHours { get; set; }
+    public decimal? MaxWeeklyWorkingHours { get; set; }
+    public decimal? ApplicableRuleMaxDailyHours { get; set; }
+    public decimal? ApplicableRuleMaxWeeklyHours { get; set; }
+    public string? ApplicableWorkingTimeRuleName { get; set; }
     public string EmployeeFullName { get; set; } = null!;
     public string EmployeePosition { get; set; } = null!;
     public string? ContractTerms { get; set; }
@@ -25,6 +30,8 @@ public class StaffContractDetailResponse
     public DateTime CreatedAt { get; set; }
     public DateTime? SentToStaffAt { get; set; }
     public DateTime? StaffAcceptedAt { get; set; }
+    public string? ApprovedByManagerName { get; set; }
+    public DateTime? ApprovedAt { get; set; }
     public bool HasPdf { get; set; }
 
     public bool CanAccept { get; set; }

@@ -8,6 +8,8 @@ public class StaffContractListItemResponse
     public DateOnly StartDate { get; set; }
     public DateOnly? EndDate { get; set; }
     public decimal HourlyRate { get; set; }
+    public decimal? MaxDailyWorkingHours { get; set; }
+    public decimal? MaxWeeklyWorkingHours { get; set; }
     public string EmployeeFullName { get; set; } = null!;
     public string EmployeePosition { get; set; } = null!;
     public int BranchId { get; set; }
