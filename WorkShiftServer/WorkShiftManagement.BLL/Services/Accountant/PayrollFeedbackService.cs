@@ -235,14 +235,26 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
     }
     public async Task<PayrollFeedbackResponse> ExplainAsync(Guid actor, int id, ReviewPayrollFeedbackRequest request, CancellationToken ct)
     {
-        var note = Text(request.ResolutionNote); var u = await Actor(actor, ct, "ACCOUNTANT"); await using var tx = await calculation.BeginCalculationAsync(ct);
-        var d = await Data(u, await repo.PeriodForReviewAsync(id, ct), ct); Editable(d); var f = Review(d, id, u);
-        if (f.Status != "SUBMITTED" || f.ReviewStatus != "FEEDBACK_PENDING" || !PayrollPreviewPolicy.Leaf(d, f)) throw new InvalidOperationException("Feedback is no longer pending Accountant review.");
-        f.Status = "EXPLAINED"; f.ProcessedBy = actor; f.ProcessedAt = Now; f.ResolutionNote = note; f.UpdatedAt = Now;
-        d.Period.Status = "REVISION_REQUIRED"; d.Period.UpdatedAt = Now;
+        var note = Text(request.ResolutionNote);
+        var u = await Actor(actor, ct, "ACCOUNTANT");
+        await using var tx = await calculation.BeginCalculationAsync(ct);
+        var d = await Data(u, await repo.PeriodForReviewAsync(id, ct), ct);
+        Editable(d);
+        var f = Review(d, id, u);
+        if (f.Status != "SUBMITTED" || f.ReviewStatus != "FEEDBACK_PENDING" || !PayrollPreviewPolicy.Leaf(d, f) || d.Reviews.Any(r => r.PreviousFeedbackId == f.FeedbackId))
+            throw new InvalidOperationException("Feedback is no longer pending Accountant review.");
+        f.Status = "EXPLAINED";
+        f.ProcessedBy = actor;
+        f.ProcessedAt = Now;
+        f.ResolutionNote = note;
+        f.UpdatedAt = Now;
+        d.Period.Status = "REVISION_REQUIRED";
+        d.Period.UpdatedAt = Now;
         Notify(d, "STAFF", f.EmployeeId, "Payroll Feedback Explanation", $"Accountant provided an explanation for your feedback in period {d.Period.PeriodCode}: {note}", actor);
-        await calculation.SaveAsync(ct); Audit(actor, "EXPLAIN_PAYROLL_FEEDBACK", d, new { id, f.Status, note });
-        await calculation.SaveAsync(ct); await tx.CommitAsync(ct);
+        Audit(actor, "EXPLAIN_PAYROLL_FEEDBACK", d, new { id, f.Status, note });
+        var next = DispatchNextRound(d, f, actor, note, autoResend: true);
+        await calculation.SaveAsync(ct);
+        await tx.CommitAsync(ct);
         await DispatchRealtimeNotificationsAsync();
         return Map(d, f, u);
     }
@@ -337,7 +349,12 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
         {
             if (r.ResponseAction != "EXPLAIN") throw new InvalidOperationException("CORRECT action requires recalculation; cannot keep existing Payroll via explanation acceptance.");
             var rebuilt = PayrollCalculationPolicy.Build(await calculation.GetInputsAsync(d.Period, ct), p.UserId, actor, Now, true);
-            if (PayrollPreviewPolicy.Changed(p, rebuilt)) throw new InvalidOperationException("Sources have changed; must request CORRECT and calculate a new version.");
+            if (PayrollPreviewPolicy.Changed(p, rebuilt))
+            {
+                var changeCategories = PayrollSourceImpactPolicy.Changes(p, rebuilt);
+                var detail = changeCategories.Count > 0 ? $" ({string.Join(", ", changeCategories)})" : "";
+                throw new InvalidOperationException($"Sources have changed{detail}; must request CORRECT and calculate a new version.");
+            }
             p.Status = "CALCULATED"; p.UpdatedAt = Now; Complete(d, r, p, actor, note);
         }
         await calculation.SaveAsync(ct); Audit(actor, "REVIEW_PAYROLL_CORRECTION_REQUEST", d, new { id, request.Decision, note }); await calculation.SaveAsync(ct); await tx.CommitAsync(ct);
@@ -358,7 +375,8 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
         var next = PayrollCalculationPolicy.Build(await calculation.GetInputsAsync(d.Period, ct), old.UserId, actor, Now, true);
         if (!PayrollPreviewPolicy.Changed(old, next))
         {
-            if (old.PayrollId != original.PayrollId) { await tx.CommitAsync(ct); return PayrollCalculationService.Map(old); }
+            if (old.PayrollId != original.PayrollId)
+                throw new InvalidOperationException($"Payroll V{old.VersionNo} has already been recalculated and matches current sources. Please verify figures and complete the correction request.");
             throw new InvalidOperationException("Sources and results have not changed; new version cannot be created solely to update notes.");
         }
         // Register only shared-source changes captured at the Manager's CORRECT response.
@@ -476,18 +494,8 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
         await DispatchRealtimeNotificationsAsync();
         return MapIssue(d, next);
     }
-    public async Task<PayrollFeedbackResponse> ResendPreviewAsync(Guid actor, int feedbackId, ResendPayrollPreviewRequest request, CancellationToken ct)
+    private PayrollFeedbackRequest DispatchNextRound(PayrollReviewData d, PayrollFeedbackRequest old, Guid actor, string note, bool autoResend = false)
     {
-        var reason = Text(request.Reason);
-        var u = await Actor(actor, ct, "ACCOUNTANT");
-        await using var tx = await calculation.BeginCalculationAsync(ct);
-        var d = await Data(u, await repo.PeriodForReviewAsync(feedbackId, ct), ct);
-        Editable(d);
-        var old = Review(d, feedbackId, u);
-        if (!PayrollPreviewPolicy.Leaf(d, old))
-            throw new InvalidOperationException("Can only redispatch from the employee's latest review round.");
-        if (old.Status == "SUBMITTED")
-            throw new InvalidOperationException("Feedback has not been resolved yet (Accountant must approve correction or provide explanation first).");
         if (d.Corrections.Any(r => r.Payroll.UserId == old.EmployeeId && r.Status is "OPEN" or "RESPONDED"))
             throw new InvalidOperationException("A correction request is already in progress for this employee.");
         var p = PayrollPreviewPolicy.Current(d).SingleOrDefault(p => p.UserId == old.EmployeeId)
@@ -517,7 +525,7 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
             UpdatedAt = Now,
             ReviewDeadlineAt = deadline,
             ReviewStatus = "PENDING",
-            ResultNote = reason
+            ResultNote = note
         };
         repo.Add(next);
         d.Reviews.Add(next);
@@ -525,13 +533,29 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
         Audit(actor, "RESEND_PAYROLL_PREVIEW", d, new {
             oldFeedbackId = old.FeedbackId,
             newFeedbackId = next.FeedbackId,
-            reason,
+            reason = note,
             oldDeadline = old.ReviewDeadlineAt,
             newDeadline = next.ReviewDeadlineAt,
             payrollId = p.PayrollId,
-            payrollVersionNo = p.VersionNo
+            payrollVersionNo = p.VersionNo,
+            autoResend
         });
-        Notify(d, "STAFF", p.UserId, "Payroll Preview Resent for Review", $"{d.Period.PeriodCode}: Payroll preview round {next.RoundNo} has been resent. Reason: {reason}", actor);
+        Notify(d, "STAFF", p.UserId, "Payroll Preview Resent for Review", $"{d.Period.PeriodCode}: Payroll preview round {next.RoundNo} has been resent. Reason: {note}", actor);
+        return next;
+    }
+    public async Task<PayrollFeedbackResponse> ResendPreviewAsync(Guid actor, int feedbackId, ResendPayrollPreviewRequest request, CancellationToken ct)
+    {
+        var reason = Text(request.Reason);
+        var u = await Actor(actor, ct, "ACCOUNTANT");
+        await using var tx = await calculation.BeginCalculationAsync(ct);
+        var d = await Data(u, await repo.PeriodForReviewAsync(feedbackId, ct), ct);
+        Editable(d);
+        var old = Review(d, feedbackId, u);
+        if (!PayrollPreviewPolicy.Leaf(d, old) || old.ReviewStatus == "SUPERSEDED")
+            throw new InvalidOperationException("The next review round has already been dispatched for this feedback.");
+        if (old.Status == "SUBMITTED")
+            throw new InvalidOperationException("Feedback has not been resolved yet (Accountant must approve correction or provide explanation first).");
+        var next = DispatchNextRound(d, old, actor, reason, autoResend: false);
         await calculation.SaveAsync(ct);
         await tx.CommitAsync(ct);
         await DispatchRealtimeNotificationsAsync();
@@ -562,13 +586,8 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
             }
         }
     }
-    public async Task<PagedResponse<PayrollFeedbackResponse>> ListAsync(Guid actor, PayrollFeedbackListRequest q, CancellationToken ct)
+    private async Task<List<PayrollFeedbackResponse>> LoadReviewRowsAsync(User u, Guid actor, PayrollFeedbackListRequest q, CancellationToken ct)
     {
-        var u = await Actor(actor, ct, "ACCOUNTANT", "STAFF");
-        if (q.Page < 1 || q.PageSize is < 1 or > 100 || (long)(q.Page - 1) * q.PageSize > int.MaxValue || q.Keyword?.Length > 200
-            || q.UserId == Guid.Empty || q.PayrollPeriodId <= 0 || q.Status != null && q.Status is not ("SUBMITTED" or "APPROVED" or "REJECTED" or "EXPLAINED")
-            || q.ReviewStatus != null && q.ReviewStatus is not ("PENDING" or "CONFIRMED" or "FEEDBACK_PENDING" or "SUPERSEDED" or "EXPIRED")) throw new ArgumentException("Invalid filter or pagination parameters.");
-        if (u.Role.RoleName == "STAFF" && q.UserId.HasValue && q.UserId != actor) throw new UnauthorizedAccessException("Staff members can only query their own records.");
         var ids = await repo.ReviewPeriodIdsAsync(u.Role.RoleName == "ACCOUNTANT" ? u.BranchId : null, u.Role.RoleName == "STAFF" ? actor : null, ct);
         var rows = new List<PayrollFeedbackResponse>();
         foreach (var id in ids.Where(id => !q.PayrollPeriodId.HasValue || id == q.PayrollPeriodId))
@@ -577,11 +596,42 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
             rows.AddRange(d.Reviews.Where(f => (u.Role.RoleName != "STAFF" || f.EmployeeId == actor) && (!q.UserId.HasValue || f.EmployeeId == q.UserId))
                 .Select(f => Map(d, f, u)));
         }
+        return rows;
+    }
+
+    private static void ValidateListQuery(PayrollFeedbackListRequest q, User u, Guid actor)
+    {
+        if (q.Page < 1 || q.PageSize is < 1 or > 100 || (long)(q.Page - 1) * q.PageSize > int.MaxValue || q.Keyword?.Length > 200
+            || q.UserId == Guid.Empty || q.PayrollPeriodId <= 0 || q.Status != null && q.Status is not ("SUBMITTED" or "APPROVED" or "REJECTED" or "EXPLAINED")
+            || q.ReviewStatus != null && q.ReviewStatus is not ("PENDING" or "CONFIRMED" or "FEEDBACK_PENDING" or "SUPERSEDED" or "EXPIRED")) throw new ArgumentException("Invalid filter or pagination parameters.");
+        if (u.Role.RoleName == "STAFF" && q.UserId.HasValue && q.UserId != actor) throw new UnauthorizedAccessException("Staff members can only query their own records.");
+    }
+
+    public async Task<PagedResponse<PayrollFeedbackResponse>> ListPreviewsAsync(Guid actor, PayrollFeedbackListRequest q, CancellationToken ct)
+    {
+        var u = await Actor(actor, ct, "ACCOUNTANT", "STAFF");
+        ValidateListQuery(q, u, actor);
+        var rows = await LoadReviewRowsAsync(u, actor, q, ct);
         var filtered = rows.Where(f => (q.Status == null || f.Status == q.Status) && (q.ReviewStatus == null || f.ReviewStatus == q.ReviewStatus)
             && (string.IsNullOrWhiteSpace(q.Keyword) || f.EmployeeName.Contains(q.Keyword.Trim(), StringComparison.OrdinalIgnoreCase) || (f.Description ?? "").Contains(q.Keyword.Trim(), StringComparison.OrdinalIgnoreCase)))
             .OrderByDescending(f => f.CreatedAt).ThenByDescending(f => f.FeedbackId).ToList();
         return new() { PageNumber = q.Page, PageSize = q.PageSize, TotalItems = filtered.Count, Items = filtered.Skip((q.Page - 1) * q.PageSize).Take(q.PageSize).ToList() };
     }
+
+    public async Task<PagedResponse<PayrollFeedbackResponse>> ListFeedbacksAsync(Guid actor, PayrollFeedbackListRequest q, CancellationToken ct)
+    {
+        var u = await Actor(actor, ct, "ACCOUNTANT", "STAFF");
+        ValidateListQuery(q, u, actor);
+        var rows = await LoadReviewRowsAsync(u, actor, q, ct);
+        var filtered = rows.Where(f => !string.IsNullOrEmpty(f.Status)
+            && (q.Status == null || f.Status == q.Status) && (q.ReviewStatus == null || f.ReviewStatus == q.ReviewStatus)
+            && (string.IsNullOrWhiteSpace(q.Keyword) || f.EmployeeName.Contains(q.Keyword.Trim(), StringComparison.OrdinalIgnoreCase) || (f.Description ?? "").Contains(q.Keyword.Trim(), StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(f => f.CreatedAt).ThenByDescending(f => f.FeedbackId).ToList();
+        return new() { PageNumber = q.Page, PageSize = q.PageSize, TotalItems = filtered.Count, Items = filtered.Skip((q.Page - 1) * q.PageSize).Take(q.PageSize).ToList() };
+    }
+
+    public Task<PagedResponse<PayrollFeedbackResponse>> ListAsync(Guid actor, PayrollFeedbackListRequest q, CancellationToken ct)
+        => ListPreviewsAsync(actor, q, ct);
     public async Task<PayrollFeedbackDetailsResponse> GetAsync(Guid actor, int id, CancellationToken ct)
     {
         var u = await Actor(actor, ct, "ACCOUNTANT", "STAFF"); var d = await Data(u, await repo.PeriodForReviewAsync(id, ct), ct); var f = Review(d, id, u);
@@ -633,6 +683,7 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
         var root = PayrollPreviewPolicy.Root(d, f);
         var prev = f.PreviousFeedbackId.HasValue ? d.Reviews.FirstOrDefault(r => r.FeedbackId == f.PreviousFeedbackId.Value) : null;
         return new() { FeedbackId = f.FeedbackId, PayrollId = f.PayrollId, PayrollVersionNo = f.Payroll.VersionNo, PayrollPeriodId = d.Period.PayrollPeriodId,
+            PeriodCode = d.Period.PeriodCode, BranchName = d.Period.Branch?.BranchName,
             EmployeeId = f.EmployeeId, EmployeeName = f.Payroll.EmployeeFullNameSnapshot, PreviousFeedbackId = f.PreviousFeedbackId, RoundNo = f.RoundNo,
             ReviewStatus = expired ? "EXPIRED" : f.ReviewStatus, Status = f.Status, Description = f.Description, CreatedAt = f.CreatedAt, SentBy = f.SentBy,
             ReviewDeadlineAt = f.ReviewDeadlineAt, StaffRespondedAt = f.StaffRespondedAt, ProcessedAt = f.ProcessedAt, ProcessedBy = f.ProcessedBy,

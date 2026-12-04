@@ -414,14 +414,13 @@ public class UserService : IUserService
         if (user.RoleId != request.RoleId)
             changedFields.Add("Role");
 
-        if (request.AvatarFile is not null && request.AvatarFile.Length > 0)
-        {
-            user.AvatarUrl = await _cloudinaryService.UploadAvatarAsync(userId, request.AvatarFile);
-            changedFields.Add("Avatar");
-        }
-
         var originalEmail = user.Email;
         var emailChanged = !string.Equals(originalEmail, request.Email, StringComparison.OrdinalIgnoreCase);
+
+        if (emailChanged && user.Status.Equals(ActiveStatus, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Email cannot be changed once the account is active.");
+        }
 
         user.FullName = request.FullName;
         user.Phone = request.Phone;
@@ -460,10 +459,10 @@ public class UserService : IUserService
                 CreatedAt = now,
                 UpdatedAt = now,
                 IsDeleted = false,
-                TargetType = "Custom",
+                TargetType = isAdmin ? "All" : "Custom",
                 TargetBranchId = null,
                 Channels = new List<string> { "InApp" },
-                TargetRoles = new List<string> { targetRoleName }
+                TargetRoles = isAdmin ? new List<string>() : new List<string> { targetRoleName }
             };
 
             notification.UserNotifications.Add(new UserNotification
@@ -537,6 +536,7 @@ public class UserService : IUserService
         {
             await transaction.RollbackAsync();
             var innerMessage = exception.InnerException?.Message ?? "";
+            _logger.LogError(exception, "Database error updating user {UserId}. Inner: {InnerMessage}", userId, innerMessage);
             if (innerMessage.Contains("23503")) // Foreign key violation
             {
                 throw new ArgumentException("The provided BranchId or RoleId does not exist.");
@@ -557,7 +557,11 @@ public class UserService : IUserService
             {
                 throw new InvalidOperationException("Email is already in use by another user.");
             }
-            throw new InvalidOperationException("The phone number, identity number, or email is already in use.", exception);
+            if (innerMessage.Contains("23505")) // PostgreSQL unique_violation
+            {
+                throw new InvalidOperationException("The phone number, identity number, or email is already in use.", exception);
+            }
+            throw new InvalidOperationException($"Unable to update account due to a system constraint: {exception.InnerException?.Message ?? exception.Message}", exception);
         }
         catch (Exception)
         {
@@ -918,8 +922,8 @@ public class UserService : IUserService
             throw new ArgumentException("Full name must contain between 1 and 150 characters.");
         try { _ = new MailAddress(request.Email); }
         catch (FormatException) { throw new ArgumentException("Email format is invalid."); }
-        if (!Regex.IsMatch(request.Phone, @"^(03[2-9]|05[689]|07[06-9]|08[1-689]|09[0134678])\d{7}$"))
-            throw new ArgumentException("Phone number must contain 10 digits and use a valid Vietnamese mobile prefix (032-039, 056, 058, 059, 070, 076-079, 081-086, 088, 089, 090, 091, 093, 094, 096-098).");
+        if (!Regex.IsMatch(request.Phone, @"^(03[2-9]|05[2689]|07[06-9]|08[1-689]|09[0-46-9])\d{7}$"))
+            throw new ArgumentException("Phone number must contain 10 digits and use a valid Vietnamese mobile prefix (032-039, 052, 056, 058, 059, 070, 076-079, 081-086, 088, 089, 090-094, 096-099).");
         if (!Regex.IsMatch(request.IdentityNo, IdentityNoPattern))
             throw new ArgumentException("Identity number is invalid. It must contain 9 or 12 digits starting with a valid Vietnam provincial code.");
         if (request.Gender is not ("MALE" or "FEMALE" or "OTHER"))
@@ -948,8 +952,8 @@ public class UserService : IUserService
 
         if (request.FullName.Length is 0 or > 150)
             throw new ArgumentException("Full name must contain between 1 and 150 characters.");
-        if (!Regex.IsMatch(request.Phone, @"^(03[2-9]|05[689]|07[06-9]|08[1-689]|09[0134678])\d{7}$"))
-            throw new ArgumentException("Phone number must contain 10 digits and use a valid Vietnamese mobile prefix (032-039, 056, 058, 059, 070, 076-079, 081-086, 088, 089, 090, 091, 093, 094, 096-098).");
+        if (!Regex.IsMatch(request.Phone, @"^(03[2-9]|05[2689]|07[06-9]|08[1-689]|09[0-46-9])\d{7}$"))
+            throw new ArgumentException("Phone number must contain 10 digits and use a valid Vietnamese mobile prefix (032-039, 052, 056, 058, 059, 070, 076-079, 081-086, 088, 089, 090-094, 096-099).");
         if (!Regex.IsMatch(request.IdentityNo, IdentityNoPattern))
             throw new ArgumentException("Identity number is invalid. It must contain 9 or 12 digits starting with a valid Vietnam provincial code.");
         if (request.Gender is not ("MALE" or "FEMALE" or "OTHER"))

@@ -13,7 +13,7 @@
     string? errorMsg = (TempData["ErrorMessage"] ?? TempData["WorkflowError"]) as string;
 }
 
-<div class="px-7 py-6 max-w-[1400px] mx-auto space-y-6">
+<div class="px-7 py-6 max-w-[1440px] mx-auto space-y-6">
     <!-- Header Title & Action Bar -->
     <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
         <div>
@@ -60,8 +60,8 @@
         <div class="flex items-center gap-2.5 shrink-0 flex-wrap">
             <a asp-controller="@(accountant ? "AccountantPayrollPeriods" : "Payroll")" asp-action="Details" asp-route-id="@p.PayrollPeriodId"
                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-sm font-medium transition-all shadow-sm">
-                <span class="material-symbols-outlined text-base">calendar_month</span>
-                <span>Period Details</span>
+                <span class="material-symbols-outlined text-base">arrow_back</span>
+                <span>Back to Period</span>
             </a>
             @if (accountant)
             {
@@ -122,7 +122,7 @@
             </div>
             <div>
                 <div class="text-2xl font-bold text-slate-900 tracking-tight">@D.Money(p.WorkPay)</div>
-                <div class="text-xs text-slate-400 mt-1">@p.TotalWorkHours.ToString("0.##") Hours</div>
+                <div class="text-xs text-slate-400 mt-1">@p.TotalWorkHours.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) Hours</div>
             </div>
         </div>
 
@@ -178,7 +178,7 @@
                         <div>
                             <h2 class="text-base font-bold text-slate-900">Source Correction Request #@activeIssue.CorrectionRequestId</h2>
                             <p class="text-xs text-slate-500 mt-0.5">
-                                Created: @activeIssue.CreatedAt.ToString("dd/MM/yyyy HH:mm") • 
+                                Created: <strong class="text-slate-700 font-medium">@D.Time(activeIssue.CreatedAt)</strong> • 
                                 Deadline: <strong class="text-slate-800 font-semibold">@(activeIssue.ResponseDeadlineAt.HasValue ? D.Time(activeIssue.ResponseDeadlineAt) : "—")</strong>
                                 @if (activeIssue.ExpiredAt.HasValue)
                                 {
@@ -327,6 +327,7 @@
                     }
                     else if (activeIssue.ManagerAction == "CORRECT")
                     {
+                        var isRecalculated = (p.Status == "CALCULATED" && p.PreviousPayrollId.HasValue);
                         <!-- CORRECT action: Preview & Recalculate -->
                         <div class="space-y-4 pt-2">
                             <div class="flex flex-wrap gap-3 items-center">
@@ -335,18 +336,21 @@
                                     <span class="material-symbols-outlined text-base">preview</span>
                                     <span>Preview Source Differences</span>
                                 </a>
-                                <form asp-action="Recalculate" method="post" class="inline-block">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="payrollId" value="@p.PayrollId" />
-                                    <input type="hidden" name="correctionRequestId" value="@activeIssue.CorrectionRequestId" />
-                                    <button type="submit" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition-all cursor-pointer">
-                                        <span class="material-symbols-outlined text-base">refresh</span>
-                                        <span>Recalculate Payroll (V@(p.VersionNo + 1))</span>
-                                    </button>
-                                </form>
+                                @if (!isRecalculated)
+                                {
+                                    <form asp-action="Recalculate" method="post" class="inline-block">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="payrollId" value="@p.PayrollId" />
+                                        <input type="hidden" name="correctionRequestId" value="@activeIssue.CorrectionRequestId" />
+                                        <button type="submit" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm transition-all cursor-pointer">
+                                            <span class="material-symbols-outlined text-base">refresh</span>
+                                            <span>Recalculate Payroll (V@(p.VersionNo + 1))</span>
+                                        </button>
+                                    </form>
+                                }
                             </div>
 
-                            @if (p.Status == "CALCULATED" && p.PreviousPayrollId.HasValue)
+                            @if (isRecalculated)
                             {
                                 <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 mt-4 space-y-3">
                                     <div class="flex items-center gap-2 text-emerald-900 font-bold text-sm">
@@ -622,10 +626,10 @@
                     <tbody class="divide-y divide-slate-100">
                         <tr class="hover:bg-slate-50/80">
                             <td class="py-3 px-6 font-medium text-slate-800">Total Work Hours</td>
-                            <td class="py-3 px-6 text-right font-mono">@previous.TotalWorkHours.ToString("0.##") hrs</td>
-                            <td class="py-3 px-6 text-right font-mono font-bold text-indigo-900">@p.TotalWorkHours.ToString("0.##") hrs</td>
+                            <td class="py-3 px-6 text-right font-mono">@previous.TotalWorkHours.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) hrs</td>
+                            <td class="py-3 px-6 text-right font-mono font-bold text-indigo-900">@p.TotalWorkHours.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) hrs</td>
                             <td class="py-3 px-6 text-right font-mono font-bold @(p.TotalWorkHours > previous.TotalWorkHours ? "text-emerald-600" : p.TotalWorkHours < previous.TotalWorkHours ? "text-rose-600" : "text-slate-500")">
-                                @(p.TotalWorkHours - previous.TotalWorkHours != 0 ? $"{(p.TotalWorkHours - previous.TotalWorkHours):+0.##;-0.##} hrs" : "—")
+                                @(p.TotalWorkHours - previous.TotalWorkHours != 0 ? (p.TotalWorkHours - previous.TotalWorkHours).ToString("+0.##;-0.##", System.Globalization.CultureInfo.InvariantCulture) + " hrs" : "—")
                             </td>
                         </tr>
                         <tr class="hover:bg-slate-50/80">

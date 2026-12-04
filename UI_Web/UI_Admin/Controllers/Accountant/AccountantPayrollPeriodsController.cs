@@ -34,6 +34,10 @@ public sealed class AccountantPayrollPeriodsController(
     private string Error(Exception ex)
     {
         logger.LogWarning(ex, "Payroll period UI request failed.");
+        if (ex is OperationCanceledException or TimeoutException)
+            return "The request timed out while loading payroll periods. Please refresh to try again.";
+        if (ex is HttpRequestException { StatusCode: null })
+            return "Unable to connect to the payroll service. Please check your network connection and ensure the backend API is reachable.";
         return ex is PayrollPeriodApiException || ex is HttpRequestException { StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.Conflict }
             ? ex.Message : "Unable to confirm operation result. Please refresh the payroll period to verify before retrying.";
     }
@@ -84,7 +88,7 @@ public sealed class AccountantPayrollPeriodsController(
 
             try
             {
-                var feedbackPage = await docs.Get<PayrollFeedbackListResponse>($"/payroll-feedback-requests?payrollPeriodId={id}&pageSize=100", ct);
+                var feedbackPage = await docs.Get<PayrollFeedbackListResponse>($"/payroll-previews?payrollPeriodId={id}&pageSize=100", ct);
                 period.Feedbacks = feedbackPage.Items;
             }
             catch { /* non-blocking optional fetch */ }
@@ -212,21 +216,28 @@ public sealed class AccountantPayrollPeriodsController(
         return View("Form", form);
     }
 
-    [HttpGet] public Task<IActionResult> Open(int id, CancellationToken ct) => Confirm(id, false, ct);
-    [HttpGet] public Task<IActionResult> Delete(int id, CancellationToken ct) => Confirm(id, true, ct);
+    [HttpGet] public Task<IActionResult> Open(int id, CancellationToken ct) => Confirm(id, ct);
+    [HttpGet]
+    public IActionResult Delete(int id)
+    {
+        // Obsolete standalone Delete Draft confirmation page removed.
+        // Safely redirect to Details where the confirmation modal is used.
+        if (id <= 0) return NotFound();
+        return RedirectToAction(nameof(Details), new { id });
+    }
 
-    private async Task<IActionResult> Confirm(int id, bool delete, CancellationToken ct)
+    private async Task<IActionResult> Confirm(int id, CancellationToken ct)
     {
         if (id <= 0) return NotFound();
         try
         {
             var p = await api.DetailAsync(id, ct);
-            if (!(delete ? p.CanDelete : p.CanOpen))
+            if (!p.CanOpen)
             {
                 TempData["PeriodError"] = "Payroll period is no longer eligible for this operation.";
                 return RedirectToAction(nameof(Details), new { id });
             }
-            return View("Confirm", new PeriodConfirmation(p, delete));
+            return View("Confirm", new PeriodConfirmation(p, false));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex) when (Handled(ex))

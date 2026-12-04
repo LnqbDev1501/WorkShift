@@ -1,4 +1,4 @@
-﻿@model UI_Admin.Models.Accountant.PayrollPeriods.PeriodRecord
+@model UI_Admin.Models.Accountant.PayrollPeriods.PeriodRecord
 @using D = UI_Admin.Models.Accountant.PayrollPeriods.PeriodDisplay
 @{
     ViewData["Title"] = $"{Model.PeriodCode} - Period Details";
@@ -19,22 +19,78 @@
     var totalAttendanceDeduction = Model.Payrolls.Sum(p => p.AttendanceDeduction);
     var totalHours = Model.Payrolls.Sum(p => p.TotalWorkHours);
 
-    var pendingReviews = Model.Feedbacks?.Count(f => f.ReviewStatus == "PENDING") ?? 0;
-    var expiredReviews = Model.Feedbacks?.Count(f => f.ReviewStatus == "EXPIRED") ?? 0;
-    var confirmedReviews = Model.Feedbacks?.Count(f => f.ReviewStatus == "CONFIRMED") ?? 0;
-    var openIssues = Model.CorrectionRequests?.Count(c => c.Status is "OPEN" or "RESPONDED") ?? 0;
-    var expiredIssues = Model.CorrectionRequests?.Count(c => c.Status == "EXPIRED") ?? 0;
+    var feedbacks = Model.Feedbacks ?? [];
+    var corrections = Model.CorrectionRequests ?? [];
 
-    // Real submit condition based on backend rules:
+    var currentPayrolls = (Model.Payrolls ?? [])
+        .Where(p => p.Status != "REPLACED")
+        .GroupBy(p => p.UserId)
+        .Select(g => g.OrderByDescending(p => p.VersionNo).ThenByDescending(p => p.PayrollId).First())
+        .ToList();
+
+    var leafCorrections = corrections
+        .Where(c => !corrections.Any(n => n.PreviousRequestId == c.CorrectionRequestId))
+        .ToList();
+
+    var openIssues = leafCorrections.Count(c => c.Status is "OPEN" or "RESPONDED" or "RETURNED");
+    var expiredIssues = leafCorrections.Count(c => c.Status == "EXPIRED");
+    var hasUnresolvedCorrections = leafCorrections.Any(c => c.Status is "OPEN" or "RESPONDED" or "EXPIRED" or "RETURNED");
+
+    int confirmedReviews = 0;
+    int expiredReviews = 0;
+    int pendingReviews = 0;
+    int feedbackPendingReviews = 0;
+    int unreviewedStaffCount = 0;
+
+    foreach (var p in currentPayrolls)
+    {
+        var leaf = feedbacks
+            .Where(f => f.EmployeeId == p.UserId && !feedbacks.Any(n => n.PreviousFeedbackId == f.FeedbackId))
+            .OrderByDescending(f => f.FeedbackId)
+            .FirstOrDefault();
+
+        if (leaf == null || leaf.PayrollId != p.PayrollId)
+        {
+            unreviewedStaffCount++;
+        }
+        else if (leaf.ReviewStatus == "CONFIRMED")
+        {
+            confirmedReviews++;
+        }
+        else if (leaf.ReviewStatus == "EXPIRED")
+        {
+            expiredReviews++;
+        }
+        else if (leaf.ReviewStatus == "PENDING")
+        {
+            pendingReviews++;
+        }
+        else if (leaf.ReviewStatus == "FEEDBACK_PENDING")
+        {
+            feedbackPendingReviews++;
+        }
+        else
+        {
+            unreviewedStaffCount++;
+        }
+    }
+
+    var allStaffReviewed = currentPayrolls.Count > 0
+        && unreviewedStaffCount == 0
+        && (confirmedReviews + expiredReviews) == currentPayrolls.Count;
+
+    // Real submit condition based on backend rules (PayrollPreviewPolicy.RequireReviewed):
     var isEligibleToSubmit = (isCalculated || isRevisionRequired)
-        && Model.Payrolls.Count > 0
+        && currentPayrolls.Count > 0
+        && currentPayrolls.All(p => p.Status == "CALCULATED")
+        && Model.RejectedPayrollCount == 0
+        && allStaffReviewed
         && pendingReviews == 0
-        && openIssues == 0
-        && expiredIssues == 0
-        && Model.RejectedPayrollCount == 0;
+        && feedbackPendingReviews == 0
+        && !hasUnresolvedCorrections;
 }
 
-<div class="px-7 py-6 max-w-[1400px] mx-auto space-y-6">
+<div class="px-7 py-6 max-w-[1440px] mx-auto space-y-6">
     <!-- Header Title & Action Bar -->
     <div class="flex flex-col md:flex-row md:items-start justify-between gap-4">
         <div>
@@ -142,10 +198,10 @@
             }
             @if (Model.CanDelete)
             {
-                <a asp-action="Delete" asp-route-id="@Model.PayrollPeriodId" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-sm font-medium transition-all">
+                <button type="button" onclick="openModal('modalDeleteDraft')" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-sm font-medium transition-all cursor-pointer">
                     <span class="material-symbols-outlined text-base">delete</span>
                     <span>Delete Draft</span>
-                </a>
+                </button>
             }
         }
         @if (isOpen)
@@ -214,13 +270,25 @@
             <div>
                 <strong class="font-bold text-slate-900">Submission Checklist (Required before submitting to Admin):</strong>
                 <ul class="list-disc pl-4 mt-1 space-y-0.5 text-slate-600">
-                    @if (Model.Feedbacks == null || Model.Feedbacks.Count == 0)
+                    @if (currentPayrolls.Count == 0)
+                    {
+                        <li>No payroll records available for calculation or submission.</li>
+                    }
+                    @if (feedbacks.Count == 0)
                     {
                         <li>Current payroll version has not been sent for review.</li>
+                    }
+                    else if (unreviewedStaffCount > 0)
+                    {
+                        <li><strong>@unreviewedStaffCount</strong> employee(s) do not have a valid preview for the current payroll version.</li>
                     }
                     @if (pendingReviews > 0)
                     {
                         <li><strong>@pendingReviews</strong> employee(s) are awaiting payroll review.</li>
+                    }
+                    @if (feedbackPendingReviews > 0)
+                    {
+                        <li><strong>@feedbackPendingReviews</strong> employee review(s) have pending feedback to resolve.</li>
                     }
                     @if (openIssues > 0)
                     {
@@ -280,7 +348,7 @@
             <div>
                 <div class="text-2xl font-bold text-slate-900 tracking-tight">@D.Money(Model.TotalNetSalary)</div>
                 <div class="text-xs text-slate-400 mt-1 truncate">
-                    Work Pay: @D.Money(totalWorkPay) • @totalHours.ToString("0.##")h
+                    Work Pay: @D.Money(totalWorkPay) • @totalHours.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)h
                 </div>
             </div>
         </div>
@@ -492,7 +560,7 @@
 
                                     <!-- Work Hours -->
                                     <td class="py-4 px-6 font-medium text-slate-800">
-                                        @p.TotalWorkHours.ToString("0.##") h
+                                        @p.TotalWorkHours.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) h
                                     </td>
 
                                     <!-- Work Pay -->
@@ -934,6 +1002,76 @@
     </div>
 </div>
 
+<!-- MODAL: DELETE DRAFT PERIOD (Centered WorkShift Modal Style) -->
+@if (Model.CanDelete)
+{
+    <div id="modalDeleteDraft" class="fixed inset-0 z-50 hidden overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="modal-delete-draft-title">
+        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity" onclick="closeModal('modalDeleteDraft')"></div>
+        <div class="flex min-h-full items-center justify-center p-4 text-center">
+            <div class="relative transform overflow-hidden rounded-2xl bg-white text-left shadow-2xl transition-all sm:my-8 sm:w-full sm:max-w-lg border border-slate-200">
+                <form asp-action="Delete" asp-route-id="@Model.PayrollPeriodId" method="post" onsubmit="return preventDoubleSubmit(this)">
+                    @Html.AntiForgeryToken()
+                    <div class="p-6">
+                        <div class="flex items-start gap-4 mb-4">
+                            <div class="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600 shrink-0">
+                                <span class="material-symbols-outlined text-2xl">delete_forever</span>
+                            </div>
+                            <div>
+                                <h3 class="text-lg font-bold text-slate-900" id="modal-delete-draft-title">Delete Draft Period</h3>
+                                <p class="text-xs text-slate-500 mt-0.5">Are you sure you want to permanently delete this draft payroll period?</p>
+                            </div>
+                        </div>
+
+                        <!-- Period Information Block -->
+                        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-2 mb-4">
+                            <div class="flex items-center justify-between">
+                                <span class="text-slate-500 font-medium">Period Name</span>
+                                <strong class="text-slate-900 font-bold">@Model.PeriodName</strong>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <span class="text-slate-500 font-medium">Period Code</span>
+                                <strong class="text-slate-900 font-mono font-bold">@Model.PeriodCode</strong>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <span class="text-slate-500 font-medium">Branch</span>
+                                <strong class="text-slate-900 font-bold">@Model.BranchName</strong>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <span class="text-slate-500 font-medium">Start Date</span>
+                                <span class="text-slate-800 font-semibold">@Model.StartDate.ToString("dd/MM/yyyy")</span>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <span class="text-slate-500 font-medium">End Date</span>
+                                <span class="text-slate-800 font-semibold">@Model.EndDate.ToString("dd/MM/yyyy")</span>
+                            </div>
+                        </div>
+
+                        <!-- Warning Alert -->
+                        <div class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2.5">
+                            <span class="material-symbols-outlined text-rose-600 text-base shrink-0 mt-0.5">warning</span>
+                            <span class="text-rose-800 leading-relaxed">
+                                This action permanently deletes the draft period. The linked work schedule week will become available again to create another period.
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-3">
+                        <button type="button" onclick="closeModal('modalDeleteDraft')"
+                                class="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-sm font-semibold transition-all shadow-xs cursor-pointer">
+                            Cancel
+                        </button>
+                        <button type="submit"
+                                class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white text-sm font-semibold shadow-sm transition-all cursor-pointer">
+                            <span class="material-symbols-outlined text-sm">delete</span>
+                            <span>Delete Draft</span>
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
 @section Scripts {
     <script>
         function openModal(id) {
@@ -960,6 +1098,11 @@
             }
             return true;
         }
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                ['modalDeleteDraft', 'modalSendPreviews', 'modalSubmitPeriod'].forEach(closeModal);
+            }
+        });
         function switchPeriodTab(tabId, btn) {
             document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
             document.querySelectorAll('.tab-btn').forEach(el => {

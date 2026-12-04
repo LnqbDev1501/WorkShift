@@ -1,29 +1,34 @@
 @model UI_Admin.Models.Accountant.AccountantOrderDetailViewModel
 @{
-    Layout = "_AccountantLayout";
+    Layout = User.IsInRole("ADMIN") ? "_AdminLayout" : "_AccountantLayout";
     ViewData["Title"] = "Order Details";
 }
 
-<div class="flex flex-col gap-6">
-    <div class="flex items-center justify-between">
-        <div>
-            <h1 class="text-2xl font-bold text-slate-900">@Model.OrderNumber</h1>
-            <p class="text-slate-500 text-sm mt-0.5">Order details and invoice.</p>
+<div class="flex flex-col w-full gap-unit-4 px-7 py-6 mx-auto" style="max-width: 1496px;">
+    <div class="flex items-center">
+        <a asp-action="Index" class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm transition-all border border-slate-200 shadow-sm">
+            <span class="material-symbols-outlined text-[18px]">arrow_back</span>
+            <span>Back to Orders</span>
+        </a>
+    </div>
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-unit-4 pb-2">
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+            <div class="flex flex-col min-w-0">
+                <div class="list-eyebrow">Order Management</div>
+                <h1 class="font-display-lg text-display-lg text-on-surface tracking-tight break-words break-all [overflow-wrap:anywhere]">@Model.OrderNumber</h1>
+                <p class="font-body-md text-secondary mt-0.5">Order details and invoice.</p>
+            </div>
         </div>
         <div class="flex items-center gap-2">
             <a asp-action="Invoice" asp-route-id="@Model.OrderId" target="_blank"
-                class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition-colors">
+                class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary-container hover:bg-primary text-white text-sm font-semibold transition-colors shadow-sm">
                 <span class="material-symbols-outlined text-[18px]">receipt_long</span>
                 View Invoice
             </a>
             <a asp-action="ExportInvoice" asp-route-id="@Model.OrderId"
-                class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors">
+                class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors shadow-sm">
                 <span class="material-symbols-outlined text-[18px]">download</span>
                 Export PDF
-            </a>
-            <a asp-action="Index" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-medium transition-colors">
-                <span class="material-symbols-outlined text-[18px]">arrow_back</span>
-                Back
             </a>
         </div>
     </div>
@@ -49,7 +54,6 @@
                                 <th class="px-5 py-3">Product</th>
                                 <th class="px-4 py-3">Unit Price</th>
                                 <th class="px-4 py-3">Qty</th>
-                                <th class="px-4 py-3">Discount</th>
                                 <th class="px-5 py-3 text-right">Total</th>
                             </tr>
                         </thead>
@@ -57,11 +61,10 @@
                             @foreach (var item in Model.Items)
                             {
                                 <tr class="hover:bg-slate-50/50">
-                                    <td class="px-5 py-3.5 font-medium text-slate-900">@item.ProductName</td>
-                                    <td class="px-4 py-3.5 text-slate-600">@item.UnitPrice.ToString("N0") VND</td>
+                                    <td class="px-5 py-3.5 font-medium text-slate-900 break-words max-w-xs" title="@item.ProductName">@(item.ProductName != null && item.ProductName.Length > 50 ? item.ProductName.Substring(0, 50) + "..." : item.ProductName)</td>
+                                    <td class="px-4 py-3.5 text-slate-600">@CurrencyHelper.FormatVnd(item.UnitPrice)</td>
                                     <td class="px-4 py-3.5 text-slate-600">@item.Quantity</td>
-                                    <td class="px-4 py-3.5 text-slate-600">@item.DiscountAmount.ToString("N0") VND</td>
-                                    <td class="px-5 py-3.5 text-right font-semibold text-slate-900">@item.TotalAmount.ToString("N0") VND</td>
+                                    <td class="px-5 py-3.5 text-right font-semibold text-slate-900">@CurrencyHelper.FormatVnd(item.TotalAmount)</td>
                                 </tr>
                             }
                         </tbody>
@@ -70,11 +73,11 @@
                 <div class="px-5 py-4 border-t border-slate-100 bg-slate-50/50 space-y-2">
                     <div class="flex justify-between text-sm">
                         <span class="text-slate-600">Subtotal</span>
-                        <span class="font-medium">@Model.Subtotal.ToString("N0") VND</span>
+                        <span class="font-medium">@CurrencyHelper.FormatVnd(Model.Subtotal)</span>
                     </div>
                     <div class="flex justify-between text-base font-bold">
                         <span>Total</span>
-                        <span class="text-indigo-600">@Model.TotalAmount.ToString("N0") VND</span>
+                        <span class="text-indigo-600">@CurrencyHelper.FormatVnd(Model.TotalAmount)</span>
                     </div>
                 </div>
             </div>
@@ -93,7 +96,7 @@
                                     <p class="font-medium text-slate-900">@payment.PaymentMethod</p>
                                     <p class="text-xs text-slate-500">@payment.RecordedAt.ToString("dd/MM/yyyy HH:mm") — @payment.RecordedByName</p>
                                 </div>
-                                <span class="font-semibold text-emerald-600">@payment.Amount.ToString("N0") VND</span>
+                                <span class="font-semibold text-emerald-600">@CurrencyHelper.FormatVnd(payment.Amount)</span>
                             </div>
                         }
                     </div>

@@ -21,6 +21,7 @@ class FaceRegistrationController extends ChangeNotifier {
   CameraController? cameraController;
   CameraDescription? selectedCamera;
   bool isCameraInitialized = false;
+  bool isCameraFailed = false;
 
   // ML Kit Face Detector
   FaceDetector? _faceDetector;
@@ -32,6 +33,12 @@ class FaceRegistrationController extends ChangeNotifier {
   FaceRegistrationSessionModel? registrationSession;
   int remainingSeconds = 90;
   Timer? _countdownTimer;
+  Timer? _faceLostTimer;
+  DateTime? _resetWarningUntil;
+
+  bool get _isShowingResetWarning =>
+      _resetWarningUntil != null &&
+      DateTime.now().isBefore(_resetWarningUntil!);
 
   // Biometrics & Live Challenge Tracking
   int currentChallengeIndex = 0;
@@ -78,6 +85,7 @@ class FaceRegistrationController extends ChangeNotifier {
   /// Initialize Face Registration flow
   Future<void> initialize() async {
     errorMessage = null;
+    isCameraFailed = false;
     _challengeScores.clear();
     _computedLivenessScore = 0.0;
     notifyListeners();
@@ -101,7 +109,7 @@ class FaceRegistrationController extends ChangeNotifier {
         await startChallengeDetection();
       }
     } else {
-      detectionStatus = 'Web Test Mode: Sẵn sàng đăng ký 1 chạm';
+      detectionStatus = 'Web Test Mode: Ready for 1-tap registration';
       notifyListeners();
     }
   }
@@ -123,11 +131,13 @@ class FaceRegistrationController extends ChangeNotifier {
     if (kIsWeb) return;
 
     isCameraInitialized = false;
+    isCameraFailed = false;
     notifyListeners();
 
     try {
       final cameras = await availableCameras();
       if (cameras.isEmpty) {
+        isCameraFailed = true;
         errorMessage = 'No camera found on this device.';
         notifyListeners();
         return;
@@ -164,6 +174,7 @@ class FaceRegistrationController extends ChangeNotifier {
       cameraController = controller;
       isCameraInitialized = true;
     } catch (e) {
+      isCameraFailed = true;
       errorMessage = 'Camera initialization failed: $e';
     } finally {
       notifyListeners();
@@ -195,6 +206,43 @@ class FaceRegistrationController extends ChangeNotifier {
     }
   }
 
+  /// Helper: Handle face lost or improperly framed.
+  /// If face is continuously absent for > 450ms while past Step 1, reset to Step 1.
+  void _onFaceLost() {
+    isFaceFramedProperly = false;
+    if (_challengeHoldStartTime != null) {
+      _challengeHoldStartTime = null;
+      challengeHoldProgress = 0.0;
+      remainingHoldSeconds = 2.0;
+    }
+
+    if (currentChallengeIndex > 0 &&
+        (_faceLostTimer == null || !_faceLostTimer!.isActive)) {
+      _faceLostTimer = Timer(const Duration(milliseconds: 450), () {
+        if (!isDetecting || isSubmitting || isSuccess) return;
+        HapticFeedback.heavyImpact();
+        currentChallengeIndex = 0;
+        _challengeScores.clear();
+        _challengeHoldStartTime = null;
+        challengeHoldProgress = 0.0;
+        remainingHoldSeconds = 2.0;
+        _resetWarningUntil = DateTime.now().add(
+          const Duration(milliseconds: 2500),
+        );
+        detectionStatus = '⚠️ FACE LOST! Reset to Step 1';
+        notifyListeners();
+      });
+    }
+  }
+
+  /// Helper: Handle face properly framed. Cancels any pending reset timer.
+  void _onFaceValid() {
+    _faceLostTimer?.cancel();
+    _faceLostTimer = null;
+    isFaceFramedProperly = true;
+    _resetWarningUntil = null;
+  }
+
   /// Process camera frame through Google ML Kit
   Future<void> _processCameraFrame(CameraImage image) async {
     if (_stepCooldown || _faceDetector == null || selectedCamera == null) {
@@ -208,13 +256,14 @@ class FaceRegistrationController extends ChangeNotifier {
 
       final faces = await _faceDetector!.processImage(inputImage);
       if (faces.isEmpty) {
-        isFaceFramedProperly = false;
-        detectionStatus = 'No face detected. Please face the camera.';
+        _onFaceLost();
+        if (!_isShowingResetWarning) {
+          detectionStatus = 'No face detected. Please face the camera.';
+        }
         notifyListeners();
         return;
       }
 
-      final face = faces.first;
       final rawWidth = inputImage.metadata?.size.width ?? 1.0;
       final rawHeight = inputImage.metadata?.size.height ?? 1.0;
       final isRotated =
@@ -223,21 +272,44 @@ class FaceRegistrationController extends ChangeNotifier {
       final actualWidth = isRotated ? rawHeight : rawWidth;
       final actualHeight = isRotated ? rawWidth : rawHeight;
 
+      // Filter out tiny background faces (width < 10% of frame) to prevent false positives
+      final prominentFaces = faces
+          .where((f) => (f.boundingBox.width / actualWidth) >= 0.10)
+          .toList();
+
+      if (prominentFaces.length > 1) {
+        _onFaceLost();
+        if (!_isShowingResetWarning) {
+          detectionStatus =
+              'Multiple faces detected. Only one person is allowed.';
+        }
+        notifyListeners();
+        return;
+      }
+
+      final face = prominentFaces.isNotEmpty
+          ? prominentFaces.first
+          : faces.first;
+
       final centerXRatio = face.boundingBox.center.dx / actualWidth;
       final centerYRatio = face.boundingBox.center.dy / actualHeight;
       final faceWidthRatio = face.boundingBox.width / actualWidth;
 
       // 1. Validate Face Distance
       if (faceWidthRatio < 0.15) {
-        isFaceFramedProperly = false;
-        detectionStatus = 'Please move closer to the camera';
+        _onFaceLost();
+        if (!_isShowingResetWarning) {
+          detectionStatus = 'Please move closer to the camera';
+        }
         notifyListeners();
         return;
       }
 
       if (faceWidthRatio > 0.90) {
-        isFaceFramedProperly = false;
-        detectionStatus = 'Please step back slightly';
+        _onFaceLost();
+        if (!_isShowingResetWarning) {
+          detectionStatus = 'Please step back slightly';
+        }
         notifyListeners();
         return;
       }
@@ -247,14 +319,16 @@ class FaceRegistrationController extends ChangeNotifier {
           centerXRatio > 0.85 ||
           centerYRatio < 0.15 ||
           centerYRatio > 0.85) {
-        isFaceFramedProperly = false;
-        detectionStatus = 'Please align your face inside the oval frame';
+        _onFaceLost();
+        if (!_isShowingResetWarning) {
+          detectionStatus = 'Please align your face inside the oval frame';
+        }
         notifyListeners();
         return;
       }
 
       // 3. Face framed properly
-      isFaceFramedProperly = true;
+      _onFaceValid();
       _evaluateChallenge(face);
     } catch (_) {
     } finally {
@@ -282,12 +356,15 @@ class FaceRegistrationController extends ChangeNotifier {
       case 'BLINK':
         if (leftEye != null &&
             rightEye != null &&
-            (leftEye < 0.35 || rightEye < 0.35)) {
+            (leftEye < 0.20 && rightEye < 0.20)) {
           isPassed = true;
           // Score: how closed the eyes are (more closed = more confident blink)
-          final closedLeft = leftEye < 0.35 ? (1.0 - leftEye) : 0.0;
-          final closedRight = rightEye < 0.35 ? (1.0 - rightEye) : 0.0;
-          challengeConfidence = ((closedLeft + closedRight) / 2).clamp(0.0, 1.0);
+          final closedLeft = 1.0 - leftEye;
+          final closedRight = 1.0 - rightEye;
+          challengeConfidence = ((closedLeft + closedRight) / 2).clamp(
+            0.0,
+            1.0,
+          );
         } else {
           detectionStatus = 'Please blink your eyes';
         }
@@ -398,7 +475,7 @@ class FaceRegistrationController extends ChangeNotifier {
     detectionStatus = '✓ $action Completed!';
     notifyListeners();
 
-    Timer(const Duration(milliseconds: 500), () async {
+    Timer(const Duration(milliseconds: 300), () async {
       _stepCooldown = false;
       challengeHoldProgress = 0.0;
       remainingHoldSeconds = 2.0;
@@ -409,6 +486,8 @@ class FaceRegistrationController extends ChangeNotifier {
         notifyListeners();
       } else {
         isDetecting = false;
+        _faceLostTimer?.cancel();
+        _faceLostTimer = null;
         detectionStatus = '✓ All steps completed! Capturing photo...';
         notifyListeners();
 
@@ -485,6 +564,8 @@ class FaceRegistrationController extends ChangeNotifier {
   Future<void> createSession() async {
     errorMessage = null;
     _countdownTimer?.cancel();
+    _faceLostTimer?.cancel();
+    _faceLostTimer = null;
     _challengeScores.clear();
     _computedLivenessScore = 0.0;
 
@@ -620,6 +701,7 @@ class FaceRegistrationController extends ChangeNotifier {
   @override
   void dispose() {
     _countdownTimer?.cancel();
+    _faceLostTimer?.cancel();
     if (sessionId != null && !isSuccess) {
       _service.cancelSession(sessionId!);
     }

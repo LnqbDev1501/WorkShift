@@ -1,4 +1,4 @@
-using UI_Admin.Services;
+﻿using UI_Admin.Services;
 using System.Net.Http.Json;
 using UI_Admin.Models;
 using UI_Admin.Models.Catalog;
@@ -21,7 +21,8 @@ public sealed class ManagerStaffApiService
         string? status,
         int pageNumber,
         int pageSize,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool? hasContract = null)
     {
         var parameters = new List<string>
         {
@@ -34,6 +35,9 @@ public sealed class ManagerStaffApiService
 
         if (!string.IsNullOrWhiteSpace(status) && status != "all")
             parameters.Add($"status={Uri.EscapeDataString(status)}");
+
+        if (hasContract.HasValue)
+            parameters.Add($"hasContract={hasContract.Value.ToString().ToLowerInvariant()}");
 
         var result = await _httpClient.GetFromJsonAsync<StaffAccountPagedViewModel>(
             $"{_apiBaseUrl}/api/manager/staff?{string.Join('&', parameters)}",
@@ -72,7 +76,7 @@ public sealed class ManagerStaffApiService
             .ToList();
     }
 
-    public async Task<(bool Success, string? ErrorMessage)> CreateStaffAsync(
+        public async Task<(bool Success, string? ErrorMessage)> CreateStaffAsync(
         CreateStaffAccountViewModel model,
         CancellationToken cancellationToken = default)
     {
@@ -114,19 +118,11 @@ public sealed class ManagerStaffApiService
         CancellationToken cancellationToken = default)
     {
         var content = new MultipartFormDataContent();
-        content.Add(new StringContent(model.FullName ?? ""), "fullName");
-        content.Add(new StringContent(model.Phone ?? ""), "phone");
-        content.Add(new StringContent(model.IdentityNo ?? ""), "identityNo");
-        content.Add(new StringContent(model.Gender ?? ""), "gender");
+        content.Add(new StringContent(model.FullName?.Trim() ?? ""), "fullName");
+        content.Add(new StringContent(model.Phone?.Trim() ?? ""), "phone");
+        content.Add(new StringContent(model.Gender?.Trim() ?? ""), "gender");
         content.Add(new StringContent(model.DateOfBirth?.ToString("yyyy-MM-dd") ?? ""), "dateOfBirth");
-        content.Add(new StringContent(model.Address ?? ""), "address");
-
-        if (model.ImageFile != null && model.ImageFile.Length > 0)
-        {
-            var fileContent = new StreamContent(model.ImageFile.OpenReadStream());
-            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(model.ImageFile.ContentType ?? "application/octet-stream");
-            content.Add(fileContent, "imageFile", model.ImageFile.FileName);
-        }
+        content.Add(new StringContent(model.Address?.Trim() ?? ""), "address");
 
         using var response = await _httpClient.PutAsync(
             $"{_apiBaseUrl}/api/manager/staff/{staffId}",
