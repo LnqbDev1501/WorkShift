@@ -5,6 +5,10 @@ namespace WorkShiftManagement.BLL.DTOs.Admin.Request;
 
 public sealed class CreateShiftTemplateRequest : IValidatableObject
 {
+    private static readonly TimeOnly EarliestStart = new(6, 0);
+    private static readonly TimeOnly LatestEnd = new(22, 0);
+    private static readonly TimeSpan MaximumDuration = TimeSpan.FromHours(6);
+
     public string? ShiftName { get; set; }
 
     public string? StartTime { get; set; }
@@ -40,6 +44,15 @@ public sealed class CreateShiftTemplateRequest : IValidatableObject
             yield return new ValidationResult("endTime must not equal startTime. Choose a later end time.", [nameof(EndTime)]);
         else if (validStart && validEnd && end < start)
             yield return new ValidationResult("endTime must be later than startTime on the same day. Overnight shifts are not supported.", [nameof(EndTime)]);
+        else if (validStart && validEnd)
+        {
+            if (start < EarliestStart)
+                yield return new ValidationResult("startTime must be at or after 06:00:00 Vietnam time.", [nameof(StartTime)]);
+            if (end > LatestEnd)
+                yield return new ValidationResult("endTime must be at or before 22:00:00 Vietnam time.", [nameof(EndTime)]);
+            if (end - start > MaximumDuration)
+                yield return new ValidationResult("A shift template cannot exceed 6 hours.", [nameof(EndTime)]);
+        }
 
         if (Description?.Length > 500)
             yield return new ValidationResult("description must not exceed 500 characters. Shorten it or omit this optional field.", [nameof(Description)]);

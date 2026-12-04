@@ -31,6 +31,59 @@ internal static class ShiftAssignmentRules
     internal static DateOnly StartOfWeek(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
     internal static DateTime ToUtc(DateOnly date) => DateTime.SpecifyKind(date.ToDateTime(TimeOnly.MinValue).AddHours(-7), DateTimeKind.Utc);
 
+    internal static void ValidateContractWorkingTime(
+        WorkShift candidate,
+        List<WorkShift> others,
+        EmploymentContract registrationContract,
+        IReadOnlyList<EmploymentContract> weekContracts)
+    {
+        var (dailyLimit, contractWeeklyLimit) = GetContractLimits(registrationContract);
+        var firstDay = DateOnly.FromDateTime(candidate.ScheduledStartAt.AddHours(7));
+        var lastDay = DateOnly.FromDateTime(candidate.ScheduledEndAt.AddTicks(-1).AddHours(7));
+        var shifts = others.Append(candidate).ToList();
+
+        for (var day = firstDay; day <= lastDay; day = day.AddDays(1))
+        {
+            var start = ToUtc(day);
+            var dailyMinutes = shifts.Sum(s => MinutesWithin(s, start, start.AddDays(1)));
+            if (dailyMinutes > dailyLimit + 0.000001)
+                throw new InvalidOperationException(
+                    $"The selected shift exceeds your contractual daily working hour limit ({ContractWorkingTimeHelper.FormatMinutesAsHours(dailyLimit)} hours/day) on {day:yyyy-MM-dd}.");
+        }
+
+        var lastWeek = StartOfWeek(lastDay);
+        for (var week = StartOfWeek(firstDay); week <= lastWeek; week = week.AddDays(7))
+        {
+            var weeklyMinutes = 0.0;
+            var weeklyLimit = contractWeeklyLimit;
+            for (var day = week; day < week.AddDays(7); day = day.AddDays(1))
+            {
+                var start = ToUtc(day);
+                var minutes = shifts.Sum(s => MinutesWithin(s, start, start.AddDays(1)));
+                if (minutes <= 0)
+                    continue;
+
+                var contract = ResolveContractForDate(day, registrationContract, weekContracts, requireOnMissing: true)!;
+                var (_, limit) = GetContractLimits(contract);
+                weeklyLimit = Math.Min(weeklyLimit, limit);
+                weeklyMinutes += minutes;
+            }
+
+            if (weeklyMinutes > weeklyLimit + 0.000001)
+                throw new InvalidOperationException(
+                    $"The selected shift exceeds your contractual weekly working hour limit ({ContractWorkingTimeHelper.FormatMinutesAsHours(weeklyLimit)} hours/week).");
+        }
+    }
+
+    private static (int Daily, int Weekly) GetContractLimits(EmploymentContract contract)
+    {
+        if (contract.MaxDailyWorkingMinutes is not int daily || daily <= 0 ||
+            contract.MaxWeeklyWorkingMinutes is not int weekly || weekly < daily)
+            throw new InvalidOperationException(
+                $"Employment contract {contract.ContractNumber} must have valid daily and weekly working hour limits. Contact your manager.");
+        return (daily, weekly);
+    }
+
     internal static void ValidateWorkingTime(
         WorkShift candidate,
         List<WorkShift> others,

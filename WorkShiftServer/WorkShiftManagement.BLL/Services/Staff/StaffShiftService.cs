@@ -102,7 +102,7 @@ public sealed class StaffShiftService(IStaffShiftRepo repo, IShiftAssignmentRepo
             if (await assignments.HasApprovedLeaveAsync(staffId, shift.ScheduledStartAt, shift.ScheduledEndAt, ct))
                 throw new InvalidOperationException("You have approved leave during this shift.");
             var weekContracts = await assignments.GetStaffSchedulingContractsAsync(staffId, fromDate, toDateExclusive.AddDays(-1), ct);
-            ValidateWorkingTime(shift, others, await assignments.GetRulesAsync(ct), registrationContract, weekContracts);
+            ValidateContractWorkingTime(shift, others, registrationContract, weekContracts);
 
             var now = DateTime.UtcNow;
             var assignment = existing ?? new ShiftAssignment { ShiftId = shiftId, UserId = staffId, CreatedAt = now };

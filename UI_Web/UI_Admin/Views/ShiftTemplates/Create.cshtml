@@ -30,7 +30,7 @@
                     <header><h2><span aria-hidden="true">◷</span> Shift Timing</h2><small>STEP 2 OF 2 · 24H FORMAT</small></header>
                     <div class="create-time-grid">
                         <div class="create-field"><label asp-for="StartTime">Start Time (24h) <span class="required">*</span></label><input asp-for="StartTime" type="text" required maxlength="8" pattern="([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]" placeholder="HH:mm:ss" aria-describedby="start-help start-error" /><small id="start-help">Format: HH:mm:ss (e.g. 08:00:00)</small><span asp-validation-for="StartTime" id="start-error"></span></div>
-                        <div class="create-field"><label asp-for="EndTime">End Time (24h) <span class="required">*</span></label><input asp-for="EndTime" type="text" required maxlength="8" pattern="([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]" placeholder="HH:mm:ss" aria-describedby="end-help end-error" /><small id="end-help">Must be later than start time on the same day.</small><span asp-validation-for="EndTime" id="end-error"></span></div>
+                        <div class="create-field"><label asp-for="EndTime">End Time (24h) <span class="required">*</span></label><input asp-for="EndTime" type="text" required maxlength="8" pattern="([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]" placeholder="HH:mm:ss" aria-describedby="end-help end-error" /><small id="end-help">Use a time later than the start, up to 22:00 Vietnam time. Maximum duration: 6 hours.</small><span asp-validation-for="EndTime" id="end-error"></span></div>
                     </div>
                     <div id="timing-error" class="create-timing-error" role="status" hidden></div>
                 </div>
@@ -44,7 +44,7 @@
                 <div class="create-metrics" aria-live="polite" aria-atomic="true">
                     <div><small>Working Duration</small><strong id="total-duration">—</strong><small id="total-minutes">—</small></div>
                 </div>
-                <div class="create-rules"><small>OPERATIONAL RULE GATES</small><p id="rule-time">○ Valid 24-hour times (HH:mm:ss)</p><p id="rule-day">○ End time later than start; no overnight shifts</p></div>
+                <div class="create-rules"><small>OPERATIONAL RULE GATES</small><p id="rule-time">○ Valid 24-hour times (HH:mm:ss)</p><p id="rule-day">○ Same day, 06:00–22:00, up to 6 hours</p></div>
                 <div class="create-guidance"><strong>Reusable Schedule</strong><p>New templates start as Active. Working duration is the time between the start and end of the shift.</p></div>
                 <noscript><p>Enable JavaScript for the live preview. You can still submit this form; values will be validated when you save.</p></noscript>
             </aside>

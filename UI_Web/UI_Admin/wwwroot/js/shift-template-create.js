@@ -7,6 +7,9 @@
     const start = get('StartTime'), end = get('EndTime');
     const submit = get('create-submit');
     const submitLabel = submit.textContent;
+    const earliestStart = 6 * 3600;
+    const latestEnd = 22 * 3600;
+    const maximumDuration = 6 * 3600;
     const parseTime = value => {
         if (!/^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$/.test(value)) return null;
         const [h, m, s] = value.split(':').map(Number);
@@ -14,6 +17,13 @@
     };
     const duration = seconds => `${Math.floor(seconds / 3600)}h ${String(Math.floor(seconds % 3600 / 60)).padStart(2, '0')}m${seconds % 60 ? ` ${seconds % 60}s` : ''}`;
     const minutes = seconds => `${Number((seconds / 60).toFixed(2))} mins`;
+    function timingError(startTime, endTime) {
+        if (startTime === null || endTime === null) return 'Enter start and end times in HH:mm:ss format.';
+        if (endTime <= startTime) return 'End time must be later than start time on the same day.';
+        if (startTime < earliestStart || endTime > latestEnd) return 'Shift templates must be within 06:00–22:00 Vietnam time.';
+        if (endTime - startTime > maximumDuration) return 'A shift template cannot exceed 6 hours.';
+        return '';
+    }
     function rule(id, valid, label) {
         get(id).textContent = `${valid ? '✓' : '✕'} ${label}`;
         get(id).className = valid ? 'valid' : 'invalid';
@@ -25,9 +35,10 @@
         const a = parseTime(start.value), b = parseTime(end.value);
         const validTimes = a !== null && b !== null;
         const sameDay = validTimes && b > a;
+        const error = timingError(a, b);
         start.setCustomValidity(a === null ? 'Use 24-hour HH:mm:ss format.' : '');
-        end.setCustomValidity(b === null ? 'Use 24-hour HH:mm:ss format.' : validTimes && !sameDay ? 'End time must be later than start time on the same day.' : '');
-        const valid = sameDay;
+        end.setCustomValidity(b === null ? 'Use 24-hour HH:mm:ss format.' : validTimes ? error : '');
+        const valid = !error;
         const total = sameDay ? b - a : 0;
         get('total-duration').textContent = sameDay ? duration(total) : '—';
         get('total-minutes').textContent = sameDay ? `${minutes(total)} total` : 'Invalid interval';
@@ -36,9 +47,9 @@
         get('preview-status').textContent = valid ? '● Valid Timing' : '● Check Timing';
         get('preview-status').className = `shift-status ${valid ? 'is-active' : 'is-inactive'}`;
         rule('rule-time', validTimes, 'Valid 24-hour times (HH:mm:ss)');
-        rule('rule-day', sameDay, 'End time later than start; no overnight shifts');
+        rule('rule-day', valid, 'Same day, 06:00–22:00, up to 6 hours');
         get('timing-error').hidden = valid;
-        get('timing-error').textContent = !validTimes ? 'Enter start and end times in HH:mm:ss format.' : !sameDay ? 'End time must be later than start time on the same day. Overnight shifts are not supported.' : '';
+        get('timing-error').textContent = error;
     }
     form.addEventListener('input', update);
     form.addEventListener('submit', event => {

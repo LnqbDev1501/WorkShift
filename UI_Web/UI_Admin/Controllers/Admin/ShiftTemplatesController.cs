@@ -136,7 +136,7 @@ public sealed class ShiftTemplatesController(
     public IActionResult Create() => View(new CreateShiftTemplateViewModel
     {
         StartTime = "08:00:00",
-        EndTime = "16:30:00"
+        EndTime = "12:00:00"
     });
 
     [HttpPost]
