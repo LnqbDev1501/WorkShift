@@ -399,7 +399,7 @@
                         </div>
                         <div>
                             <h2 class="text-base font-bold text-slate-900">Request Manager Source Correction</h2>
-                            <p class="text-xs text-slate-500 mt-0.5">Submit a verification request to the Branch Manager for attendance hours, penalties, or shift adjustments.</p>
+                            <p class="text-xs text-slate-500 mt-0.5">Submit a verification request to the Branch Manager for attendance hours, compensations, or shift adjustments.</p>
                         </div>
                     </div>
 
@@ -483,12 +483,12 @@
                 <dd class="text-sm font-bold text-slate-900 mt-0.5">@D.Money(p.CarryForwardDeduction)</dd>
             </div>
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                <dt class="text-slate-500 font-medium">New Penalties (Full)</dt>
+                <dt class="text-slate-500 font-medium">New Compensations (Full)</dt>
                 <dd class="text-sm font-bold text-slate-900 mt-0.5">@D.Money(p.TotalPenalty)</dd>
             </div>
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                <dt class="text-slate-500 font-medium">Attendance Deduction (Full)</dt>
-                <dd class="text-sm font-bold text-slate-900 mt-0.5">@D.Money(p.AttendanceDeduction)</dd>
+                <dt class="text-slate-500 font-medium">Compensation Applied (This Period)</dt>
+                <dd class="text-sm font-bold text-rose-700 mt-0.5">@D.Money(Math.Max(0m, p.TotalDeduction - p.CarryForwardDeduction - p.AttendanceDeduction))</dd>
             </div>
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
                 <dt class="text-slate-500 font-medium">Deferred Deduction (Next Period)</dt>
@@ -584,7 +584,7 @@
                                 @if (line.SalaryHistoryId.HasValue) { <div>Salary #@line.SalaryHistoryId</div> }
                                 @if (line.PublicHolidayId.HasValue) { <div>Holiday #@line.PublicHolidayId</div> }
                                 @if (line.HolidayPayRuleId.HasValue) { <div>Rule #@line.HolidayPayRuleId</div> }
-                                @if (line.RewardPenaltyId.HasValue) { <div>Bonus/Penalty #@line.RewardPenaltyId</div> }
+                                @if (line.RewardCompensationId.HasValue) { <div>Reward/Compensation #@line.RewardCompensationId</div> }
                                 @if (line.AttendancePenaltyId.HasValue) { <div>Attendance #@line.AttendancePenaltyId</div> }
                                 @if (line.CarryForwardId.HasValue) { <div>CF #@line.CarryForwardId</div> }
                             </td>
@@ -649,7 +649,7 @@
                             </td>
                         </tr>
                         <tr class="hover:bg-slate-50/80">
-                            <td class="py-3 px-6 font-medium text-slate-800">Total Penalties</td>
+                            <td class="py-3 px-6 font-medium text-slate-800">Full Compensation Amount</td>
                             <td class="py-3 px-6 text-right font-mono">@D.Money(previous.TotalPenalty)</td>
                             <td class="py-3 px-6 text-right font-mono font-bold text-indigo-900">@D.Money(p.TotalPenalty)</td>
                             <td class="py-3 px-6 text-right font-mono font-bold">
@@ -657,13 +657,24 @@
                             </td>
                         </tr>
                         <tr class="hover:bg-slate-50/80">
-                            <td class="py-3 px-6 font-medium text-slate-800">Attendance Deductions</td>
-                            <td class="py-3 px-6 text-right font-mono">@D.Money(previous.AttendanceDeduction)</td>
-                            <td class="py-3 px-6 text-right font-mono font-bold text-indigo-900">@D.Money(p.AttendanceDeduction)</td>
+                            <td class="py-3 px-6 font-medium text-slate-800">Compensation Applied (This Period)</td>
+                            <td class="py-3 px-6 text-right font-mono">@D.Money(previous.TotalDeduction)</td>
+                            <td class="py-3 px-6 text-right font-mono font-bold text-indigo-900">@D.Money(p.TotalDeduction)</td>
                             <td class="py-3 px-6 text-right font-mono font-bold">
-                                @(p.AttendanceDeduction - previous.AttendanceDeduction != 0 ? D.Money(p.AttendanceDeduction - previous.AttendanceDeduction) : "—")
+                                @(p.TotalDeduction - previous.TotalDeduction != 0 ? D.Money(p.TotalDeduction - previous.TotalDeduction) : "—")
                             </td>
                         </tr>
+                        @if (previous.AttendanceDeduction > 0 || p.AttendanceDeduction > 0)
+                        {
+                            <tr class="hover:bg-slate-50/80">
+                                <td class="py-3 px-6 font-medium text-slate-800">Legacy Attendance Deductions</td>
+                                <td class="py-3 px-6 text-right font-mono">@D.Money(previous.AttendanceDeduction)</td>
+                                <td class="py-3 px-6 text-right font-mono font-bold text-indigo-900">@D.Money(p.AttendanceDeduction)</td>
+                                <td class="py-3 px-6 text-right font-mono font-bold">
+                                    @(p.AttendanceDeduction - previous.AttendanceDeduction != 0 ? D.Money(p.AttendanceDeduction - previous.AttendanceDeduction) : "—")
+                                </td>
+                            </tr>
+                        }
                         <tr class="bg-indigo-50/40 font-bold">
                             <td class="py-3.5 px-6 text-indigo-950 uppercase tracking-wider">Net Salary</td>
                             <td class="py-3.5 px-6 text-right font-mono text-slate-700">@D.Money(previous.NetSalary)</td>

@@ -209,6 +209,13 @@ namespace WorkShiftManagement.BLL.Services.Admin
                         TotalWorkPay = current.Sum(x => x.WorkPay),
                         TotalReward = current.Sum(x => x.TotalReward),
                         TotalPenalty = current.Sum(x => x.TotalPenalty),
+                        TotalCompensationApplied = current.Sum(x =>
+                            x.PayrollDetails.Any(d => d.Type == "PENALTY")
+                                ? x.PayrollDetails.Where(d => d.Type == "PENALTY").Sum(d => d.AppliedAmount ?? 0m)
+                                : Math.Max(0m, x.TotalDeduction - x.CarryForwardDeduction - x.AttendanceDeduction)),
+                        TotalCarryForwardDeduction = current.Sum(x => x.CarryForwardDeduction),
+                        TotalDeferredDeduction = current.Sum(x => x.DeferredDeductionAmount),
+                        TotalDeduction = current.Sum(x => x.TotalDeduction),
                         TotalAttendanceDeduction = current.Sum(x => x.AttendanceDeduction),
                         TotalNetSalary = current.Sum(x => x.NetSalary)
                     },
@@ -305,7 +312,7 @@ namespace WorkShiftManagement.BLL.Services.Admin
                                 Rate = detail.Rate,
                                 Amount = detail.Amount,
                                 AppliedAmount = detail.AppliedAmount, SalaryHistoryId = detail.SalaryHistoryId,
-                                RewardPenaltyId = detail.RewardPenaltyId, AttendancePenaltyId = null,
+                                RewardCompensationId = detail.RewardCompensationId, AttendancePenaltyId = null,
                                 CarryForwardId = detail.CarryForwardId, PublicHolidayId = detail.PublicHolidayId,
                                 HolidayPayRuleId = detail.HolidayPayRuleId,
                                 DisplayOrder = detail.DisplayOrder,
@@ -363,13 +370,17 @@ namespace WorkShiftManagement.BLL.Services.Admin
             return new PayrollPeriodSubmitResponse { PayrollPeriodId = payrollPeriodId, Status = period.Status, SubmittedAt = period.SubmittedAt!.Value, SubmittedPayrollCount = WorkShiftManagement.BLL.Policies.Payroll.PayrollVersionPolicy.Current(period.Payrolls, period.Status).Count, Message = "Entire payroll period submitted for Admin approval." };
         }
 
-        public static void ValidateTotals(Payroll after)
+        public static void ValidateTotals(Payroll after, bool enforceWeeklyCap = true)
         {
             var d = after.PayrollDetails;
             if (d.Any(x => x.Amount < 0 || x.AppliedAmount < 0 || x.AppliedAmount > x.Amount
                     || x.Type is "WORK" or "REWARD" && x.AppliedAmount != null
                     || x.Type is "PENALTY" or "ATTENDANCE_DEDUCTION" or "CARRY_FORWARD_DEDUCTION" && x.AppliedAmount == null
                     || x.Type is not ("WORK" or "REWARD" or "PENALTY" or "ATTENDANCE_DEDUCTION" or "CARRY_FORWARD_DEDUCTION"))
+                || d.Where(x => x.Type == "PENALTY" && x.RewardCompensationId.HasValue).GroupBy(x => x.RewardCompensationId).Any(g => g.Count() > 1)
+                || d.Where(x => x.Type == "CARRY_FORWARD_DEDUCTION" && x.CarryForwardId.HasValue).GroupBy(x => x.CarryForwardId).Any(g => g.Count() > 1)
+                || after.WorkPay < 0 || after.TotalReward < 0 || after.TotalPenalty < 0 || after.AttendanceDeduction < 0
+                || after.CarryForwardDeduction < 0 || after.DeferredDeductionAmount < 0 || after.GrossSalary < 0 || after.TotalDeduction < 0
                 || after.WorkPay != d.Where(x => x.Type == "WORK").Sum(x => x.Amount)
                 || after.TotalReward != d.Where(x => x.Type == "REWARD").Sum(x => x.Amount)
                 || after.TotalPenalty != d.Where(x => x.Type == "PENALTY").Sum(x => x.Amount)
@@ -380,6 +391,9 @@ namespace WorkShiftManagement.BLL.Services.Admin
                 || after.CarryForwardDeduction != d.Where(x => x.Type == "CARRY_FORWARD_DEDUCTION").Sum(x => x.AppliedAmount ?? 0)
                 || after.DeferredDeductionAmount != d.Where(x => x.Type is "PENALTY" or "ATTENDANCE_DEDUCTION").Sum(x => x.Amount - (x.AppliedAmount ?? 0)))
                 throw new InvalidOperationException("Correction totals do not match calculation details.");
+
+            if (enforceWeeklyCap && after.TotalDeduction > Accountant.PayrollCalculationPolicy.WeeklyDeductionCap(after.WorkPay))
+                throw new InvalidOperationException("Payroll total deduction exceeds the Weekly Deduction Cap (30% of WorkPay).");
         }
 
         public static bool HasCalculationChange(Payroll before, Payroll after)
@@ -403,7 +417,7 @@ namespace WorkShiftManagement.BLL.Services.Admin
                 d.SalaryHistoryId,
                 d.PublicHolidayId,
                 d.HolidayPayRuleId,
-                d.RewardPenaltyId,
+                d.RewardCompensationId,
                 d.CarryForwardId
             });
             return !before.PayrollDetails.Select(Signature).OrderBy(s => s, StringComparer.Ordinal)

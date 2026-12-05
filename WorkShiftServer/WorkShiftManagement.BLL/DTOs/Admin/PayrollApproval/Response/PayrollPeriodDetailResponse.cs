@@ -53,6 +53,14 @@ namespace WorkShiftManagement.BLL.DTOs.Admin.PayrollApproval.Response
 
         public decimal TotalPenalty { get; set; }
 
+        public decimal TotalCompensationApplied { get; set; }
+
+        public decimal TotalCarryForwardDeduction { get; set; }
+
+        public decimal TotalDeferredDeduction { get; set; }
+
+        public decimal TotalDeduction { get; set; }
+
         public decimal TotalAttendanceDeduction { get; set; }
 
         public decimal TotalNetSalary { get; set; }

@@ -3,12 +3,18 @@ import '../../models/payroll/payroll_preview_model.dart';
 import '../../services/payroll/payroll_service.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/format_utils.dart';
+import 'payroll_detail_sections.dart';
 
 /// Payroll Preview Details Screen (Screen 2: Payroll Preview Details)
 class PayrollPreviewDetailView extends StatefulWidget {
   final int feedbackId;
+  final PayrollService? service;
 
-  const PayrollPreviewDetailView({super.key, required this.feedbackId});
+  const PayrollPreviewDetailView({
+    super.key,
+    required this.feedbackId,
+    this.service,
+  });
 
   @override
   State<PayrollPreviewDetailView> createState() =>
@@ -16,7 +22,7 @@ class PayrollPreviewDetailView extends StatefulWidget {
 }
 
 class _PayrollPreviewDetailViewState extends State<PayrollPreviewDetailView> {
-  final PayrollService _service = PayrollService();
+  late final PayrollService _service = widget.service ?? PayrollService();
   PayrollPreviewDetail? _detail;
   bool _isLoading = true;
   String? _errorMessage;
@@ -428,9 +434,47 @@ class _PayrollPreviewDetailViewState extends State<PayrollPreviewDetailView> {
           _buildSalaryOverviewCard(payroll),
           const SizedBox(height: 16),
 
+          if (payroll.previousPayrollId != null) ...[
+            _buildRevisionSnapshotNotice(payroll),
+            const SizedBox(height: 16),
+          ],
+
           // 6. Financial Breakdown Card
           _buildFinancialBreakdownCard(payroll),
           const SizedBox(height: 16),
+
+          // 6a. Categorized Itemized Sections (only shown when items exist)
+          if (payroll.workCalculationDetails.isNotEmpty) ...[
+            PayrollDetailSections.buildWorkPayItemsSection(
+              payroll.workCalculationDetails,
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (payroll.rewardDetails.isNotEmpty || payroll.totalReward > 0) ...[
+            PayrollDetailSections.buildRewardSection(
+              payroll.rewardDetails,
+              payroll.totalReward,
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (payroll.compensationDetails.isNotEmpty) ...[
+            PayrollDetailSections.buildCompensationSection(
+              payroll.compensationDetails,
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (payroll.carryForwardDetails.isNotEmpty) ...[
+            PayrollDetailSections.buildCarryForwardSection(
+              payroll.carryForwardDetails,
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (payroll.legacyAttendanceDetails.isNotEmpty) ...[
+            PayrollDetailSections.buildLegacyAttendanceSection(
+              payroll.legacyAttendanceDetails,
+            ),
+            const SizedBox(height: 16),
+          ],
 
           // 7. Shifts Details Accordion
           _buildShiftDetailsCard(payroll),
@@ -471,47 +515,53 @@ class _PayrollPreviewDetailViewState extends State<PayrollPreviewDetailView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  'Period #${feedback.payrollPeriodId}',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.primary,
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryLight,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'Period #${feedback.payrollPeriodId}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primary,
+                    ),
                   ),
                 ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: statusColor.withValues(alpha: 0.3)),
-                ),
-                child: Text(
-                  statusLabel,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: statusColor,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: statusColor.withValues(alpha: 0.3)),
+                  ),
+                  child: Text(
+                    statusLabel,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: statusColor,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           Text(
@@ -523,13 +573,14 @@ class _PayrollPreviewDetailViewState extends State<PayrollPreviewDetailView> {
             ),
           ),
           const SizedBox(height: 6),
-          Row(
+          Wrap(
+            spacing: 12,
+            runSpacing: 6,
             children: [
               _buildBadgeItem(
                 Icons.layers_outlined,
                 'Version V${feedback.payrollVersionNo}',
               ),
-              const SizedBox(width: 12),
               _buildBadgeItem(
                 Icons.repeat_rounded,
                 'Review Round #${feedback.roundNo}',
@@ -876,19 +927,27 @@ class _PayrollPreviewDetailViewState extends State<PayrollPreviewDetailView> {
           const Divider(color: Colors.white24, height: 1),
           const SizedBox(height: 12),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildMiniOverviewStat(
-                'Total Earnings',
-                formatCurrency(payroll.grossSalary),
+              Expanded(
+                child: _buildMiniOverviewStat(
+                  'Total Earnings',
+                  formatCurrency(payroll.grossSalary),
+                ),
               ),
-              _buildMiniOverviewStat(
-                'Total Deductions',
-                formatCurrency(payroll.totalDeduction),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildMiniOverviewStat(
+                  'Compensation Applied',
+                  formatCurrency(payroll.totalDeduction),
+                ),
               ),
-              _buildMiniOverviewStat(
-                'Total Work Hours',
-                '${_formatWorkHours(payroll.totalWorkHours)}h',
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildMiniOverviewStat(
+                  'Total Work Hours',
+                  '${_formatWorkHours(payroll.totalWorkHours)}h',
+                ),
               ),
             ],
           ),
@@ -920,142 +979,77 @@ class _PayrollPreviewDetailViewState extends State<PayrollPreviewDetailView> {
     );
   }
 
-  /// 6. Earnings & Deductions Breakdown
-  Widget _buildFinancialBreakdownCard(PayrollCalculationItem payroll) {
+  Widget _buildRevisionSnapshotNotice(PayrollCalculationItem payroll) {
+    final reason = (payroll.correctionReason != null &&
+            payroll.correctionReason!.trim().isNotEmpty)
+        ? payroll.correctionReason!.trim()
+        : null;
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
+        color: AppColors.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
       ),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
-            children: [
-              Icon(
-                Icons.account_balance_wallet_outlined,
-                size: 18,
-                color: AppColors.primary,
-              ),
-              SizedBox(width: 8),
-              Text(
-                'Earnings & Deductions Breakdown',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+          const Icon(
+            Icons.history_edu_rounded,
+            size: 18,
+            color: AppColors.primary,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Recalculated Snapshot V${payroll.versionNo} (replaces Payroll #${payroll.previousPayrollId})',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.primary,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Builder(
-            builder: (context) {
-              final workRates = payroll.details
-                  .where((d) => d.type == 'WORK' && d.rate != null)
-                  .map((d) => d.rate!)
-                  .toSet()
-                  .toList()
-                ..sort();
-              final rateLabel = workRates.length > 1
-                  ? 'multi-rate: ${workRates.map(formatCurrency).join(' → ')}'
-                  : formatCurrency(workRates.length == 1 ? workRates.first : payroll.hourlyRate);
-              return _buildDetailRow(
-                'Base Work Pay (${_formatWorkHours(payroll.totalWorkHours)} hrs @ $rateLabel)',
-                formatCurrency(payroll.workPay),
-              );
-            },
-          ),
-          if (payroll.totalReward > 0)
-            _buildDetailRow(
-              'Bonus / Reward',
-              '+${formatCurrency(payroll.totalReward)}',
-              valueColor: AppColors.success,
+                if (reason != null) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    reason,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
             ),
-          _buildDetailRow(
-            'Gross Earnings',
-            formatCurrency(payroll.grossSalary),
-            isBold: true,
-          ),
-          const Divider(height: 20, color: AppColors.borderLight),
-          if (payroll.totalPenalty > 0)
-            _buildDetailRow(
-              'Penalties',
-              '-${formatCurrency(payroll.totalPenalty)}',
-              valueColor: AppColors.error,
-            ),
-          if (payroll.attendanceDeduction > 0)
-            _buildDetailRow(
-              'Attendance / Late Deductions',
-              '-${formatCurrency(payroll.attendanceDeduction)}',
-              valueColor: AppColors.error,
-            ),
-          if (payroll.carryForwardDeduction > 0)
-            _buildDetailRow(
-              'Debt Carried Forward from Prior Period',
-              '-${formatCurrency(payroll.carryForwardDeduction)}',
-              valueColor: AppColors.error,
-            ),
-          if (payroll.deferredDeductionAmount > 0)
-            _buildDetailRow(
-              'Deduction Deferred to Next Period',
-              formatCurrency(payroll.deferredDeductionAmount),
-              valueColor: AppColors.warning,
-            ),
-          _buildDetailRow(
-            'Total Deductions',
-            '-${formatCurrency(payroll.totalDeduction)}',
-            valueColor: AppColors.error,
-            isBold: true,
-          ),
-          const Divider(height: 20, color: AppColors.border),
-          _buildDetailRow(
-            'Net Salary',
-            formatCurrency(payroll.netSalary),
-            valueColor: AppColors.primary,
-            isBold: true,
-            isLarge: true,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildDetailRow(
-    String label,
-    String value, {
-    Color? valueColor,
-    bool isBold = false,
-    bool isLarge = false,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: isLarge ? 15 : 13,
-                fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
-                color: isBold ? AppColors.textPrimary : AppColors.textSecondary,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: isLarge ? 17 : 13,
-              fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
-              color: valueColor ?? AppColors.textPrimary,
-            ),
-          ),
-        ],
-      ),
+  /// 6. Earnings & Deductions Breakdown
+  Widget _buildFinancialBreakdownCard(PayrollCalculationItem payroll) {
+    return PayrollDetailSections.buildBreakdownCard(
+      title: 'Earnings & Deductions Breakdown',
+      titleIcon: Icons.account_balance_wallet_outlined,
+      accentColor: AppColors.primary,
+      totalWorkHours: payroll.totalWorkHours,
+      fallbackHourlyRate: payroll.hourlyRate,
+      workPay: payroll.workPay,
+      totalReward: payroll.totalReward,
+      grossSalary: payroll.grossSalary,
+      totalCompensation: payroll.totalPenalty,
+      compensationApplied: payroll.compensationAppliedTotal,
+      attendanceDeduction: payroll.attendanceDeduction,
+      carryForwardDeduction: payroll.carryForwardDeduction,
+      deferredDeductionAmount: payroll.deferredDeductionAmount,
+      totalDeduction: payroll.totalDeduction,
+      netSalary: payroll.netSalary,
+      weeklyDeductionCap: payroll.weeklyDeductionCap,
+      details: payroll.details,
     );
   }
 
@@ -1066,12 +1060,13 @@ class _PayrollPreviewDetailViewState extends State<PayrollPreviewDetailView> {
         .where((d) => d.type == 'WORK')
         .toList();
 
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
+    return Material(
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
+        side: const BorderSide(color: AppColors.border),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
@@ -1139,14 +1134,17 @@ class _PayrollPreviewDetailViewState extends State<PayrollPreviewDetailView> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      shift.shiftName,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
+                    Expanded(
+                      child: Text(
+                        shift.shiftName,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     Text(
                       '${(shift.payableMinutes / 60.0).toStringAsFixed(1)} hrs',
                       style: const TextStyle(
@@ -1252,13 +1250,16 @@ class _PayrollPreviewDetailViewState extends State<PayrollPreviewDetailView> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    '${a.type == 'REWARD' ? '[Reward]' : '[Penalty]'} ${a.name}',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.textSecondary,
+                  Expanded(
+                    child: Text(
+                      '${a.type == 'REWARD' ? '[Reward]' : '[Compensation]'} ${a.name}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Text(
                     formatCurrency(a.amount),
                     style: const TextStyle(

@@ -45,7 +45,7 @@ class _StaffPenaltyDetailViewState extends State<StaffPenaltyDetailView> {
       if (!mounted) return;
       setState(() {
         _errorMessage =
-            'Unable to load penalty details or this record does not belong to you.';
+            'Unable to load compensation details or this record does not belong to you.';
         _isLoading = false;
       });
     }

@@ -188,7 +188,13 @@
 
                                 <!-- Status -->
                                 <td class="py-4 px-6">
-                                    @if (req.Status == "OPEN")
+                                    @if (req.Status == "OPEN" && req.AwaitingAdminApproval)
+                                    {
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                            AWAITING ADMIN APPROVAL
+                                        </span>
+                                    }
+                                    else if (req.Status == "OPEN")
                                     {
                                         <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
                                             OPEN

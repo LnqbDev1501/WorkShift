@@ -117,16 +117,16 @@
             </div>
         </div>
 
-        <!-- 3. Total Deductions -->
+        <!-- 3. Compensation & CF Applied -->
         <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col justify-between">
             <div class="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
-                <span>Total Deductions</span>
+                <span>Compensation Applied</span>
                 <span class="material-symbols-outlined text-rose-600 text-lg">remove_circle</span>
             </div>
             <div>
                 <div class="text-2xl font-bold text-rose-700 tracking-tight">@D.Money(Model.TotalDeduction)</div>
                 <div class="text-xs text-slate-400 mt-1">
-                    Penalties &amp; Applied Carry Forward
+                    Applied This Period (Compensations &amp; Carry Forward)
                 </div>
             </div>
         </div>
@@ -202,12 +202,12 @@
             </div>
 
             <div class="p-3 rounded-xl bg-slate-50/70 border border-slate-100">
-                <span class="text-slate-400 block mb-0.5">Full Penalty Amount</span>
+                <span class="text-slate-400 block mb-0.5">Full Compensation Amount</span>
                 <strong class="text-sm text-slate-900">@D.Money(Model.TotalPenalty)</strong>
             </div>
             <div class="p-3 rounded-xl bg-slate-50/70 border border-slate-100">
-                <span class="text-slate-400 block mb-0.5">Attendance Deductions</span>
-                <strong class="text-sm text-slate-900">@D.Money(Model.AttendanceDeduction)</strong>
+                <span class="text-slate-400 block mb-0.5">Compensation Applied (This Period)</span>
+                <strong class="text-sm text-rose-700">@D.Money(Math.Max(0m, Model.TotalDeduction - Model.CarryForwardDeduction - Model.AttendanceDeduction))</strong>
             </div>
             <div class="p-3 rounded-xl bg-slate-50/70 border border-slate-100">
                 <span class="text-slate-400 block mb-0.5">Deferred to Next Period</span>
@@ -310,7 +310,7 @@
                                     @if (line.SalaryHistoryId.HasValue) { <div>Salary #@line.SalaryHistoryId</div> }
                                     @if (line.PublicHolidayId.HasValue) { <div>Holiday #@line.PublicHolidayId</div> }
                                     @if (line.HolidayPayRuleId.HasValue) { <div>Rule #@line.HolidayPayRuleId</div> }
-                                    @if (line.RewardPenaltyId.HasValue) { <div>Bonus/Penalty #@line.RewardPenaltyId</div> }
+                                    @if (line.RewardCompensationId.HasValue) { <div>Reward/Compensation #@line.RewardCompensationId</div> }
                                     @if (line.AttendancePenaltyId.HasValue) { <div>Attendance #@line.AttendancePenaltyId</div> }
                                     @if (line.CarryForwardId.HasValue) { <div>CF #@line.CarryForwardId</div> }
                                 </td>

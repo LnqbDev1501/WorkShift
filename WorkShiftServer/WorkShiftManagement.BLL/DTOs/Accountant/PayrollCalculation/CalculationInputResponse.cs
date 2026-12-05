@@ -25,4 +25,7 @@ public sealed class CalculationSourceRow
     public decimal? RemainingAmount { get; set; }
     public DateOnly? EffectiveFrom { get; set; }
     public DateOnly? EffectiveTo { get; set; }
+    public int? RootCompensationId { get; set; }
+    public int? RevisionNo { get; set; }
+    public bool? IsEffective { get; set; }
 }

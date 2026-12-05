@@ -58,27 +58,28 @@ public class RegionalMinimumWageRepo : IRegionalMinimumWageRepo
     }
 
     /// <inheritdoc />
-    public async Task<bool> IsActiveAsync(int id)
+    public Task<bool> IsActiveAsync(int id)
     {
-        return await _context.RegionalMinimumWages
+        return _context.RegionalMinimumWages
             .AsNoTracking()
             .AnyAsync(w => w.RegionalMinimumWageId == id && w.Status == "ACTIVE");
     }
 
-    /// <inheritdoc />
-    public async Task<bool> HasPublishedReplacementAsync(int oldWageId)
+    public Task<bool> HasPublishedReplacementAsync(int oldWageId)
     {
-        return await _context.RegionalMinimumWages
+        return _context.RegionalMinimumWages
             .AsNoTracking()
-            .AnyAsync(w => w.ReplacedWageId == oldWageId && w.Status == "PUBLISH");
+            .AnyAsync(w => w.ReplacedWageId == oldWageId
+                        && (w.Status == "PUBLISH" || w.Status == "PUBLISHED" || w.Status == "SCHEDULED"));
     }
 
-    /// <inheritdoc />
-    public async Task<List<RegionalMinimumWage>> GetDuePublishedWagesAsync(DateOnly currentDate)
+    public Task<List<RegionalMinimumWage>> GetDuePublishedWagesAsync(DateOnly currentDate)
     {
-        return await _context.RegionalMinimumWages
+        return _context.RegionalMinimumWages
             .AsNoTracking()
-            .Where(w => w.Status == "PUBLISH" && w.EffectiveFrom != null && w.EffectiveFrom <= currentDate)
+            .Where(w => (w.Status == "PUBLISH" || w.Status == "PUBLISHED" || w.Status == "SCHEDULED")
+                     && w.EffectiveFrom != null
+                     && w.EffectiveFrom <= currentDate)
             .OrderBy(w => w.EffectiveFrom)
             .ThenBy(w => w.RegionalMinimumWageId)
             .ToListAsync();
@@ -117,7 +118,7 @@ public class RegionalMinimumWageRepo : IRegionalMinimumWageRepo
 
                 var newWage = newWageList.FirstOrDefault();
 
-                if (newWage == null || newWage.Status != "PUBLISH")
+                if (newWage == null || newWage.Status is not ("PUBLISH" or "PUBLISHED" or "SCHEDULED"))
                 {
                     await transaction.RollbackAsync();
                     return false;

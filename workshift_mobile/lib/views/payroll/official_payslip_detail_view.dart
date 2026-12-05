@@ -1,16 +1,21 @@
 import 'package:flutter/material.dart';
-import '../../models/payroll/payroll_preview_model.dart';
 import '../../models/payroll/payslip_model.dart';
 import '../../services/payroll/payroll_service.dart';
 import '../../theme/app_colors.dart';
 import '../../utils/format_utils.dart';
+import 'payroll_detail_sections.dart';
 
 /// Official Payslip Details Screen (Screen 5: Official Payslip Details)
 /// Read-only view: no confirmation or feedback, no data recalculation
 class OfficialPayslipDetailView extends StatefulWidget {
   final int payslipId;
+  final PayrollService? service;
 
-  const OfficialPayslipDetailView({super.key, required this.payslipId});
+  const OfficialPayslipDetailView({
+    super.key,
+    required this.payslipId,
+    this.service,
+  });
 
   @override
   State<OfficialPayslipDetailView> createState() =>
@@ -18,7 +23,7 @@ class OfficialPayslipDetailView extends StatefulWidget {
 }
 
 class _OfficialPayslipDetailViewState extends State<OfficialPayslipDetailView> {
-  final PayrollService _service = PayrollService();
+  late final PayrollService _service = widget.service ?? PayrollService();
   PayslipDetailModel? _detail;
   bool _isLoading = true;
   String? _errorMessage;
@@ -127,7 +132,11 @@ class _OfficialPayslipDetailViewState extends State<OfficialPayslipDetailView> {
   Widget _buildContent() {
     final payslip = _detail!.payslip;
     final workDetails = _detail!.workDetails;
-    final calcDetails = _detail!.calculationDetails;
+    final workCalcDetails = _detail!.workCalculationDetails;
+    final rewardDetails = _detail!.rewardDetails;
+    final compensationDetails = _detail!.compensationDetails;
+    final carryForwardDetails = _detail!.carryForwardDetails;
+    final legacyAttendanceDetails = _detail!.legacyAttendanceDetails;
 
     return RefreshIndicator(
       onRefresh: _loadDetail,
@@ -147,17 +156,41 @@ class _OfficialPayslipDetailViewState extends State<OfficialPayslipDetailView> {
           _buildFinancialBreakdownCard(payslip),
           const SizedBox(height: 16),
 
+          // 3a. Categorized Itemized Sections (only shown when items exist)
+          if (workCalcDetails.isNotEmpty) ...[
+            PayrollDetailSections.buildWorkPayItemsSection(
+              workCalcDetails,
+              accentColor: const Color(0xFF0F766E),
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (rewardDetails.isNotEmpty || payslip.totalReward > 0) ...[
+            PayrollDetailSections.buildRewardSection(
+              rewardDetails,
+              payslip.totalReward,
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (compensationDetails.isNotEmpty) ...[
+            PayrollDetailSections.buildCompensationSection(compensationDetails),
+            const SizedBox(height: 16),
+          ],
+          if (carryForwardDetails.isNotEmpty) ...[
+            PayrollDetailSections.buildCarryForwardSection(carryForwardDetails),
+            const SizedBox(height: 16),
+          ],
+          if (legacyAttendanceDetails.isNotEmpty) ...[
+            PayrollDetailSections.buildLegacyAttendanceSection(
+              legacyAttendanceDetails,
+            ),
+            const SizedBox(height: 16),
+          ],
+
           // 4. Official Shifts Details (WorkDetails)
           _buildShiftDetailsCard(workDetails),
           const SizedBox(height: 16),
 
-          // 5. Calculation Line Items (if any additional items)
-          if (calcDetails.isNotEmpty) ...[
-            _buildCalculationItemsCard(calcDetails),
-            const SizedBox(height: 16),
-          ],
-
-          // 6. Notice Banner: Read-only Snapshot
+          // 5. Notice Banner: Read-only Snapshot
           _buildReadOnlyNoticeCard(),
         ],
       ),
@@ -183,62 +216,68 @@ class _OfficialPayslipDetailViewState extends State<OfficialPayslipDetailView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFDCFCE7), // Green 100
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  payslip.periodCode.isNotEmpty
-                      ? payslip.periodCode
-                      : 'Period #${payslip.payrollPeriodId}',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF15803D),
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
                   ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.success.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: AppColors.success.withValues(alpha: 0.3),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFDCFCE7), // Green 100
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.verified_rounded,
-                      size: 13,
-                      color: AppColors.success,
+                  child: Text(
+                    payslip.periodCode.isNotEmpty
+                        ? payslip.periodCode
+                        : 'Period #${payslip.payrollPeriodId}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF15803D),
                     ),
-                    const SizedBox(width: 4),
-                    Text(
-                      PayslipStatus.getLabel(payslip.status),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.success.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: AppColors.success.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.verified_rounded,
+                        size: 13,
                         color: AppColors.success,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 4),
+                      Text(
+                        PayslipStatus.getLabel(payslip.status),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.success,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           Text(
@@ -260,12 +299,14 @@ class _OfficialPayslipDetailViewState extends State<OfficialPayslipDetailView> {
                 color: AppColors.textSecondary,
               ),
               const SizedBox(width: 6),
-              Text(
-                '${payslip.employeeName}${payslip.employeePosition != null && payslip.employeePosition!.isNotEmpty ? ' • ${payslip.employeePosition}' : ''}',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
+              Expanded(
+                child: Text(
+                  '${payslip.employeeName}${payslip.employeePosition != null && payslip.employeePosition!.isNotEmpty ? ' • ${payslip.employeePosition}' : ''}',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ),
             ],
@@ -280,11 +321,13 @@ class _OfficialPayslipDetailViewState extends State<OfficialPayslipDetailView> {
                   color: AppColors.textMuted,
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  payslip.branchName,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textMuted,
+                Expanded(
+                  child: Text(
+                    payslip.branchName,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textMuted,
+                    ),
                   ),
                 ),
               ],
@@ -303,12 +346,14 @@ class _OfficialPayslipDetailViewState extends State<OfficialPayslipDetailView> {
                 'Date range: ',
                 style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
-              Text(
-                '${payslip.periodStart} - ${payslip.periodEnd}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
+              Expanded(
+                child: Text(
+                  '${payslip.periodStart} - ${payslip.periodEnd}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
             ],
@@ -326,14 +371,58 @@ class _OfficialPayslipDetailViewState extends State<OfficialPayslipDetailView> {
                 'Official publication date: ',
                 style: TextStyle(fontSize: 12, color: AppColors.textMuted),
               ),
-              Text(
-                formatVietnamDateTime(payslip.publishedAt),
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
+              Expanded(
+                child: Text(
+                  formatVietnamDateTime(payslip.publishedAt),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF0F766E).withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Version V${payslip.versionNo}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F766E),
+                  ),
+                ),
+              ),
+              if (payslip.payrollStatus.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.background,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Text(
+                    'Status: ${payslip.payrollStatus}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
             ],
           ),
         ],
@@ -394,19 +483,27 @@ class _OfficialPayslipDetailViewState extends State<OfficialPayslipDetailView> {
           const Divider(color: Colors.white24, height: 1),
           const SizedBox(height: 12),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildMiniOverviewStat(
-                'Total Earnings',
-                formatCurrency(payslip.grossSalary),
+              Expanded(
+                child: _buildMiniOverviewStat(
+                  'Total Earnings',
+                  formatCurrency(payslip.grossSalary),
+                ),
               ),
-              _buildMiniOverviewStat(
-                'Total Deductions',
-                formatCurrency(payslip.totalDeduction),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildMiniOverviewStat(
+                  'Compensation Applied',
+                  formatCurrency(payslip.totalDeduction),
+                ),
               ),
-              _buildMiniOverviewStat(
-                'Total Work Hours',
-                '${formatWorkHours(payslip.totalWorkHours)}h',
+              const SizedBox(width: 8),
+              Expanded(
+                child: _buildMiniOverviewStat(
+                  'Total Work Hours',
+                  '${formatWorkHours(payslip.totalWorkHours)}h',
+                ),
               ),
             ],
           ),
@@ -438,151 +535,36 @@ class _OfficialPayslipDetailViewState extends State<OfficialPayslipDetailView> {
 
   /// 3. Official Financial Breakdown
   Widget _buildFinancialBreakdownCard(PayslipSummaryItem payslip) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(
-                Icons.receipt_long_rounded,
-                size: 18,
-                color: Color(0xFF0F766E),
-              ),
-              SizedBox(width: 8),
-              Text(
-                'Official Earnings & Deductions Breakdown',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Builder(
-            builder: (context) {
-              final workRates = (_detail?.calculationDetails ?? const [])
-                  .where((d) => d.type == 'WORK' && d.rate != null)
-                  .map((d) => d.rate!)
-                  .toSet()
-                  .toList()
-                ..sort();
-              final rateLabel = workRates.length > 1
-                  ? 'multi-rate: ${workRates.map(formatCurrency).join(' → ')}'
-                  : formatCurrency(workRates.length == 1 ? workRates.first : payslip.hourlyRate);
-              return _buildDetailRow(
-                'Base Work Pay (${formatWorkHours(payslip.totalWorkHours)} hrs @ $rateLabel)',
-                formatCurrency(payslip.workPay),
-              );
-            },
-          ),
-          if (payslip.totalReward > 0)
-            _buildDetailRow(
-              'Bonus / Reward',
-              '+${formatCurrency(payslip.totalReward)}',
-              valueColor: AppColors.success,
-            ),
-          _buildDetailRow(
-            'Gross Earnings',
-            formatCurrency(payslip.grossSalary),
-            isBold: true,
-          ),
-          const Divider(height: 20, color: AppColors.borderLight),
-          if (payslip.totalPenalty > 0)
-            _buildDetailRow(
-              'Penalties',
-              '-${formatCurrency(payslip.totalPenalty)}',
-              valueColor: AppColors.error,
-            ),
-          if (payslip.attendanceDeduction > 0)
-            _buildDetailRow(
-              'Attendance / Late Deductions',
-              '-${formatCurrency(payslip.attendanceDeduction)}',
-              valueColor: AppColors.error,
-            ),
-          if (payslip.carryForwardDeduction > 0)
-            _buildDetailRow(
-              'Debt Carried Forward from Prior Period',
-              '-${formatCurrency(payslip.carryForwardDeduction)}',
-              valueColor: AppColors.error,
-            ),
-          if (payslip.deferredDeductionAmount > 0)
-            _buildDetailRow(
-              'Deduction Deferred to Next Period',
-              formatCurrency(payslip.deferredDeductionAmount),
-              valueColor: AppColors.warning,
-            ),
-          _buildDetailRow(
-            'Total Deductions',
-            '-${formatCurrency(payslip.totalDeduction)}',
-            valueColor: AppColors.error,
-            isBold: true,
-          ),
-          const Divider(height: 20, color: AppColors.border),
-          _buildDetailRow(
-            'Net Salary',
-            formatCurrency(payslip.netSalary),
-            valueColor: const Color(0xFF0F766E),
-            isBold: true,
-            isLarge: true,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDetailRow(
-    String label,
-    String value, {
-    Color? valueColor,
-    bool isBold = false,
-    bool isLarge = false,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: isLarge ? 15 : 13,
-                fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
-                color: isBold ? AppColors.textPrimary : AppColors.textSecondary,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: isLarge ? 17 : 13,
-              fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
-              color: valueColor ?? AppColors.textPrimary,
-            ),
-          ),
-        ],
-      ),
+    return PayrollDetailSections.buildBreakdownCard(
+      title: 'Official Earnings & Deductions Breakdown',
+      titleIcon: Icons.receipt_long_rounded,
+      accentColor: const Color(0xFF0F766E),
+      totalWorkHours: payslip.totalWorkHours,
+      fallbackHourlyRate: payslip.hourlyRate,
+      workPay: payslip.workPay,
+      totalReward: payslip.totalReward,
+      grossSalary: payslip.grossSalary,
+      totalCompensation: payslip.totalPenalty,
+      compensationApplied: _detail?.compensationAppliedTotal,
+      attendanceDeduction: payslip.attendanceDeduction,
+      carryForwardDeduction: payslip.carryForwardDeduction,
+      deferredDeductionAmount: payslip.deferredDeductionAmount,
+      totalDeduction: payslip.totalDeduction,
+      netSalary: payslip.netSalary,
+      weeklyDeductionCap: payslip.weeklyDeductionCap,
+      details: _detail?.calculationDetails ?? const [],
     );
   }
 
   /// 4. Shift Work Details (WorkDetails)
   Widget _buildShiftDetailsCard(List<PayslipWorkDetailItem> workDetails) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
+    return Material(
+      color: AppColors.surface,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
+        side: const BorderSide(color: AppColors.border),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
@@ -710,90 +692,7 @@ class _OfficialPayslipDetailViewState extends State<OfficialPayslipDetailView> {
     );
   }
 
-  /// 5. Specific Calculation Line Items (CalculationDetails)
-  Widget _buildCalculationItemsCard(
-    List<PayrollCalculationDetailItem> calcDetails,
-  ) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          initiallyExpanded: false,
-          leading: const Icon(
-            Icons.calculate_outlined,
-            color: Color(0xFF0F766E),
-          ),
-          title: Text(
-            'Specific Line Items (${calcDetails.length} items)',
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          children: [
-            const Divider(height: 1, color: AppColors.borderLight),
-            ...calcDetails.map((item) {
-              return Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
-                decoration: const BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(color: AppColors.borderLight),
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.description,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          if (item.note != null && item.note!.isNotEmpty)
-                            Text(
-                              item.note!,
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: AppColors.textMuted,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      formatCurrency(item.amount),
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 6. Read-only frozen snapshot notice
+  /// 5. Read-only frozen snapshot notice
   Widget _buildReadOnlyNoticeCard() {
     return Container(
       padding: const EdgeInsets.all(14),

@@ -10,7 +10,7 @@ public sealed class PayrollCalculationInputs
     public List<Timesheet> Timesheets { get; init; } = [];
     public List<ShiftAssignment> Assignments { get; init; } = [];
     public List<StaffSalaryHistory> Salaries { get; init; } = [];
-    public List<EmployeeRewardsPenalty> Adjustments { get; init; } = [];
+    public List<EmployeeRewardCompensation> Adjustments { get; init; } = [];
     public List<PublicHolidayConfig> Holidays { get; init; } = [];
     public List<HolidayPayRule> HolidayRules { get; init; } = [];
     public List<PayrollCarryForwardDeduction> CarryForwards { get; init; } = [];

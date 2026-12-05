@@ -65,7 +65,7 @@ public partial class PayrollPeriod
 
     public virtual User CreatedByNavigation { get; set; } = null!;
 
-    public virtual ICollection<EmployeeRewardsPenalty> EmployeeRewardsPenalties { get; set; } = new List<EmployeeRewardsPenalty>();
+    public virtual ICollection<EmployeeRewardCompensation> EmployeeRewardCompensations { get; set; } = new List<EmployeeRewardCompensation>();
 
     public virtual ICollection<Payroll> Payrolls { get; set; } = new List<Payroll>();
 

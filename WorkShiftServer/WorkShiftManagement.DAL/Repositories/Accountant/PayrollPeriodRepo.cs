@@ -26,7 +26,7 @@ public sealed class PayrollPeriodRepo(AppDbContext db) : IPayrollPeriodRepo
             .Include(p => p.ScheduleWeek)
                 .ThenInclude(w => w!.Branch)
             .Include(p => p.Timesheets)
-            .Include(p => p.EmployeeRewardsPenalties)
+            .Include(p => p.EmployeeRewardCompensations)
             .Include(p => p.Payrolls)
                 .ThenInclude(p => p.PayrollDetails)
             .Include(p => p.Payrolls)
@@ -50,7 +50,7 @@ public sealed class PayrollPeriodRepo(AppDbContext db) : IPayrollPeriodRepo
             .Include(p => p.ScheduleWeek)
                 .ThenInclude(w => w!.Branch)
             .Include(p => p.Timesheets)
-            .Include(p => p.EmployeeRewardsPenalties)
+            .Include(p => p.EmployeeRewardCompensations)
             .Include(p => p.Payrolls)
                 .ThenInclude(p => p.PayrollCorrectionRequestPayrolls)
             .AsSplitQuery();
@@ -233,7 +233,7 @@ public sealed class PayrollPeriodRepo(AppDbContext db) : IPayrollPeriodRepo
         || await db.Payrolls.AnyAsync(
             p => p.PayrollPeriodId == id,
             ct)
-        || await db.EmployeeRewardsPenalties.AnyAsync(
+        || await db.EmployeeRewardCompensations.AnyAsync(
             a => a.PayrollPeriodId == id,
             ct);
 

@@ -12,21 +12,22 @@
     var isPaid = status == "PAID";
     var isClosed = status == "CLOSED";
 
-    var totalWorkPay = Model.Payrolls.Sum(p => p.WorkPay);
-    var totalReward = Model.Payrolls.Sum(p => p.TotalReward);
-    var totalDeduction = Model.Payrolls.Sum(p => p.TotalDeduction);
-    var totalPenalty = Model.Payrolls.Sum(p => p.TotalPenalty);
-    var totalAttendanceDeduction = Model.Payrolls.Sum(p => p.AttendanceDeduction);
-    var totalHours = Model.Payrolls.Sum(p => p.TotalWorkHours);
-
-    var feedbacks = Model.Feedbacks ?? [];
-    var corrections = Model.CorrectionRequests ?? [];
-
     var currentPayrolls = (Model.Payrolls ?? [])
         .Where(p => p.Status != "REPLACED")
         .GroupBy(p => p.UserId)
         .Select(g => g.OrderByDescending(p => p.VersionNo).ThenByDescending(p => p.PayrollId).First())
         .ToList();
+
+    var totalWorkPay = currentPayrolls.Sum(p => p.WorkPay);
+    var totalReward = currentPayrolls.Sum(p => p.TotalReward);
+    var totalDeduction = currentPayrolls.Sum(p => p.TotalDeduction);
+    var totalPenalty = currentPayrolls.Sum(p => p.TotalPenalty);
+    var totalCarryForward = currentPayrolls.Sum(p => p.CarryForwardDeduction);
+    var totalDeferred = currentPayrolls.Sum(p => p.DeferredDeductionAmount);
+    var totalHours = currentPayrolls.Sum(p => p.TotalWorkHours);
+
+    var feedbacks = Model.Feedbacks ?? [];
+    var corrections = Model.CorrectionRequests ?? [];
 
     var leafCorrections = corrections
         .Where(c => !corrections.Any(n => n.PreviousRequestId == c.CorrectionRequestId))
@@ -591,13 +592,17 @@
                                         }
                                         @if (p.TotalDeduction > 0)
                                         {
-                                            <span class="font-semibold text-rose-600 block">-@D.Money(p.TotalDeduction)</span>
+                                            <span class="font-semibold text-rose-600 block">-@D.Money(p.TotalDeduction) applied</span>
+                                        }
+                                        @if (p.TotalPenalty > p.TotalDeduction || p.DeferredDeductionAmount > 0)
+                                        {
+                                            <span class="text-[11px] text-slate-500 block">Full: @D.Money(p.TotalPenalty) • Deferred: @D.Money(p.DeferredDeductionAmount)</span>
                                         }
                                         @if (p.CarryForwardDeduction > 0)
                                         {
-                                            <span class="text-[11px] text-slate-400 block">CF: -@D.Money(p.CarryForwardDeduction)</span>
+                                            <span class="text-[11px] text-slate-400 block">CF Applied: -@D.Money(p.CarryForwardDeduction)</span>
                                         }
-                                        @if (p.TotalReward == 0 && p.TotalDeduction == 0)
+                                        @if (p.TotalReward == 0 && p.TotalDeduction == 0 && p.TotalPenalty == 0)
                                         {
                                             <span class="text-slate-400">—</span>
                                         }

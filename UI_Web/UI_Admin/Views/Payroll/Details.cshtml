@@ -248,6 +248,10 @@
                     </div>
                 </section>
                 <div asp-validation-summary="All" class="alert alert-danger review-errors" role="alert"></div>
+                @if (TempData["PayrollError"] is string payrollError)
+                {
+                    <div class="alert alert-danger review-errors" role="alert">@payrollError</div>
+                }
                 @if (period.Status == "REVISION_REQUIRED")
     {
         <div class="revision-notice">This payroll period requires revision. The accountant must resolve and resubmit rejected payrolls before admin approval.</div>
@@ -269,10 +273,15 @@
             <small>Rewards and bonuses</small>
         </article>
         <article>
-            <div>TOTAL DEDUCTIONS <span>⊖</span></div>
-            <p><strong class="red">@Money(period.Summary.TotalPenalty + period.Summary.TotalAttendanceDeduction)</strong></p>
-            <small>Penalties: @Money(period.Summary.TotalPenalty)</small>
-            <small>Attendance: @Money(period.Summary.TotalAttendanceDeduction)</small>
+            @{
+                var totalAppliedPeriod = period.Summary.TotalDeduction > 0
+                    ? period.Summary.TotalDeduction
+                    : period.Summary.TotalCompensationApplied + period.Summary.TotalCarryForwardDeduction;
+            }
+            <div>COMPENSATION APPLIED <span>⊖</span></div>
+            <p><strong class="red">@Money(totalAppliedPeriod)</strong></p>
+            <small>Full Compensation: @Money(period.Summary.TotalPenalty)</small>
+            <small>Deferred: @Money(period.Summary.TotalDeferredDeduction)@(period.Summary.TotalCarryForwardDeduction > 0 ? $" • CF Applied: {Money(period.Summary.TotalCarryForwardDeduction)}" : "")</small>
         </article>
         <article>
             <div>EMPLOYEE PAYROLLS <span>♙</span></div>
@@ -303,7 +312,7 @@
                                                     <th>COMPLETED HOURS</th>
                                                     <th class="money">WORK PAY</th>
                                                     <th class="money">REWARDS</th>
-                                                    <th class="money">DEDUCTIONS</th>
+                                                    <th class="money">COMPENSATION APPLIED</th>
                                                     <th class="money">NET PAYOUT</th>
                                                     <th>AUDIT ACTIONS</th>
                                                 </tr>
@@ -325,7 +334,17 @@
                                                             <td><strong>@pay.TotalWorkHours.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) hrs</strong></td>
                                                             <td class="money">@Money(pay.WorkPay)</td>
                                                             <td class="money reward">@Money(pay.TotalReward)</td>
-                                                            <td class="money red">@Money(pay.TotalDeduction)</td>
+                                                            <td class="money red">
+                                                                @Money(pay.TotalDeduction)
+                                                                @if (pay.TotalPenalty > pay.TotalDeduction || pay.DeferredDeductionAmount > 0)
+                                                                {
+                                                                    <small style="display:block;color:#64748b;">Full: @Money(pay.TotalPenalty) • Deferred: @Money(pay.DeferredDeductionAmount)</small>
+                                                                }
+                                                                @if (pay.CarryForwardDeduction > 0)
+                                                                {
+                                                                    <small style="display:block;color:#64748b;">CF Applied: @Money(pay.CarryForwardDeduction)</small>
+                                                                }
+                                                            </td>
                                                             <td class="money"><strong class="purple">@Money(pay.NetSalary)</strong></td>
                                                             <td><a asp-controller="AdminPayrollRevision" asp-action="Review" asp-route-id="@pay.PayrollId" class="payroll-button">Inspect Payroll</a></td>
                                                             </tr>

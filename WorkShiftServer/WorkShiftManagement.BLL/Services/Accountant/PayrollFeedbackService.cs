@@ -63,7 +63,7 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
             var root = PayrollPreviewPolicy.Root(d, f); root.ClosedAt = Now; root.ClosureReason = "REVIEW_EXPIRED"; root.UpdatedAt = Now;
             Audit(null, "EXPIRE_PAYROLL_PREVIEW", d, new { f.FeedbackId, f.PayrollId });
         }
-        foreach (var r in d.Corrections.Where(r => r.Status == "OPEN" && r.ResponseDeadlineAt <= Now).ToList())
+        foreach (var r in d.Corrections.Where(r => r.Status == "OPEN" && PayrollPreviewPolicy.IsCorrectionExpired(r, Now)).ToList())
         {
             r.Status = "EXPIRED"; r.ExpiredAt = Now; r.UpdatedAt = Now;
             Audit(null, "EXPIRE_PAYROLL_CORRECTION_REQUEST", d, new { r.CorrectionRequestId, r.PayrollId });
@@ -296,7 +296,12 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
         var r = d.Corrections.Single(x => x.CorrectionRequestId == id); var p = Current(d, r.PayrollId);
         if (!PayrollPreviewPolicy.Leaf(d, r)) throw new InvalidOperationException("Only the latest request can be responded to.");
         if (r.Status != "OPEN") throw new InvalidOperationException("Request is no longer in OPEN status.");
-        if (Now >= r.ResponseDeadlineAt)
+        if (request.Action == "CORRECT" && PayrollPreviewPolicy.HasPendingTimelyAdjustment(r))
+            throw new InvalidOperationException("Compensation adjustment for this correction request is still PENDING Admin approval; wait for Admin decision before submitting CORRECT.");
+        var effectiveDeadline = request.Action == "CORRECT"
+            ? PayrollPreviewPolicy.EffectiveCorrectDeadline(r) ?? r.ResponseDeadlineAt
+            : r.ResponseDeadlineAt;
+        if (Now >= effectiveDeadline)
         {
             r.Status = "EXPIRED";
             r.ExpiredAt = Now;
@@ -308,8 +313,37 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
         }
         if (request.Action == "CORRECT")
         {
-            var rebuilt = PayrollCalculationPolicy.Build(await calculation.GetInputsAsync(d.Period, ct), p.UserId, actor, Now, true);
-            if (!PayrollPreviewPolicy.Changed(p, rebuilt)) throw new InvalidOperationException("No valid source changes detected. Cannot select CORRECT with notes alone; please select 'EXPLAIN (Explanation Only)' if providing explanation.");
+            var inputs = await calculation.GetInputsAsync(d.Period, ct);
+            var linked = inputs.Adjustments
+                .Where(a => !a.IsDeleted && a.AdjustmentType == "PENALTY" && a.PayrollCorrectionRequestId == r.CorrectionRequestId)
+                .ToList();
+            if (linked.Any(a => string.Equals(a.ApprovalStatus, "PENDING", StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("A compensation adjustment for this correction request is still PENDING Admin approval.");
+
+            var rebuilt = PayrollCalculationPolicy.Build(inputs, p.UserId, actor, Now, true);
+            var compDiffs = PayrollSourceImpactPolicy.CompensationChanges(p, rebuilt, inputs.Adjustments);
+            foreach (var diff in compDiffs)
+            {
+                if (inputs.Adjustments.Any(a => !a.IsDeleted && a.UserId == p.UserId && a.AdjustmentType == "PENALTY"
+                    && (a.RootCompensationId ?? a.RewardCompensationId) == diff.RootCompensationId
+                    && string.Equals(a.ApprovalStatus, "PENDING", StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException($"Compensation #{diff.RootCompensationId} has a PENDING adjustment awaiting Admin approval.");
+
+                if (diff.NewRewardCompensationId is { } newId)
+                {
+                    var chosen = inputs.Adjustments.FirstOrDefault(a => a.RewardCompensationId == newId);
+                    if (chosen != null && (!string.Equals(chosen.ApprovalStatus, "APPROVED", StringComparison.OrdinalIgnoreCase)
+                        || (chosen.PayrollCorrectionRequestId.HasValue && chosen.PayrollCorrectionRequestId.Value != r.CorrectionRequestId)))
+                        throw new InvalidOperationException("Compensation adjustment does not match an APPROVED revision linked to this Correction Request.");
+                }
+            }
+
+            if (!PayrollPreviewPolicy.Changed(p, rebuilt))
+            {
+                if (linked.Count > 0 && !linked.Any(a => string.Equals(a.ApprovalStatus, "APPROVED", StringComparison.OrdinalIgnoreCase)))
+                    throw new InvalidOperationException("Linked compensation adjustment was rejected or not approved by Admin; cannot complete CORRECT.");
+                throw new InvalidOperationException("No valid source changes detected. Cannot select CORRECT with notes alone; please select 'EXPLAIN (Explanation Only)' if providing explanation.");
+            }
             repo.Audit(actor, "PAYROLL_CORRECTION_SOURCE_IMPACT", "payroll_correction_requests", id,
                 new CorrectionImpactEvidence { SharedChangeKeys = PayrollSourceImpactPolicy.SharedChanges(p, rebuilt) }, Now);
         }
@@ -379,15 +413,16 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
                 throw new InvalidOperationException($"Payroll V{old.VersionNo} has already been recalculated and matches current sources. Please verify figures and complete the correction request.");
             throw new InvalidOperationException("Sources and results have not changed; new version cannot be created solely to update notes.");
         }
+        // Validate new candidate totals BEFORE mutating old V1 status so invalid figures fail cleanly before touching V1.
+        next.PayrollPeriod = d.Period; next.PreviousPayrollId = old.PayrollId; next.VersionNo = checked(old.VersionNo + 1); next.CorrectionReason = r.Reason;
+        PayrollApprovalService.ValidateTotals(next);
+        if (next.TotalDeduction != next.TotalPenalty + next.AttendanceDeduction + next.CarryForwardDeduction - next.DeferredDeductionAmount)
+            throw new InvalidOperationException($"Deduction figures for Payroll V{next.VersionNo} are invalid: Total deduction ({next.TotalDeduction:N0} VND) != Penalty ({next.TotalPenalty:N0} VND) + Attendance deduction ({next.AttendanceDeduction:N0} VND) + Carry forward debt ({next.CarryForwardDeduction:N0} VND) - Deferred deduction ({next.DeferredDeductionAmount:N0} VND).");
         // Register only shared-source changes captured at the Manager's CORRECT response.
         // Other stale payrolls remain listed as blockers, never silently included in this case.
         await RegisterRelated(d, r, actor, ct);
         old.Status = "REPLACED"; old.ReplacedAt = Now; old.UpdatedAt = Now;
         await calculation.SaveAsync(ct);
-        next.PayrollPeriod = d.Period; next.PreviousPayrollId = old.PayrollId; next.VersionNo = checked(old.VersionNo + 1); next.CorrectionReason = r.Reason;
-        PayrollApprovalService.ValidateTotals(next);
-        if (next.TotalDeduction != next.TotalPenalty + next.AttendanceDeduction + next.CarryForwardDeduction - next.DeferredDeductionAmount)
-            throw new InvalidOperationException($"Deduction figures for Payroll V{next.VersionNo} are invalid: Total deduction ({next.TotalDeduction:N0} VND) != Penalty ({next.TotalPenalty:N0} VND) + Attendance deduction ({next.AttendanceDeduction:N0} VND) + Carry forward debt ({next.CarryForwardDeduction:N0} VND) - Deferred deduction ({next.DeferredDeductionAmount:N0} VND).");
         calculation.Add(next); await calculation.SaveAsync(ct); d.Payrolls.Add(next);
         // RESPONDED remains open. Do not set resolved_payroll_id/completed_at and do not send Staff yet.
         Audit(actor, "RECALCULATE_PAYROLL_AWAITING_ACCOUNTANT", d, new { oldPayrollId = old.PayrollId, newPayrollId = next.PayrollId, next.VersionNo, r.CorrectionRequestId });
@@ -447,7 +482,10 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
             throw new InvalidOperationException("Resubmission is only allowed from the latest correction request.");
         if (old.Status == "OPEN")
         {
-            if (Now < old.ResponseDeadlineAt)
+            if (PayrollPreviewPolicy.HasPendingTimelyAdjustment(old))
+                throw new InvalidOperationException("A timely compensation adjustment is awaiting Admin approval; cannot expire or resend before Admin decides.");
+            var effectiveDeadline = PayrollPreviewPolicy.EffectiveCorrectDeadline(old) ?? old.ResponseDeadlineAt;
+            if (Now < effectiveDeadline)
                 throw new InvalidOperationException("Request has not expired yet; cannot resubmit prior to expiration.");
             old.Status = "EXPIRED";
             old.ExpiredAt = Now;
@@ -657,7 +695,7 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
         var u = await Actor(actor, ct, "ACCOUNTANT", "STAFF"); var d = await Data(u, await repo.PeriodForReviewAsync(id, ct), ct); var f = Review(d, id, u);
         var pending = (await calculation.GetInputsAsync(d.Period, ct)).Adjustments
             .Where(a => a.UserId == f.EmployeeId && !a.IsDeleted && a.ApprovalStatus == "PENDING")
-            .Select(a => new PendingPayrollAdjustment { RewardPenaltyId = a.RewardPenaltyId, Type = a.AdjustmentType, Name = a.AdjustmentName, Amount = a.Amount }).ToList();
+            .Select(a => new PendingPayrollAdjustment { RewardCompensationId = a.RewardCompensationId, Type = a.AdjustmentType, Name = a.AdjustmentName, Amount = a.Amount }).ToList();
         return new() { Feedback = Map(d, f, u), OriginalPayroll = PayrollCalculationService.Map(f.Payroll), PendingSourceAdjustments = pending };
     }
     public async Task<List<PayrollIssueResponse>> IssuesAsync(Guid actor, int periodId, CancellationToken ct)
@@ -689,8 +727,16 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
             CompletedAt = r.CompletedAt,
             ResponseDeadlineAt = r.ResponseDeadlineAt,
             ExpiredAt = r.ExpiredAt,
-            CanResend = !prevIds.Contains(r.CorrectionRequestId) && (r.Status == "EXPIRED" || (r.Status == "OPEN" && r.ResponseDeadlineAt <= Now)),
-            CanRespond = !prevIds.Contains(r.CorrectionRequestId) && r.Status == "OPEN" && r.ResponseDeadlineAt > Now,
+            CanResend = !prevIds.Contains(r.CorrectionRequestId)
+                && PayrollPreviewPolicy.IsCorrectionExpired(r, Now)
+                && !PayrollPreviewPolicy.HasPendingTimelyAdjustment(r),
+            CanRespond = !prevIds.Contains(r.CorrectionRequestId)
+                && r.Status == "OPEN"
+                && !PayrollPreviewPolicy.IsCorrectionExpired(r, Now)
+                && !PayrollPreviewPolicy.HasPendingTimelyAdjustment(r),
+            AwaitingAdminApproval = !prevIds.Contains(r.CorrectionRequestId)
+                && r.Status == "OPEN"
+                && PayrollPreviewPolicy.HasPendingTimelyAdjustment(r),
             PayrollPeriodId = r.Payroll.PayrollPeriodId,
             PeriodCode = r.Payroll.PayrollPeriod?.PeriodCode ?? "",
             ScheduleWeekId = r.Payroll.PayrollPeriod?.ScheduleWeekId,

@@ -4,8 +4,43 @@ namespace WorkShiftManagement.BLL.Services.Admin;
 
 public static class HolidayPayrollPolicy
 {
-    private static HolidayPayRule? Resolve(IEnumerable<HolidayPayRule> rules, DateOnly workDate) =>
-        rules.Where(r => (r.Status == "ACTIVE" || r.Status == "INACTIVE" || r.Status == "PUBLISH") && r.EffectiveFrom <= workDate && (r.EffectiveTo == null || workDate < r.EffectiveTo)).OrderByDescending(r => r.EffectiveFrom).FirstOrDefault();
+    /// <summary>Resolves the single authoritative holiday pay rule for a work date, ignoring DRAFT/CANCEL and superseding an unactivated ACTIVE rule once a scheduled PUBLISH rule reaches EffectiveFrom.</summary>
+    public static HolidayPayRule ResolveForDate(IEnumerable<HolidayPayRule> rules, DateOnly workDate)
+    {
+        var candidates = rules
+            .Where(r => r.Status is "ACTIVE" or "INACTIVE" or "PUBLISH"
+                && r.EffectiveFrom.HasValue
+                && r.EffectiveFrom.Value <= workDate
+                && (r.EffectiveTo == null || workDate < r.EffectiveTo.Value))
+            .ToList();
+
+        // If the activation worker has not run yet, an earlier ACTIVE rule still has EffectiveTo == null
+        // while the scheduled PUBLISH rule has already reached workDate; treat the ACTIVE rule as superseded from the PUBLISH rule's EffectiveFrom.
+        var publishedCutoff = candidates
+            .Where(r => r.Status == "PUBLISH")
+            .Select(r => r.EffectiveFrom!.Value)
+            .OrderByDescending(d => d)
+            .Cast<DateOnly?>()
+            .FirstOrDefault();
+
+        var applicable = candidates
+            .Where(r => !(r.Status == "ACTIVE"
+                && r.EffectiveTo == null
+                && publishedCutoff.HasValue
+                && r.EffectiveFrom!.Value < publishedCutoff.Value))
+            .ToList();
+
+        if (applicable.Count != 1 || applicable[0].PayMultiplier <= 0)
+            throw new InvalidOperationException($"Holiday {workDate:dd/MM/yyyy}: missing holiday pay rule or overlapping rule multipliers detected.");
+
+        return applicable[0];
+    }
+
+    private static HolidayPayRule? Resolve(IEnumerable<HolidayPayRule> rules, DateOnly workDate)
+    {
+        try { return ResolveForDate(rules, workDate); }
+        catch (InvalidOperationException) { return null; }
+    }
 
     public static void Validate(IEnumerable<PayrollDetail> details, IReadOnlyList<PublicHolidayConfig> holidays,
         IReadOnlyList<HolidayPayRule> rules)

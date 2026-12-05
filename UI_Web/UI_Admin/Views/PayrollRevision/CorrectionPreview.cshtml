@@ -161,7 +161,7 @@
                         </td>
                     </tr>
                     <tr class="hover:bg-slate-50/80 transition-colors">
-                        <td class="py-3.5 px-6 font-medium text-slate-800">Penalties</td>
+                        <td class="py-3.5 px-6 font-medium text-slate-800">Full Compensation Amount</td>
                         <td class="py-3.5 px-6 text-right font-mono">@D.Money(cur.TotalPenalty)</td>
                         <td class="py-3.5 px-6 text-right font-mono font-bold text-indigo-900">@D.Money(prev.TotalPenalty)</td>
                         <td class="py-3.5 px-6 text-right font-mono font-bold">
@@ -169,19 +169,38 @@
                         </td>
                     </tr>
                     <tr class="hover:bg-slate-50/80 transition-colors">
-                        <td class="py-3.5 px-6 font-medium text-slate-800">Attendance Deductions</td>
-                        <td class="py-3.5 px-6 text-right font-mono">@D.Money(cur.AttendanceDeduction)</td>
-                        <td class="py-3.5 px-6 text-right font-mono font-bold text-indigo-900">@D.Money(prev.AttendanceDeduction)</td>
+                        <td class="py-3.5 px-6 font-medium text-slate-800">Compensation Applied (This Period)</td>
+                        <td class="py-3.5 px-6 text-right font-mono">@D.Money(cur.TotalDeduction)</td>
+                        <td class="py-3.5 px-6 text-right font-mono font-bold text-indigo-900">@D.Money(prev.TotalDeduction)</td>
                         <td class="py-3.5 px-6 text-right font-mono font-bold">
-                            @(prev.AttendanceDeduction - cur.AttendanceDeduction != 0 ? D.Money(prev.AttendanceDeduction - cur.AttendanceDeduction) : "—")
+                            @(prev.TotalDeduction - cur.TotalDeduction != 0 ? D.Money(prev.TotalDeduction - cur.TotalDeduction) : "—")
                         </td>
                     </tr>
+                    @if (cur.AttendanceDeduction > 0 || prev.AttendanceDeduction > 0)
+                    {
+                        <tr class="hover:bg-slate-50/80 transition-colors">
+                            <td class="py-3.5 px-6 font-medium text-slate-800">Legacy Attendance Deductions</td>
+                            <td class="py-3.5 px-6 text-right font-mono">@D.Money(cur.AttendanceDeduction)</td>
+                            <td class="py-3.5 px-6 text-right font-mono font-bold text-indigo-900">@D.Money(prev.AttendanceDeduction)</td>
+                            <td class="py-3.5 px-6 text-right font-mono font-bold">
+                                @(prev.AttendanceDeduction - cur.AttendanceDeduction != 0 ? D.Money(prev.AttendanceDeduction - cur.AttendanceDeduction) : "—")
+                            </td>
+                        </tr>
+                    }
                     <tr class="hover:bg-slate-50/80 transition-colors">
                         <td class="py-3.5 px-6 font-medium text-slate-800">Carry Forward Applied</td>
                         <td class="py-3.5 px-6 text-right font-mono">@D.Money(cur.CarryForwardDeduction)</td>
                         <td class="py-3.5 px-6 text-right font-mono font-bold text-indigo-900">@D.Money(prev.CarryForwardDeduction)</td>
                         <td class="py-3.5 px-6 text-right font-mono font-bold">
                             @(prev.CarryForwardDeduction - cur.CarryForwardDeduction != 0 ? D.Money(prev.CarryForwardDeduction - cur.CarryForwardDeduction) : "—")
+                        </td>
+                    </tr>
+                    <tr class="hover:bg-slate-50/80 transition-colors">
+                        <td class="py-3.5 px-6 font-medium text-slate-800">Deferred Deduction (Unapplied Compensation)</td>
+                        <td class="py-3.5 px-6 text-right font-mono">@D.Money(cur.DeferredDeductionAmount)</td>
+                        <td class="py-3.5 px-6 text-right font-mono font-bold text-indigo-900">@D.Money(prev.DeferredDeductionAmount)</td>
+                        <td class="py-3.5 px-6 text-right font-mono font-bold">
+                            @(prev.DeferredDeductionAmount - cur.DeferredDeductionAmount != 0 ? D.Money(prev.DeferredDeductionAmount - cur.DeferredDeductionAmount) : "—")
                         </td>
                     </tr>
                     <tr class="bg-indigo-50/40 font-bold">
@@ -196,4 +215,39 @@
             </table>
         </div>
     </div>
+
+    @if (Model.CompensationChanges.Count > 0)
+    {
+        <div class="bg-white border border-indigo-200 rounded-2xl shadow-sm overflow-hidden">
+            <div class="px-6 py-4 border-b border-indigo-100 bg-indigo-50/40 flex items-center gap-2">
+                <span class="material-symbols-outlined text-indigo-600 text-lg">gavel</span>
+                <h3 class="text-sm font-bold text-slate-900">Compensation Revision Source Differences</h3>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                        <tr class="border-b border-slate-150 bg-slate-50/50 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                            <th class="py-3 px-6">Root / Item</th>
+                            <th class="py-3 px-6">Old Revision</th>
+                            <th class="py-3 px-6">New Revision</th>
+                            <th class="py-3 px-6 text-right">Amount Diff</th>
+                            <th class="py-3 px-6 text-right">Deferred Diff</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @foreach (var diff in Model.CompensationChanges)
+                        {
+                            <tr>
+                                <td class="py-3.5 px-6 font-semibold text-slate-900">Root #@diff.RootCompensationId · @diff.AdjustmentName</td>
+                                <td class="py-3.5 px-6">Rev @(diff.OldRevisionNo?.ToString() ?? "—") (#@(diff.OldRewardCompensationId?.ToString() ?? "—")) · @D.Money(diff.OldAmount)</td>
+                                <td class="py-3.5 px-6 font-semibold text-indigo-900">Rev @(diff.NewRevisionNo?.ToString() ?? "—") (#@(diff.NewRewardCompensationId?.ToString() ?? "—")) · @D.Money(diff.NewAmount)</td>
+                                <td class="py-3.5 px-6 text-right font-mono font-bold">@D.Money(diff.AmountDifference)</td>
+                                <td class="py-3.5 px-6 text-right font-mono">@D.Money(diff.DeferredDifference)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
 </div>

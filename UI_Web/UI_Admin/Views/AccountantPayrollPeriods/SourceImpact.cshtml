@@ -31,7 +31,7 @@
             <div>
                 <strong class="font-bold text-sm">Source Discrepancies or Blocking Data Detected</strong>
                 <p class="text-xs text-rose-800 mt-0.5">
-                    Live timesheets, penalties, or compensation rates have changed since calculation for one or more employees. These discrepancies must be addressed or recalculated prior to submitting the period to Admin.
+                    Live timesheets, compensations, or salary rates have changed since calculation for one or more employees. These discrepancies must be addressed or recalculated prior to submitting the period to Admin.
                 </p>
             </div>
         </div>
@@ -119,14 +119,31 @@
 
                             <!-- Discrepancy Details -->
                             <td class="py-4 px-6 text-xs text-slate-700 max-w-xs">
-                                @if (emp.ChangedSources.Count > 0)
+                                @if (emp.ChangedSources.Count > 0 || emp.CompensationChanges.Count > 0)
                                 {
-                                    <ul class="list-disc pl-4 space-y-0.5">
-                                        @foreach (var change in emp.ChangedSources)
-                                        {
-                                            <li>@change</li>
-                                        }
-                                    </ul>
+                                    @if (emp.ChangedSources.Count > 0)
+                                    {
+                                        <ul class="list-disc pl-4 space-y-0.5">
+                                            @foreach (var change in emp.ChangedSources)
+                                            {
+                                                <li>@change</li>
+                                            }
+                                        </ul>
+                                    }
+                                    @if (emp.CompensationChanges.Count > 0)
+                                    {
+                                        <ul class="mt-1 space-y-1">
+                                            @foreach (var c in emp.CompensationChanges)
+                                            {
+                                                <li class="rounded-lg bg-indigo-50/70 border border-indigo-200 px-2 py-1 text-[11px] text-indigo-900">
+                                                    <strong>Root #@c.RootCompensationId</strong> (Rev @(c.OldRevisionNo?.ToString() ?? "—") → Rev @(c.NewRevisionNo?.ToString() ?? "—")):
+                                                    @c.OldAmount.ToString("N0") ₫ → @c.NewAmount.ToString("N0") ₫
+                                                    (Diff: @((c.AmountDifference >= 0 ? "+" : "") + c.AmountDifference.ToString("N0")) ₫;
+                                                    Deferred diff: @((c.DeferredDifference >= 0 ? "+" : "") + c.DeferredDifference.ToString("N0")) ₫)
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
                                 }
                                 else
                                 {

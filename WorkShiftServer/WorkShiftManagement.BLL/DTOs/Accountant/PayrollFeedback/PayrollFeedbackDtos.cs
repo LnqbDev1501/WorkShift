@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using WorkShiftManagement.BLL.DTOs.Accountant.PayrollCalculation;
 namespace WorkShiftManagement.BLL.DTOs.Accountant.PayrollFeedback;
 public sealed class SendPayrollPreviewsRequest
@@ -111,6 +111,31 @@ public sealed class PayrollIssueResponse
     public DateTime? ExpiredAt { get; set; }
     public bool CanResend { get; set; }
     public bool CanRespond { get; set; }
+    public bool AwaitingAdminApproval { get; set; }
+}
+
+public sealed class CompensationSourceDifference
+{
+    public int RootCompensationId { get; set; }
+    public string AdjustmentName { get; set; } = "";
+    public int? OldRewardCompensationId { get; set; }
+    /// <summary>Deprecated JSON alias kept for clients still reading the pre-rename field. Read-only; prefer the Compensation-named property.</summary>
+    [System.Obsolete("Use the RewardCompensation-named property.")]
+    public int? OldRewardPenaltyId => OldRewardCompensationId;
+    public int? OldRevisionNo { get; set; }
+    public int? NewRewardCompensationId { get; set; }
+    /// <summary>Deprecated JSON alias kept for clients still reading the pre-rename field. Read-only; prefer the Compensation-named property.</summary>
+    [System.Obsolete("Use the RewardCompensation-named property.")]
+    public int? NewRewardPenaltyId => NewRewardCompensationId;
+    public int? NewRevisionNo { get; set; }
+    public decimal OldAmount { get; set; }
+    public decimal NewAmount { get; set; }
+    public decimal AmountDifference => NewAmount - OldAmount;
+    public decimal OldAppliedAmount { get; set; }
+    public decimal NewAppliedAmount { get; set; }
+    public decimal OldDeferredAmount { get; set; }
+    public decimal NewDeferredAmount { get; set; }
+    public decimal DeferredDifference => NewDeferredAmount - OldDeferredAmount;
 }
 
 public sealed class CompletePayrollCorrectionRequest
@@ -125,6 +150,7 @@ public sealed class PayrollCorrectionPreviewResponse
     public required PayrollCalculationResponse Preview { get; set; }
     public bool HasChanges { get; set; }
     public bool CreatesVersion => false;
+    public List<CompensationSourceDifference> CompensationChanges { get; set; } = [];
 }
 public sealed class PayrollSourceImpactResponse
 {
@@ -142,6 +168,7 @@ public sealed class PayrollSourceImpactEmployee
     public List<string> ChangedSources { get; set; } = [];
     public List<string> SharedChangeKeys { get; set; } = [];
     public List<string> BlockingReasons { get; set; } = [];
+    public List<CompensationSourceDifference> CompensationChanges { get; set; } = [];
     public int? CorrectionRequestId { get; set; }
     public bool RelatedToSelectedCorrection { get; set; }
     public bool RegisteredNow { get; set; }
@@ -149,7 +176,10 @@ public sealed class PayrollSourceImpactEmployee
 
 public sealed class PendingPayrollAdjustment
 {
-    public int RewardPenaltyId { get; set; }
+    public int RewardCompensationId { get; set; }
+    /// <summary>Deprecated JSON alias kept for clients still reading the pre-rename field. Read-only; prefer the Compensation-named property.</summary>
+    [System.Obsolete("Use the RewardCompensation-named property.")]
+    public int RewardPenaltyId => RewardCompensationId;
     public string Type { get; set; } = "";
     public string Name { get; set; } = "";
     public decimal Amount { get; set; }

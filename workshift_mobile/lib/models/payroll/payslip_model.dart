@@ -67,6 +67,7 @@ class PayslipSummaryItem {
   final double deferredDeductionAmount;
   final double grossSalary;
   final double totalDeduction;
+  final double? weeklyDeductionCap;
   final double netSalary;
 
   PayslipSummaryItem({
@@ -102,6 +103,7 @@ class PayslipSummaryItem {
     required this.deferredDeductionAmount,
     required this.grossSalary,
     required this.totalDeduction,
+    this.weeklyDeductionCap,
     required this.netSalary,
   });
 
@@ -148,6 +150,7 @@ class PayslipSummaryItem {
           (json['deferredDeductionAmount'] as num?)?.toDouble() ?? 0.0,
       grossSalary: (json['grossSalary'] as num?)?.toDouble() ?? 0.0,
       totalDeduction: (json['totalDeduction'] as num?)?.toDouble() ?? 0.0,
+      weeklyDeductionCap: (json['weeklyDeductionCap'] as num?)?.toDouble(),
       netSalary: (json['netSalary'] as num?)?.toDouble() ?? 0.0,
     );
   }
@@ -244,6 +247,25 @@ class PayslipDetailModel {
     required this.workDetails,
     required this.calculationDetails,
   });
+
+  List<PayrollCalculationDetailItem> get workCalculationDetails =>
+      calculationDetails.where((d) => d.isWork).toList();
+  List<PayrollCalculationDetailItem> get rewardDetails =>
+      calculationDetails.where((d) => d.isReward).toList();
+  List<PayrollCalculationDetailItem> get compensationDetails =>
+      calculationDetails.where((d) => d.isCompensation).toList();
+  List<PayrollCalculationDetailItem> get carryForwardDetails =>
+      calculationDetails.where((d) => d.isCarryForward).toList();
+  List<PayrollCalculationDetailItem> get legacyAttendanceDetails =>
+      calculationDetails.where((d) => d.isLegacyAttendanceDeduction).toList();
+
+  double? get compensationAppliedTotal {
+    final withApplied = compensationDetails
+        .where((d) => d.appliedAmount != null)
+        .toList();
+    if (withApplied.isEmpty) return null;
+    return withApplied.fold<double>(0.0, (sum, d) => sum + d.appliedAmount!);
+  }
 
   factory PayslipDetailModel.fromJson(Map<String, dynamic> json) {
     return PayslipDetailModel(

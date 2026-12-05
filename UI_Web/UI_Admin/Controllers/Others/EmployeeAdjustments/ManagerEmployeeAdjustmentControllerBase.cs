@@ -65,7 +65,11 @@ public abstract class ManagerEmployeeAdjustmentControllerBase(EmployeeAdjustment
     [HttpGet]
     public async Task<IActionResult> Create(CancellationToken ct)
     {
-        var model = new SaveEmployeeAdjustmentViewModel { AdjustmentType = AdjustmentType };
+        var model = new SaveEmployeeAdjustmentViewModel
+        {
+            AdjustmentType = AdjustmentType,
+            SubmissionToken = Guid.NewGuid().ToString("N")
+        };
         try { await LoadOptions(model, ct); }
         catch (Exception ex) when (ex is not OperationCanceledException) { return Failure(ex); }
         return View(ViewRoot + "Create.cshtml", model);
@@ -75,6 +79,8 @@ public abstract class ManagerEmployeeAdjustmentControllerBase(EmployeeAdjustment
     public async Task<IActionResult> Create(SaveEmployeeAdjustmentViewModel model, CancellationToken ct)
     {
         model.AdjustmentType = AdjustmentType;
+        if (string.IsNullOrWhiteSpace(model.SubmissionToken))
+            model.SubmissionToken = Guid.NewGuid().ToString("N");
         try
         {
             await LoadOptions(model, ct);
@@ -83,7 +89,7 @@ public abstract class ManagerEmployeeAdjustmentControllerBase(EmployeeAdjustment
             {
                 var result = await Api.CreateAsync(AdjustmentType, model, ct);
                 TempData["EmployeeAdjustmentSuccess"] = $"{EntityLabel} recorded and sent to Admin for approval.";
-                return RedirectToAction(nameof(Details), new { id = result.RewardPenaltyId });
+                return RedirectToAction(nameof(Details), new { id = result.RewardCompensationId });
             }
         }
         catch (EmployeeAdjustmentApiException ex) when (ex.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) { return Failure(ex); }

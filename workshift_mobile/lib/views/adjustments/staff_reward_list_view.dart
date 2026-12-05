@@ -325,7 +325,7 @@ class _StaffRewardListViewState extends State<StaffRewardListView> {
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) => StaffRewardDetailView(
-                                    rewardId: item.rewardPenaltyId,
+                                    rewardId: item.rewardCompensationId,
                                   ),
                                 ),
                               );

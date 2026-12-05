@@ -21,7 +21,7 @@ public partial class PayrollDetail
 
     public int? SalaryHistoryId { get; set; }
 
-    public int? RewardPenaltyId { get; set; }
+    public int? RewardCompensationId { get; set; }
 
     public DateOnly? WorkFrom { get; set; }
 
@@ -55,7 +55,7 @@ public partial class PayrollDetail
 
     public virtual PublicHolidayConfig? PublicHoliday { get; set; }
 
-    public virtual EmployeeRewardsPenalty? RewardPenalty { get; set; }
+    public virtual EmployeeRewardCompensation? RewardCompensation { get; set; }
 
     public virtual StaffSalaryHistory? SalaryHistory { get; set; }
 }

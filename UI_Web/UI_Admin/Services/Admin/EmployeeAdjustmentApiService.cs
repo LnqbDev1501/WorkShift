@@ -63,16 +63,25 @@ public sealed class EmployeeAdjustmentApiService(HttpClient client, IConfigurati
         return await Read<List<PayrollPeriodOption>>(response, ct);
     }
 
-    public Task<EmployeeAdjustmentItem> CreateAsync(string type, SaveEmployeeAdjustmentViewModel model, CancellationToken ct) =>
-        Post(Endpoint(type), new
+    public async Task<EmployeeAdjustmentItem> CreateAsync(string type, SaveEmployeeAdjustmentViewModel model, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint(type))
         {
-            model.UserId,
-            model.PayrollPeriodId,
-            adjustmentDate = model.AdjustmentDate?.ToString("yyyy-MM-dd"),
-            adjustmentName = model.AdjustmentName.Trim(),
-            model.Amount,
-            reason = model.Reason.Trim()
-        }, ct);
+            Content = JsonContent.Create(new
+            {
+                model.UserId,
+                model.PayrollPeriodId,
+                adjustmentDate = model.AdjustmentDate?.ToString("yyyy-MM-dd"),
+                adjustmentName = model.AdjustmentName.Trim(),
+                model.Amount,
+                reason = model.Reason.Trim()
+            })
+        };
+        if (!string.IsNullOrWhiteSpace(model.SubmissionToken))
+            request.Headers.TryAddWithoutValidation("Idempotency-Key", model.SubmissionToken.Trim());
+        using var response = await client.SendAsync(request, ct);
+        return await Read<EmployeeAdjustmentItem>(response, ct);
+    }
 
     public async Task<EmployeeAdjustmentItem> UpdateAsync(string type, int id, SaveEmployeeAdjustmentViewModel model, CancellationToken ct)
     {
@@ -96,6 +105,14 @@ public sealed class EmployeeAdjustmentApiService(HttpClient client, IConfigurati
                 ? "Unable to process the request. Reload its status before trying again."
                 : await ApiErrorReader.ReadErrorMessageAsync(response, ct));
     }
+
+    public Task<EmployeeAdjustmentItem> RequestAdjustmentAsync(int rootCompensationId, RequestCompensationAdjustmentViewModel model, CancellationToken ct) =>
+        Post($"{Base}/api/employee-penalties/{rootCompensationId}/adjustments", new
+        {
+            newAmount = model.NewAmount,
+            reason = model.Reason.Trim(),
+            payrollCorrectionRequestId = model.PayrollCorrectionRequestId
+        }, ct);
 
     public Task<EmployeeAdjustmentItem> ApproveAsync(string type, int id, ReviewEmployeeAdjustmentViewModel model, CancellationToken ct) =>
         Post($"{AdminEndpoint(type)}/{id}/approve", new { model.ReviewNote }, ct);

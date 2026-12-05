@@ -1,5 +1,6 @@
 class EmployeeAdjustmentModel {
-  final int rewardPenaltyId;
+  final int rewardCompensationId;
+  int get rewardPenaltyId => rewardCompensationId;
   final String adjustmentType; // REWARD | PENALTY
   final String userId;
   final String employeeName;
@@ -24,7 +25,7 @@ class EmployeeAdjustmentModel {
   final String? reviewNote;
 
   EmployeeAdjustmentModel({
-    required this.rewardPenaltyId,
+    required this.rewardCompensationId,
     required this.adjustmentType,
     required this.userId,
     required this.employeeName,
@@ -66,7 +67,9 @@ class EmployeeAdjustmentModel {
     }
 
     return EmployeeAdjustmentModel(
-      rewardPenaltyId: (json['rewardPenaltyId'] as num?)?.toInt() ?? 0,
+      rewardCompensationId: (json['rewardCompensationId'] as num?)?.toInt() ??
+          (json['rewardPenaltyId'] as num?)?.toInt() ??
+          0,
       adjustmentType: json['adjustmentType']?.toString() ?? '',
       userId: json['userId']?.toString() ?? '',
       employeeName: json['employeeName']?.toString() ?? '',

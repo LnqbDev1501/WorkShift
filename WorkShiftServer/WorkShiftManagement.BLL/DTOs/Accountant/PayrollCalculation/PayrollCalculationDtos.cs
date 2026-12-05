@@ -1,4 +1,4 @@
-using System.Text.Json;
+﻿using System.Text.Json;
 namespace WorkShiftManagement.BLL.DTOs.Accountant.PayrollCalculation;
 
 public sealed class PayrollCalculationListRequest
@@ -49,7 +49,10 @@ public sealed class PayrollCalculationDetailResponse
     public int? SalaryHistoryId { get; set; }
     public int? PublicHolidayId { get; set; }
     public int? HolidayPayRuleId { get; set; }
-    public int? RewardPenaltyId { get; set; }
+    public int? RewardCompensationId { get; set; }
+    /// <summary>Deprecated JSON alias kept for clients still reading the pre-rename field. Read-only; prefer the Compensation-named property.</summary>
+    [System.Obsolete("Use the RewardCompensation-named property.")]
+    public int? RewardPenaltyId => RewardCompensationId;
     public int? AttendancePenaltyId { get; set; }
     public int? CarryForwardId { get; set; }
     public int DisplayOrder { get; set; }
@@ -92,6 +95,7 @@ public sealed class PayrollCalculationResponse
     public decimal DeferredDeductionAmount { get; set; }
     public decimal GrossSalary { get; set; }
     public decimal TotalDeduction { get; set; }
+    public decimal WeeklyDeductionCap => WorkPay * 0.30m;
     public decimal NetSalary { get; set; }
     public JsonElement? WorkInputSnapshot { get; set; }
     public List<PayrollCalculationDetailResponse> Details { get; set; } = [];

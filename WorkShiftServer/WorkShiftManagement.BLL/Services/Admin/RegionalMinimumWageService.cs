@@ -2,6 +2,7 @@ using WorkShiftManagement.BLL.DTOs.Admin.Request;
 using WorkShiftManagement.BLL.DTOs.Admin.Response;
 using WorkShiftManagement.BLL.Interfaces.Admin;
 using WorkShiftManagement.BLL.Interfaces.Realtime;
+using WorkShiftManagement.BLL.Policies;
 using WorkShiftManagement.DAL.Entities;
 using WorkShiftManagement.DAL.Interfaces.Admin;
 using NotificationEntity = WorkShiftManagement.DAL.Entities.Notification;
@@ -319,12 +320,13 @@ public class RegionalMinimumWageService : IRegionalMinimumWageService
             throw new KeyNotFoundException("Regional minimum wage not found.");
         }
 
-        if (existing.Status != "DRAFT" && existing.Status != "PUBLISH")
+        var normalizedStatus = RegionalMinimumWageChangePolicy.NormalizeStatus(existing.Status);
+        if (normalizedStatus is not ("DRAFT" or "PUBLISH" or "PUBLISHED" or "SCHEDULED"))
         {
-            throw new InvalidOperationException($"Cannot cancel regional minimum wage with status '{existing.Status}'. Only draft or published wages can be cancelled.");
+            throw new InvalidOperationException($"Cannot cancel regional minimum wage with status '{existing.Status}'. Only draft, published, or scheduled wages can be cancelled.");
         }
 
-        var wasPublished = existing.Status == "PUBLISH";
+        var wasPublished = RegionalMinimumWageChangePolicy.IsPublishedOrScheduledStatus(normalizedStatus);
         existing.Status = "CANCEL";
         var updated = await _repo.UpdateAsync(existing);
         if (wasPublished)
@@ -381,12 +383,39 @@ public class RegionalMinimumWageService : IRegionalMinimumWageService
             ? await _repo.GetByIdAsync(wage.ReplacedWageId.Value)
             : null;
 
-        var targetDate = wage.EffectiveFrom ?? GetVietnamToday();
+        var todayVn = GetVietnamToday();
+        var targetDate = wage.EffectiveFrom ?? todayVn;
         var affectedRegions = await _repo.GetAffectedRegionsByWageChainAsync(regionalMinimumWageId, cancellationToken);
         var regionIds = affectedRegions.Select(r => r.RegionId).ToList();
 
         var contracts = await _repo.GetEffectiveContractsForWageAsync(regionIds, targetDate, manager.BranchId.Value, cancellationToken);
         var items = await BuildImpactItemsAsync(contracts, wage, targetDate, cancellationToken);
+
+        var hasUnresolvedImpact = items.Any(x =>
+            x.RequiresAddendum
+            || x.ExistingAddendumStatus is "DRAFT" or "PENDING_STAFF" or "PENDING_MANAGER_APPROVAL");
+
+        var isEligibleChange = RegionalMinimumWageChangePolicy.IsEligibleNewWageChange(
+            wage,
+            replacedWage,
+            todayVn,
+            hasUnresolvedImpact);
+
+        var hasHistoricalAddendums = items.Any(x => x.ExistingAddendumId.HasValue);
+
+        if (!isEligibleChange && !hasHistoricalAddendums)
+        {
+            throw new InvalidOperationException(RegionalMinimumWageChangePolicy.NoNewWageChangeMessage);
+        }
+
+        if (!isEligibleChange)
+        {
+            foreach (var item in items)
+            {
+                item.CanBulkCreate = false;
+                item.CanBulkSend = false;
+            }
+        }
 
         return new RegionalMinimumWageImpactListResponse
         {
@@ -409,6 +438,8 @@ public class RegionalMinimumWageService : IRegionalMinimumWageService
             RequiresSalaryHistoryCount = items.Count(x => x.CaseType == "C" && x.RequiresSalaryHistory),
             ExistingAddendumCount = items.Count(x => x.ExistingAddendumId.HasValue),
             PendingAddendumCount = items.Count(x => x.ExistingAddendumStatus is "DRAFT" or "PENDING_STAFF" or "PENDING_MANAGER_APPROVAL"),
+            IsCreationLocked = !isEligibleChange,
+            LockReason = !isEligibleChange ? RegionalMinimumWageChangePolicy.NoNewWageChangeMessage : null,
             Items = items
         };
     }
@@ -599,7 +630,7 @@ public class RegionalMinimumWageService : IRegionalMinimumWageService
         var items = new List<RegionalMinimumWageImpactItemResponse>();
         var m = wage.MinimumHourlyRate;
         var todayVn = GetVietnamToday();
-        var isRuleUsable = wage.Status is "ACTIVE" or "PUBLISH";
+        var isRuleUsable = RegionalMinimumWageChangePolicy.IsActiveOrPendingChangeStatus(wage.Status);
 
         foreach (var c in contracts)
         {

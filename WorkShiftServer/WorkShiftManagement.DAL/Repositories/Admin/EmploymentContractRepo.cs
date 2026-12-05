@@ -2453,14 +2453,16 @@ public class EmploymentContractRepo : IEmploymentContractRepo
             {
                 return wage.MinimumHourlyRate;
             }
-            return wage.MinimumHourlyRate;
         }
 
         if (region?.RegionalMinimumWageId.HasValue == true)
         {
             var wage = await _context.RegionalMinimumWages
                 .AsNoTracking()
-                .FirstOrDefaultAsync(w => w.RegionalMinimumWageId == region.RegionalMinimumWageId.Value && w.Status == "ACTIVE", cancellationToken);
+                .FirstOrDefaultAsync(w => w.RegionalMinimumWageId == region.RegionalMinimumWageId.Value
+                                       && w.Status == "ACTIVE"
+                                       && (w.EffectiveFrom == null || w.EffectiveFrom <= targetDate)
+                                       && (w.EffectiveTo == null || w.EffectiveTo >= targetDate), cancellationToken);
             if (wage != null && wage.MinimumHourlyRate > 0)
                 return wage.MinimumHourlyRate;
         }
@@ -2480,7 +2482,9 @@ public class EmploymentContractRepo : IEmploymentContractRepo
 
         if (branch?.Region?.RegionalMinimumWage != null &&
             branch.Region.RegionalMinimumWage.Status == "ACTIVE" &&
-            branch.Region.RegionalMinimumWage.MinimumHourlyRate > 0)
+            branch.Region.RegionalMinimumWage.MinimumHourlyRate > 0 &&
+            (branch.Region.RegionalMinimumWage.EffectiveFrom == null || branch.Region.RegionalMinimumWage.EffectiveFrom <= targetDate) &&
+            (branch.Region.RegionalMinimumWage.EffectiveTo == null || branch.Region.RegionalMinimumWage.EffectiveTo >= targetDate))
         {
             return branch.Region.RegionalMinimumWage.MinimumHourlyRate;
         }

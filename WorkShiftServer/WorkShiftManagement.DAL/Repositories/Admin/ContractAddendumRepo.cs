@@ -101,10 +101,119 @@ public class ContractAddendumRepo(AppDbContext context) : IContractAddendumRepo
     {
         return await context.RegionalMinimumWages
             .AsNoTracking()
-            .Where(w => w.Status == "ACTIVE" || w.Status == "PUBLISH")
+            .Where(w => w.Status == "ACTIVE" || w.Status == "PUBLISH" || w.Status == "PUBLISHED" || w.Status == "SCHEDULED")
             .OrderBy(w => w.EffectiveFrom)
             .ThenBy(w => w.RegionalMinimumWageId)
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<RegionalMinimumWage>> GetAllRegionalMinimumWagesAsync(CancellationToken cancellationToken = default)
+    {
+        return await context.RegionalMinimumWages
+            .AsNoTracking()
+            .OrderBy(w => w.EffectiveFrom)
+            .ThenBy(w => w.RegionalMinimumWageId)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<bool> HasBranchUnresolvedWageImpactAsync(
+        int branchId,
+        RegionalMinimumWage wage,
+        DateOnly targetDate,
+        CancellationToken cancellationToken = default)
+    {
+        if (branchId <= 0 || wage == null)
+            return false;
+
+        var contracts = await context.EmploymentContracts
+            .AsNoTracking()
+            .Where(c => c.BranchId == branchId
+                     && c.StartDate <= targetDate
+                     && (c.EndDate == null || c.EndDate >= targetDate)
+                     && (c.Status == "ACTIVE"
+                         || (c.Status == "SCHEDULED" && c.ApprovedAt != null && c.StaffAcceptedAt != null)))
+            .Select(c => new { c.ContractId, c.UserId, c.HourlyRate })
+            .ToListAsync(cancellationToken);
+
+        if (contracts.Count == 0)
+            return false;
+
+        var contractIds = contracts.Select(c => c.ContractId).ToList();
+
+        var hasPendingAddendum = await context.ContractAddendums
+            .AsNoTracking()
+            .AnyAsync(a => contractIds.Contains(a.ContractId)
+                        && a.RegionalMinimumWageId == wage.RegionalMinimumWageId
+                        && (a.Status == "DRAFT" || a.Status == "PENDING_STAFF" || a.Status == "PENDING_MANAGER_APPROVAL"),
+                cancellationToken);
+        if (hasPendingAddendum)
+            return true;
+
+        var activeAddendums = await context.ContractAddendums
+            .AsNoTracking()
+            .Where(a => contractIds.Contains(a.ContractId)
+                     && a.AddendumType == "MINIMUM_WAGE_ADJUSTMENT"
+                     && (a.Status == "ACTIVE" || (a.Status == "SCHEDULED" && a.EffectiveFrom <= targetDate))
+                     && a.EffectiveFrom <= targetDate
+                     && a.NewHourlyRate.HasValue)
+            .OrderByDescending(a => a.EffectiveFrom)
+            .ThenByDescending(a => a.AddendumId)
+            .ToListAsync(cancellationToken);
+
+        var effectiveRatesByContract = new Dictionary<int, decimal>();
+        foreach (var add in activeAddendums)
+        {
+            if (!effectiveRatesByContract.ContainsKey(add.ContractId) && add.NewHourlyRate.HasValue)
+                effectiveRatesByContract[add.ContractId] = add.NewHourlyRate.Value;
+        }
+
+        var salaryRates = await context.StaffSalaryHistories
+            .AsNoTracking()
+            .Where(s => contractIds.Contains(s.ContractId)
+                     && s.Status != "INACTIVE"
+                     && s.EffectiveFrom <= targetDate
+                     && (s.EffectiveTo == null || s.EffectiveTo >= targetDate))
+            .OrderByDescending(s => s.EffectiveFrom)
+            .ThenByDescending(s => s.SalaryHistoryId)
+            .ToListAsync(cancellationToken);
+
+        var actualByContract = new Dictionary<int, decimal>();
+        foreach (var sal in salaryRates)
+        {
+            if (!actualByContract.ContainsKey(sal.ContractId))
+                actualByContract[sal.ContractId] = sal.HourlyRate;
+        }
+
+        var existingForWage = await context.ContractAddendums
+            .AsNoTracking()
+            .Where(a => contractIds.Contains(a.ContractId)
+                     && a.RegionalMinimumWageId == wage.RegionalMinimumWageId
+                     && a.Status != "CANCELLED"
+                     && a.Status != "REJECTED"
+                     && a.Status != "SUPERSEDED")
+            .Select(a => a.ContractId)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+        var coveredSet = existingForWage.ToHashSet();
+
+        foreach (var c in contracts)
+        {
+            if (coveredSet.Contains(c.ContractId))
+                continue;
+
+            var effectiveContractualRate = effectiveRatesByContract.TryGetValue(c.ContractId, out var addRate)
+                ? addRate
+                : c.HourlyRate;
+
+            if (!actualByContract.TryGetValue(c.ContractId, out var actualRate))
+                continue;
+
+            // Case B or C: valid data and still below the new minimum wage without an existing addendum.
+            if (actualRate >= effectiveContractualRate && wage.MinimumHourlyRate > effectiveContractualRate)
+                return true;
+        }
+
+        return false;
     }
 
     public Task<RegionalMinimumWage?> GetRegionalMinimumWageByIdAsync(int regionalMinimumWageId, CancellationToken cancellationToken = default)
@@ -177,7 +286,6 @@ public class ContractAddendumRepo(AppDbContext context) : IContractAddendumRepo
             .AnyAsync(a => a.ContractId == contractId
                         && a.AddendumType == "MINIMUM_WAGE_ADJUSTMENT"
                         && a.RegionalMinimumWageId == regionalMinimumWageId
-                        && a.EffectiveFrom == effectiveFrom
                         && a.Status != "CANCELLED"
                         && a.Status != "REJECTED"
                         && a.Status != "SUPERSEDED"
@@ -584,7 +692,8 @@ public class ContractAddendumRepo(AppDbContext context) : IContractAddendumRepo
 
                     if (newStatus == "ACTIVE" && !string.Equals(wage.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException($"Cannot activate salary history because regional minimum wage '{wage.WageName}' has status '{wage.Status}'.");
-                    if (newStatus == "SCHEDULED" && wage.Status is not ("ACTIVE" or "PUBLISH"))
+                    var normalizedWageStatus = wage.Status?.Trim().ToUpperInvariant();
+                    if (newStatus == "SCHEDULED" && normalizedWageStatus is not ("ACTIVE" or "PUBLISH" or "PUBLISHED" or "SCHEDULED"))
                         throw new InvalidOperationException($"Cannot schedule salary history because regional minimum wage '{wage.WageName}' has status '{wage.Status}'.");
 
                     if (context.Database.IsRelational())

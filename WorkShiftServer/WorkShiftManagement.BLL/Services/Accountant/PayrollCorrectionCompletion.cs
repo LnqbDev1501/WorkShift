@@ -49,9 +49,11 @@ public sealed partial class PayrollFeedbackService
         var payroll = d.Payrolls.FirstOrDefault(p => p.PayrollId == r.PayrollId);
         result.EmployeeName = payroll?.EmployeeFullNameSnapshot ?? "";
         var isLeaf = PayrollPreviewPolicy.Leaf(d, r);
-        var expired = r.Status == "EXPIRED" || (r.Status == "OPEN" && r.ResponseDeadlineAt <= Now);
-        result.CanResend = isLeaf && PayrollPreviewPolicy.Mutable(d.Period) && expired;
-        result.CanRespond = isLeaf && PayrollPreviewPolicy.Mutable(d.Period) && r.Status == "OPEN" && !expired;
+        var awaitingAdmin = r.Status == "OPEN" && PayrollPreviewPolicy.HasPendingTimelyAdjustment(r);
+        var expired = PayrollPreviewPolicy.IsCorrectionExpired(r, Now);
+        result.AwaitingAdminApproval = isLeaf && awaitingAdmin;
+        result.CanResend = isLeaf && PayrollPreviewPolicy.Mutable(d.Period) && expired && !awaitingAdmin;
+        result.CanRespond = isLeaf && PayrollPreviewPolicy.Mutable(d.Period) && r.Status == "OPEN" && !expired && !awaitingAdmin;
         if (r.Status == "RESPONDED" && r.ResponseAction == "CORRECT")
         {
             result.CandidatePayrollId = Candidate(d, r)?.PayrollId;
@@ -70,7 +72,8 @@ public sealed partial class PayrollFeedbackService
         var current = PayrollPreviewPolicy.Current(d).Single(p => p.UserId == original.UserId);
         if (payrollId != original.PayrollId && payrollId != current.PayrollId) throw new InvalidOperationException("Payroll does not belong to this correction request.");
         RequireCorrectResponse(d, r, current);
-        var next = PayrollCalculationPolicy.Build(await calculation.GetInputsAsync(d.Period, ct), current.UserId, actor, Now, true);
+        var inputs = await calculation.GetInputsAsync(d.Period, ct);
+        var next = PayrollCalculationPolicy.Build(inputs, current.UserId, actor, Now, true);
         if (current.PayrollId != original.PayrollId && !PayrollPreviewPolicy.Changed(current, next))
         {
             // Candidate (e.g. V2) already exists and matches live sources.
@@ -80,13 +83,15 @@ public sealed partial class PayrollFeedbackService
                 CorrectionRequestId = r.CorrectionRequestId,
                 CurrentPayroll = PayrollCalculationService.Map(original),
                 Preview = PayrollCalculationService.Map(current),
-                HasChanges = PayrollPreviewPolicy.Changed(original, current)
+                HasChanges = PayrollPreviewPolicy.Changed(original, current),
+                CompensationChanges = PayrollSourceImpactPolicy.CompensationChanges(original, current, inputs.Adjustments)
             };
         }
         next.PreviousPayrollId = current.PayrollId; next.VersionNo = checked(current.VersionNo + 1); next.CorrectionReason = r.Reason;
         var preview = PayrollCalculationService.Map(next); preview.Status = "PREVIEW"; preview.CalculatedAt = null; preview.CalculatedBy = null;
         return new() { CorrectionRequestId = r.CorrectionRequestId, CurrentPayroll = PayrollCalculationService.Map(current),
-            Preview = preview, HasChanges = PayrollPreviewPolicy.Changed(current, next) };
+            Preview = preview, HasChanges = PayrollPreviewPolicy.Changed(current, next),
+            CompensationChanges = PayrollSourceImpactPolicy.CompensationChanges(current, next, inputs.Adjustments) };
     }
     public async Task<PayrollIssueResponse> CompleteCorrectionAsync(Guid actor, int id, CompletePayrollCorrectionRequest request, CancellationToken ct)
     {
@@ -129,6 +134,7 @@ public sealed partial class PayrollFeedbackService
                     row.HasChanges = PayrollPreviewPolicy.Changed(p, rebuilt);
                     row.ChangedSources = PayrollSourceImpactPolicy.Changes(p, rebuilt);
                     row.SharedChangeKeys = PayrollSourceImpactPolicy.SharedChanges(p, rebuilt);
+                    row.CompensationChanges = PayrollSourceImpactPolicy.CompensationChanges(p, rebuilt, input.Adjustments);
                 }
                 catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException)
                 { row.BlockingReasons.Add(ex.Message); }

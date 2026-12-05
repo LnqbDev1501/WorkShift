@@ -84,9 +84,9 @@ public sealed class HolidayPayRuleService(IHolidayPayRuleRepo repo, IAdminRealti
             Actor(actor);
             if (string.IsNullOrWhiteSpace(request.RuleName) || request.RuleName.Trim().Length > 150
                 || request.EffectiveFrom == null || request.EffectiveFrom == DateOnly.MinValue
-                || request.PayMultiplier is null or <= 0 or > 999.99m
+                || request.PayMultiplier is null or < 3.00m or > 999.99m
                 || decimal.Round(request.PayMultiplier.Value, 2) != request.PayMultiplier.Value)
-                throw new ArgumentException("Enter a valid rule name, effective date and multiplier with up to two decimal places.");
+                throw new ArgumentException("Enter a valid rule name, future effective date, and holiday pay multiplier of at least 3.00 (up to 999.99 with at most two decimal places).");
             HolidayWorkflowPolicy.RequireFuture(request.EffectiveFrom.Value, Today);
             var rule = id.HasValue ? await Find(id.Value, ct) : new HolidayPayRule { CreatedBy = actor, CreatedAt = DateTime.UtcNow, Status = "DRAFT" };
             if (id.HasValue) await Draft(rule, ct);
@@ -120,6 +120,8 @@ public sealed class HolidayPayRuleService(IHolidayPayRuleRepo repo, IAdminRealti
             Actor(actor);
             var rule = await Find(id, ct);
             await Draft(rule, ct);
+            if (rule.PayMultiplier is < 3.00m or > 999.99m || decimal.Round(rule.PayMultiplier, 2) != rule.PayMultiplier)
+                throw Conflict("Holiday pay multiplier must be between 3.00 and 999.99 with at most two decimal places.", "INVALID_MULTIPLIER");
             if (!rule.EffectiveFrom.HasValue || rule.EffectiveFrom == DateOnly.MinValue)
                 throw Conflict("Set an effective date before publishing this draft.", "RULE_DATE_REQUIRED");
             if (await repo.HasScheduledPublishRuleAsync(ct))

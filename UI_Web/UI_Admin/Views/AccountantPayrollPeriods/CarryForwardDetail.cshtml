@@ -192,11 +192,11 @@
                     <strong class="text-sm text-slate-900">
                         @if (Model.Item.SourceDetailType == "PENALTY")
                         {
-                            <span class="text-rose-700 font-bold">DISCIPLINARY PENALTY</span>
+                            <span class="text-rose-700 font-bold">COMPENSATION</span>
                         }
                         else if (Model.Item.SourceDetailType == "ATTENDANCE_DEDUCTION")
                         {
-                            <span class="text-amber-700 font-bold">ATTENDANCE DEDUCTION</span>
+                            <span class="text-amber-700 font-bold">LEGACY ATTENDANCE DEDUCTION</span>
                         }
                         else
                         {
@@ -220,7 +220,7 @@
                 </div>
 
                 <div class="p-3 rounded-xl bg-slate-50/70 border border-slate-100">
-                    <span class="text-slate-400 block mb-0.5">Original Penalty ID</span>
+                    <span class="text-slate-400 block mb-0.5">Original Compensation ID</span>
                     <strong class="text-sm text-slate-900">
                         @(Model.Item.PenaltyId.HasValue ? $"#{Model.Item.PenaltyId.Value}" : "—")
                     </strong>
@@ -413,7 +413,7 @@
             <div>
                 <strong class="font-bold">FIFO Carry Forward Deduction Rule:</strong>
                 <p class="mt-0.5 text-indigo-800">
-                    This balance is queued and automatically deducted first in future payroll periods before any newly incurred penalties or deductions, until the remaining amount reaches 0 ₫ (SETTLED).
+                    This balance is queued and automatically deducted first in future payroll periods before any newly incurred compensations or deductions, until the remaining amount reaches 0 ₫ (SETTLED).
                 </p>
             </div>
         </div>
