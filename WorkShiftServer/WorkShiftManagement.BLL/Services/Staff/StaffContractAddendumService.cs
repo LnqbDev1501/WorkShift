@@ -44,6 +44,9 @@ public class StaffContractAddendumService(
         var addendum = await repository.GetStaffAddendumByIdAsync(addendumId, staffUserId, cancellationToken)
             ?? throw new KeyNotFoundException("Contract addendum was not found or has not been sent yet.");
 
+        if (addendum.Contract == null || !string.Equals(addendum.Contract.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Cannot accept this addendum because the parent employment contract is no longer ACTIVE.");
+
         if (string.Equals(addendum.AddendumType, "MINIMUM_WAGE_ADJUSTMENT", StringComparison.OrdinalIgnoreCase)
             && addendum.RegionalMinimumWage != null
             && addendum.RegionalMinimumWage.Status is not ("ACTIVE" or "PUBLISH"))
@@ -75,6 +78,9 @@ public class StaffContractAddendumService(
 
         var addendum = await repository.GetStaffAddendumByIdAsync(addendumId, staffUserId, cancellationToken)
             ?? throw new KeyNotFoundException("Contract addendum was not found or has not been sent yet.");
+
+        if (addendum.Contract == null || !string.Equals(addendum.Contract.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Cannot reject this addendum because the parent employment contract is no longer ACTIVE.");
 
         var cleanReason = reason.Trim();
         var now = DateTime.UtcNow;

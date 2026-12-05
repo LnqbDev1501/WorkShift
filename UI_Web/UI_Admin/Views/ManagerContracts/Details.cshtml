@@ -888,7 +888,13 @@
                                             @if (add.CanEdit)
                                             {
                                                 <button type="button"
-                                                        onclick="openEditAddendumModal(@add.AddendumId, '@add.AddendumType', '@add.EffectiveFrom.ToString("yyyy-MM-dd")', '@Html.Raw((add.Reason ?? "").Replace("'", "\\'").Replace("\r", "").Replace("\n", "\\n"))', '@Html.Raw((add.Terms ?? "").Replace("'", "\\'").Replace("\r", "").Replace("\n", "\\n"))', @(add.RegionalMinimumWageId?.ToString() ?? "null"))"
+                                                        data-addendum-id="@add.AddendumId"
+                                                        data-addendum-type="@add.AddendumType"
+                                                        data-effective-from="@add.EffectiveFrom.ToString("yyyy-MM-dd")"
+                                                        data-reason="@(add.Reason ?? string.Empty)"
+                                                        data-terms="@(add.Terms ?? string.Empty)"
+                                                        data-wage-id="@(add.RegionalMinimumWageId?.ToString() ?? string.Empty)"
+                                                        onclick="openEditAddendumFromButton(this)"
                                                         class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold cursor-pointer">Edit</button>
                                             }
                                             @if (add.CanSend)
@@ -1653,12 +1659,13 @@
                     <div id="addendum-wage-group" class="hidden space-y-3 p-3 bg-indigo-50/60 border border-indigo-200 rounded-xl">
                         <div>
                             <label class="block text-xs font-semibold text-indigo-900 mb-1">Regional Minimum Wage Rule</label>
-                            <select id="addendum-wage-select" name="RegionalMinimumWageId" onchange="previewMinWage()"
+                            <select id="addendum-wage-select" name="RegionalMinimumWageId" onchange="onWageRuleChange()"
                                     class="w-full px-3 py-2 border border-indigo-200 bg-white rounded-xl text-xs">
                                 <option value="">-- Select Regional Minimum Wage --</option>
                                 @foreach (var w in Model.RegionalWageOptions)
                                 {
-                                    <option value="@w.RegionalMinimumWageId">
+                                    <option value="@w.RegionalMinimumWageId"
+                                            data-effective-from="@(w.EffectiveFrom?.ToString("yyyy-MM-dd") ?? "")">
                                         @w.WageName — @w.MinimumHourlyRate.ToString("N0") VND/h (@w.Status@(w.EffectiveFrom.HasValue ? $", from {w.EffectiveFrom.Value:dd/MM/yyyy}" : ""))
                                     </option>
                                 }
@@ -1887,6 +1894,18 @@
         document.getElementById('addendum-form-modal').classList.remove('hidden');
     }
 
+    function openEditAddendumFromButton(btn) {
+        if (!btn) return;
+        openEditAddendumModal(
+            btn.dataset.addendumId,
+            btn.dataset.addendumType,
+            btn.dataset.effectiveFrom,
+            btn.dataset.reason || '',
+            btn.dataset.terms || '',
+            btn.dataset.wageId || null
+        );
+    }
+
     function openEditAddendumModal(id, type, eff, reason, terms, wageId) {
         var form = document.getElementById('addendum-form');
         if (!form) return;
@@ -1912,12 +1931,29 @@
     function onAddendumTypeChange() {
         var t = document.getElementById('addendum-type-select').value;
         var wg = document.getElementById('addendum-wage-group');
+        var isCreating = !document.getElementById('addendum-edit-id').value;
         if (t === 'MINIMUM_WAGE_ADJUSTMENT') {
             wg.classList.remove('hidden');
+            if (isCreating && document.getElementById('addendum-wage-select').value) {
+                onWageRuleChange();
+            }
         } else {
             wg.classList.add('hidden');
             document.getElementById('addendum-wage-select').value = '';
         }
+    }
+
+    function onWageRuleChange() {
+        var select = document.getElementById('addendum-wage-select');
+        var effInput = document.getElementById('addendum-effective-from');
+        if (select && effInput) {
+            var selectedOption = select.options[select.selectedIndex];
+            var ruleEffectiveFrom = selectedOption ? selectedOption.getAttribute('data-effective-from') : '';
+            if (ruleEffectiveFrom) {
+                effInput.value = ruleEffectiveFrom;
+            }
+        }
+        previewMinWage();
     }
 
     async function previewMinWage() {
