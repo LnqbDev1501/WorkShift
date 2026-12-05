@@ -367,6 +367,8 @@ public class ContractAddendumRepo(AppDbContext context) : IContractAddendumRepo
                 .FirstOrDefaultAsync(c => c.ContractId == existing.ContractId && c.UserId == staffUserId, cancellationToken);
             if (contract == null)
                 throw new UnauthorizedAccessException("You do not have permission to accept this addendum.");
+            if (!string.Equals(contract.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Cannot accept this addendum because the parent employment contract is no longer ACTIVE.");
 
             if (existing.Status != "PENDING_STAFF")
                 throw new InvalidOperationException("Only addendums in PENDING_STAFF status can be accepted.");
@@ -416,6 +418,8 @@ public class ContractAddendumRepo(AppDbContext context) : IContractAddendumRepo
                 .FirstOrDefaultAsync(c => c.ContractId == existing.ContractId && c.UserId == staffUserId, cancellationToken);
             if (contract == null)
                 throw new UnauthorizedAccessException("You do not have permission to reject this addendum.");
+            if (!string.Equals(contract.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Cannot reject this addendum because the parent employment contract is no longer ACTIVE.");
 
             if (existing.Status != "PENDING_STAFF")
                 throw new InvalidOperationException("Only addendums in PENDING_STAFF status can be rejected.");

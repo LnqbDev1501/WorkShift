@@ -568,17 +568,25 @@ public class EmploymentContractRepo : IEmploymentContractRepo
         var salaryPreservedThroughDate = maxWorkedVnDate > effectiveVnDate ? maxWorkedVnDate : effectiveVnDate;
 
         var activeSalaries = await _context.StaffSalaryHistories
-            .Where(s => s.ContractId == contractId && s.Status == "ACTIVE")
+            .Where(s => s.ContractId == contractId && (s.Status == "ACTIVE" || s.Status == "SCHEDULED"))
             .ToListAsync(cancellationToken);
         foreach (var s in activeSalaries)
         {
+            var wasScheduled = string.Equals(s.Status, "SCHEDULED", StringComparison.OrdinalIgnoreCase);
             s.Status = "INACTIVE";
-            if (s.EffectiveTo == null || s.EffectiveTo > salaryPreservedThroughDate)
+            if (!wasScheduled && (s.EffectiveTo == null || s.EffectiveTo > salaryPreservedThroughDate))
             {
                 s.EffectiveTo = salaryPreservedThroughDate >= s.EffectiveFrom ? salaryPreservedThroughDate : s.EffectiveFrom;
             }
             s.Reason = (s.Reason ?? "") + $" (Contract terminated: {reason})";
         }
+
+        await CancelPendingOrScheduledAddendumsAsync(
+            contractId,
+            managerId,
+            "Automatically cancelled because the parent employment contract was terminated.",
+            now,
+            cancellationToken);
 
         _context.AuditLogs.Add(new AuditLog
         {
@@ -1667,6 +1675,13 @@ public class EmploymentContractRepo : IEmploymentContractRepo
                 sh.Status = "INACTIVE";
             }
 
+            await CancelPendingOrScheduledAddendumsAsync(
+                c.ContractId,
+                null,
+                "Automatically cancelled because the parent employment contract expired.",
+                now,
+                cancellationToken);
+
             _context.AuditLogs.Add(new AuditLog
             {
                 UserId = null,
@@ -2532,4 +2547,47 @@ public class EmploymentContractRepo : IEmploymentContractRepo
                         r.Status == Rules.WorkingTimeRuleLifecycle.Published ||
                         r.Status == Rules.WorkingTimeRuleLifecycle.Inactive)
             .ToListAsync(cancellationToken);
+
+    private async Task CancelPendingOrScheduledAddendumsAsync(
+        int contractId,
+        Guid? actorId,
+        string reason,
+        DateTime nowUtc,
+        CancellationToken cancellationToken)
+    {
+        var addendums = await _context.ContractAddendums
+            .Where(a => a.ContractId == contractId
+                     && (a.Status == "DRAFT"
+                         || a.Status == "PENDING_STAFF"
+                         || a.Status == "PENDING_MANAGER_APPROVAL"
+                         || a.Status == "SCHEDULED"))
+            .ToListAsync(cancellationToken);
+
+        foreach (var addendum in addendums)
+        {
+            var oldStatus = addendum.Status;
+            addendum.Status = "CANCELLED";
+            addendum.CancelledBy = actorId;
+            addendum.CancelledAt = nowUtc;
+            addendum.CancellationReason = reason;
+            addendum.UpdatedAt = nowUtc;
+
+            _context.AuditLogs.Add(new AuditLog
+            {
+                UserId = actorId,
+                Action = "AUTO_CANCEL_CONTRACT_ADDENDUM",
+                TableName = "contract_addendums",
+                RecordId = addendum.AddendumId.ToString(),
+                OldValue = JsonSerializer.Serialize(new { fromStatus = oldStatus }),
+                NewValue = JsonSerializer.Serialize(new
+                {
+                    fromStatus = oldStatus,
+                    toStatus = "CANCELLED",
+                    contractId,
+                    reason
+                }),
+                CreatedAt = nowUtc
+            });
+        }
+    }
 }

@@ -14,18 +14,19 @@
     var wageStatusBadgeClass = wageStatusUpper switch
     {
         "ACTIVE" => "bg-emerald-50 text-emerald-700 border-emerald-200",
-        "PUBLISHED" => "bg-blue-50 text-blue-700 border-blue-200",
-        "SCHEDULED" => "bg-amber-50 text-amber-700 border-amber-200",
-        "INACTIVE" or "EXPIRED" => "bg-slate-100 text-slate-600 border-slate-200",
+        "PUBLISH" or "PUBLISHED" => "bg-blue-50 text-blue-700 border-blue-200",
+        "DRAFT" => "bg-amber-50 text-amber-700 border-amber-200",
+        "INACTIVE" or "EXPIRED" or "CANCEL" => "bg-slate-100 text-slate-600 border-slate-200",
         _ => "bg-slate-100 text-slate-700 border-slate-200"
     };
     var wageStatusLabel = wageStatusUpper switch
     {
         "ACTIVE" => "Active",
-        "PUBLISHED" => "Published",
-        "SCHEDULED" => "Scheduled",
+        "PUBLISH" or "PUBLISHED" => "Published",
+        "DRAFT" => "Draft",
         "INACTIVE" => "Inactive",
         "EXPIRED" => "Expired",
+        "CANCEL" => "Cancelled",
         _ => string.IsNullOrWhiteSpace(Model.WageStatus) ? "Unknown" : Model.WageStatus
     };
 }
