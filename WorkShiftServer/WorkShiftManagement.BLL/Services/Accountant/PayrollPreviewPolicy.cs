@@ -9,7 +9,7 @@ public static class PayrollPreviewPolicy
     // Standard 24-hour review/response window from actual UTC send timestamp.
     public static DateTime StandardDeadline(DateTime utc) => utc.AddHours(24);
 
-    public static bool IsTimelyLinkedAdjustment(PayrollCorrectionRequest r, EmployeeRewardsPenalty a) =>
+    public static bool IsTimelyLinkedAdjustment(PayrollCorrectionRequest r, EmployeeRewardCompensation a) =>
         !a.IsDeleted
         && string.Equals(a.AdjustmentType, "PENALTY", StringComparison.OrdinalIgnoreCase)
         && a.RootCompensationId.HasValue
@@ -18,16 +18,16 @@ public static class PayrollPreviewPolicy
         && (r.Payroll == null || (a.UserId == r.Payroll.UserId && a.PayrollPeriodId == r.Payroll.PayrollPeriodId));
 
     public static bool HasPendingTimelyAdjustment(PayrollCorrectionRequest r) =>
-        r.EmployeeRewardsPenalties.Any(a => IsTimelyLinkedAdjustment(r, a)
+        r.EmployeeRewardCompensations.Any(a => IsTimelyLinkedAdjustment(r, a)
             && string.Equals(a.ApprovalStatus, "PENDING", StringComparison.OrdinalIgnoreCase));
 
-    public static EmployeeRewardsPenalty? LatestApprovedTimelyAdjustment(PayrollCorrectionRequest r) =>
-        r.EmployeeRewardsPenalties
+    public static EmployeeRewardCompensation? LatestApprovedTimelyAdjustment(PayrollCorrectionRequest r) =>
+        r.EmployeeRewardCompensations
             .Where(a => IsTimelyLinkedAdjustment(r, a)
                 && string.Equals(a.ApprovalStatus, "APPROVED", StringComparison.OrdinalIgnoreCase)
                 && a.ApprovedAt.HasValue)
             .OrderByDescending(a => a.RevisionNo)
-            .ThenByDescending(a => a.RewardPenaltyId)
+            .ThenByDescending(a => a.RewardCompensationId)
             .FirstOrDefault();
 
     public static DateTime? EffectiveCorrectDeadline(PayrollCorrectionRequest r)

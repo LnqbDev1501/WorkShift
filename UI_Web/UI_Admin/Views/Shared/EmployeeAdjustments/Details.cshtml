@@ -9,7 +9,7 @@
     var label = EmployeeAdjustmentTypes.Label(row.AdjustmentType);
     var canReview = admin && row.ApprovalStatus == "PENDING";
     var labelLower = label.ToLowerInvariant();
-    ViewData["Title"] = $"Employee {label} #{row.RewardPenaltyId}";
+    ViewData["Title"] = $"Employee {label} #{row.RewardCompensationId}";
 }
 <div class="flex flex-col w-full gap-unit-4 px-7 py-6 mx-auto" style="max-width: 1496px;">
     <div class="flex items-center justify-between gap-3">
@@ -31,7 +31,7 @@
                 }
                 else
                 {
-                    <span>@label #@row.RewardPenaltyId · @row.BranchName</span>
+                    <span>@label #@row.RewardCompensationId · @row.BranchName</span>
                 }
             </p>
         </div>
@@ -48,7 +48,7 @@
     {
         <partial name="_ListMetrics" model='@(new ListMetricViewModel[] {
             new(row.IsAdjustment ? "Proposed New Amount" : "Original Amount", D.Money(row.Amount), $"Revision #{row.RevisionNo}", "gavel", "#f59e0b"),
-            new("Effective Amount", D.Money(row.EffectiveAmount), $"Root #{(row.RootCompensationId ?? row.RewardPenaltyId)} · Orig: {D.Money(row.OriginalAmount)}", "payments", "#10b981"),
+            new("Effective Amount", D.Money(row.EffectiveAmount), $"Root #{(row.RootCompensationId ?? row.RewardCompensationId)} · Orig: {D.Money(row.OriginalAmount)}", "payments", "#10b981"),
             new("Applicable date", row.AdjustmentDate.HasValue ? D.Date(row.AdjustmentDate) : D.Date(row.PeriodStart), row.PeriodCode != "N/A" ? row.PeriodCode : "Current week", "event", "#0891b2"),
             new("Period status", string.IsNullOrWhiteSpace(row.PeriodStatus) ? "—" : row.PeriodStatus, D.Date(row.PeriodStart) + " → " + D.Date(row.PeriodEnd), "date_range", "#4f46e5")
         })' />
@@ -107,7 +107,7 @@
                     <tbody>
                         @foreach (var rev in row.Revisions)
                         {
-                            <tr class="border-b border-surface-container-low @(rev.RewardPenaltyId == row.RewardPenaltyId ? "bg-indigo-50/40" : "")">
+                            <tr class="border-b border-surface-container-low @(rev.RewardCompensationId == row.RewardCompensationId ? "bg-indigo-50/40" : "")">
                                 <td class="px-4 py-2.5 font-semibold">
                                     Rev #@rev.RevisionNo
                                     @if (rev.IsEffective)
@@ -128,7 +128,7 @@
                                     <div>@D.Time(rev.ReviewedAt)</div>
                                 </td>
                                 <td class="px-4 py-2.5 text-right">
-                                    <a asp-action="Details" asp-route-id="@rev.RewardPenaltyId" class="text-indigo-700 hover:underline font-medium">View #@rev.RewardPenaltyId</a>
+                                    <a asp-action="Details" asp-route-id="@rev.RewardCompensationId" class="text-indigo-700 hover:underline font-medium">View #@rev.RewardCompensationId</a>
                                 </td>
                             </tr>
                         }
@@ -182,13 +182,13 @@
                 <div class="flex items-center gap-3">
                     @if (row.CanApprove)
                     {
-                        <button type="submit" asp-action="Approve" asp-route-id="@row.RewardPenaltyId" onclick="return handleApprove()" class="btn btn-primary cursor-pointer inline-flex items-center gap-2">
+                        <button type="submit" asp-action="Approve" asp-route-id="@row.RewardCompensationId" onclick="return handleApprove()" class="btn btn-primary cursor-pointer inline-flex items-center gap-2">
                             <span>Approve @labelLower</span>
                         </button>
                     }
                     @if (row.CanReject)
                     {
-                        <button type="submit" asp-action="Reject" asp-route-id="@row.RewardPenaltyId" onclick="return validateReject()" class="btn btn-secondary text-red-700 cursor-pointer inline-flex items-center gap-2">
+                        <button type="submit" asp-action="Reject" asp-route-id="@row.RewardCompensationId" onclick="return validateReject()" class="btn btn-secondary text-red-700 cursor-pointer inline-flex items-center gap-2">
                             <span>Reject @labelLower</span>
                         </button>
                     }
@@ -202,7 +202,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                     <h2 class="text-title-lg font-semibold">Request Adjustment</h2>
-                    <p class="text-sm text-secondary">Propose a new compensation amount without modifying original amount #@row.RewardPenaltyId. Admin approval is required before the new amount takes effect.</p>
+                    <p class="text-sm text-secondary">Propose a new compensation amount without modifying original amount #@row.RewardCompensationId. Admin approval is required before the new amount takes effect.</p>
                 </div>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-4 text-sm">
@@ -211,7 +211,7 @@
                 <div><div class="text-xs text-secondary">Applicable Date</div><div class="font-semibold">@(row.AdjustmentDate.HasValue ? D.Date(row.AdjustmentDate) : "—")</div></div>
                 <div><div class="text-xs text-secondary">Current Approved Amount</div><div class="font-bold text-red-600">@D.Money(row.EffectiveAmount)</div></div>
             </div>
-            <form method="post" asp-action="RequestAdjustment" asp-route-id="@row.RewardPenaltyId" id="request-adjustment-form" class="flex flex-col gap-unit-4">
+            <form method="post" asp-action="RequestAdjustment" asp-route-id="@row.RewardCompensationId" id="request-adjustment-form" class="flex flex-col gap-unit-4">
                 @Html.AntiForgeryToken()
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-unit-4">
                     <div>
@@ -253,7 +253,7 @@
             <h2 class="text-title-lg font-semibold">Manage pending item</h2>
             <p class="text-secondary">Only a pending @label.ToLowerInvariant() in your branch can be changed before Admin decides.</p>
             <div class="flex flex-wrap gap-3">
-                <a asp-action="Edit" asp-route-id="@row.RewardPenaltyId" class="btn btn-secondary">Edit</a>
+                <a asp-action="Edit" asp-route-id="@row.RewardCompensationId" class="btn btn-secondary">Edit</a>
                 <button type="button" id="open-delete-modal-btn" class="btn btn-secondary text-red-700 cursor-pointer">Delete</button>
             </div>
         </section>
@@ -268,7 +268,7 @@
                     <div class="flex-1 min-w-0">
                         <h2 class="font-title-lg text-title-lg text-on-surface" id="delete-modal-title">Delete @label</h2>
                         <p class="font-body-sm text-body-sm text-secondary mt-1">
-                            Are you sure you want to delete <strong class="text-on-surface break-words break-all">@(string.IsNullOrWhiteSpace(row.AdjustmentName) ? $"{label} #{row.RewardPenaltyId}" : row.AdjustmentName)</strong>?
+                            Are you sure you want to delete <strong class="text-on-surface break-words break-all">@(string.IsNullOrWhiteSpace(row.AdjustmentName) ? $"{label} #{row.RewardCompensationId}" : row.AdjustmentName)</strong>?
                         </p>
                     </div>
                     <button class="text-secondary hover:text-on-surface p-1 rounded-lg hover:bg-surface-container transition-colors cursor-pointer" id="close-delete-modal-btn" type="button" aria-label="Close">
@@ -279,7 +279,7 @@
                     <p>Deleting this @labelLower will permanently remove it from the system.</p>
                     <p>This action cannot be undone.</p>
                 </div>
-                <form method="post" asp-action="Delete" asp-route-id="@row.RewardPenaltyId" id="delete-form" class="flex items-center justify-end gap-unit-3 pt-unit-2">
+                <form method="post" asp-action="Delete" asp-route-id="@row.RewardCompensationId" id="delete-form" class="flex items-center justify-end gap-unit-3 pt-unit-2">
                     @Html.AntiForgeryToken()
                     <button class="h-[40px] px-unit-4 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface font-body-md-medium text-body-md-medium transition-colors cursor-pointer" id="cancel-delete-modal-btn" type="button">Cancel</button>
                     <button class="h-[40px] px-unit-4 rounded-xl bg-error hover:bg-error-container hover:text-on-error-container text-white font-body-md-medium text-body-md-medium transition-colors shadow-sm cursor-pointer" id="confirm-delete-btn" type="submit">Delete @label</button>

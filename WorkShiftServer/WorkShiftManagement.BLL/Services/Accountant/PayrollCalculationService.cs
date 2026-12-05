@@ -83,12 +83,12 @@ public sealed class PayrollCalculationService(
             result.Sources.Add(new() { Type = "SALARY", SourceId = salary.SalaryHistoryId, Description = salary.Reason ?? "Hourly salary rate",
                 Rate = salary.HourlyRate, Status = salary.Status, EffectiveFrom = salary.EffectiveFrom, EffectiveTo = salary.EffectiveTo });
         var effectivePenaltyIds = PayrollCalculationPolicy.ResolveAdjustments(input, userId)
-            .EffectivePenalties.Select(p => p.RewardPenaltyId).ToHashSet();
-        foreach (var adjustment in input.Adjustments.Where(a => a.UserId == userId && !a.IsDeleted).OrderBy(a => a.CreatedAt).ThenBy(a => a.RewardPenaltyId))
-            result.Sources.Add(new() { Type = adjustment.AdjustmentType, SourceId = adjustment.RewardPenaltyId,
+            .EffectivePenalties.Select(p => p.RewardCompensationId).ToHashSet();
+        foreach (var adjustment in input.Adjustments.Where(a => a.UserId == userId && !a.IsDeleted).OrderBy(a => a.CreatedAt).ThenBy(a => a.RewardCompensationId))
+            result.Sources.Add(new() { Type = adjustment.AdjustmentType, SourceId = adjustment.RewardCompensationId,
                 Description = adjustment.AdjustmentName + " · " + adjustment.Reason, Amount = adjustment.Amount, Status = adjustment.ApprovalStatus ?? "",
                 RootCompensationId = adjustment.RootCompensationId, RevisionNo = adjustment.RevisionNo,
-                IsEffective = adjustment.AdjustmentType == "PENALTY" ? effectivePenaltyIds.Contains(adjustment.RewardPenaltyId) : (adjustment.ApprovalStatus == "APPROVED") });
+                IsEffective = adjustment.AdjustmentType == "PENALTY" ? effectivePenaltyIds.Contains(adjustment.RewardCompensationId) : (adjustment.ApprovalStatus == "APPROVED") });
         foreach (var carry in input.CarryForwards.Where(c => c.UserId == userId).OrderBy(c => c.CreatedAt).ThenBy(c => c.CarryForwardId))
             result.Sources.Add(new() { Type = "CARRY_FORWARD", SourceId = carry.CarryForwardId, Description = carry.Reason ?? "Carry Forward",
                 Amount = carry.OriginalAmount, RemainingAmount = carry.RemainingAmount, Status = carry.Status });
@@ -222,7 +222,7 @@ public sealed class PayrollCalculationService(
             WorkFrom = d.WorkFrom, WorkTo = d.WorkTo, Quantity = d.Quantity, Rate = d.Rate, Multiplier = d.Multiplier,
             Amount = d.Amount, AppliedAmount = d.AppliedAmount, SalaryHistoryId = d.SalaryHistoryId,
             PublicHolidayId = d.PublicHolidayId, HolidayPayRuleId = d.HolidayPayRuleId,
-            RewardPenaltyId = d.RewardPenaltyId, AttendancePenaltyId = null,
+            RewardCompensationId = d.RewardCompensationId, AttendancePenaltyId = null,
             CarryForwardId = d.CarryForwardId, DisplayOrder = d.DisplayOrder, Note = d.Note
         }).ToList();
 }

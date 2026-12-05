@@ -41,7 +41,7 @@ public sealed class ManagerEmployeePenaltiesController(EmployeeAdjustmentApiServ
         {
             var created = await Api.RequestAdjustmentAsync(id, request, ct);
             TempData["EmployeeAdjustmentSuccess"] = $"Compensation adjustment (Revision #{created.RevisionNo}) sent to Admin for approval.";
-            return RedirectToAction(nameof(Details), new { id = created.RewardPenaltyId });
+            return RedirectToAction(nameof(Details), new { id = created.RewardCompensationId });
         }
         catch (EmployeeAdjustmentApiException ex) when (ex.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
         {

@@ -239,8 +239,8 @@
                         {
                             <tr>
                                 <td class="py-3.5 px-6 font-semibold text-slate-900">Root #@diff.RootCompensationId · @diff.AdjustmentName</td>
-                                <td class="py-3.5 px-6">Rev @(diff.OldRevisionNo?.ToString() ?? "—") (#@(diff.OldRewardPenaltyId?.ToString() ?? "—")) · @D.Money(diff.OldAmount)</td>
-                                <td class="py-3.5 px-6 font-semibold text-indigo-900">Rev @(diff.NewRevisionNo?.ToString() ?? "—") (#@(diff.NewRewardPenaltyId?.ToString() ?? "—")) · @D.Money(diff.NewAmount)</td>
+                                <td class="py-3.5 px-6">Rev @(diff.OldRevisionNo?.ToString() ?? "—") (#@(diff.OldRewardCompensationId?.ToString() ?? "—")) · @D.Money(diff.OldAmount)</td>
+                                <td class="py-3.5 px-6 font-semibold text-indigo-900">Rev @(diff.NewRevisionNo?.ToString() ?? "—") (#@(diff.NewRewardCompensationId?.ToString() ?? "—")) · @D.Money(diff.NewAmount)</td>
                                 <td class="py-3.5 px-6 text-right font-mono font-bold">@D.Money(diff.AmountDifference)</td>
                                 <td class="py-3.5 px-6 text-right font-mono">@D.Money(diff.DeferredDifference)</td>
                             </tr>

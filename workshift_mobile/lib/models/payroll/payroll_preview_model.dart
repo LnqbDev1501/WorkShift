@@ -281,7 +281,8 @@ class PayrollCalculationDetailItem {
   final int? salaryHistoryId;
   final int? publicHolidayId;
   final int? holidayPayRuleId;
-  final int? rewardPenaltyId;
+  final int? rewardCompensationId;
+  int? get rewardPenaltyId => rewardCompensationId;
   final int? carryForwardId;
   final int displayOrder;
   final String? note;
@@ -301,7 +302,7 @@ class PayrollCalculationDetailItem {
     this.salaryHistoryId,
     this.publicHolidayId,
     this.holidayPayRuleId,
-    this.rewardPenaltyId,
+    this.rewardCompensationId,
     this.carryForwardId,
     this.displayOrder = 0,
     this.note,
@@ -348,7 +349,8 @@ class PayrollCalculationDetailItem {
       salaryHistoryId: (json['salaryHistoryId'] as num?)?.toInt(),
       publicHolidayId: (json['publicHolidayId'] as num?)?.toInt(),
       holidayPayRuleId: (json['holidayPayRuleId'] as num?)?.toInt(),
-      rewardPenaltyId: (json['rewardPenaltyId'] as num?)?.toInt(),
+      rewardCompensationId: (json['rewardCompensationId'] as num?)?.toInt() ??
+          (json['rewardPenaltyId'] as num?)?.toInt(),
       carryForwardId: (json['carryForwardId'] as num?)?.toInt(),
       displayOrder: (json['displayOrder'] as num?)?.toInt() ?? 0,
       note: json['note']?.toString(),
@@ -574,14 +576,15 @@ class PayrollCalculationItem {
 
 /// Pending adjustments
 class PendingPayrollAdjustmentItem {
-  final int rewardPenaltyId;
+  final int rewardCompensationId;
+  int get rewardPenaltyId => rewardCompensationId;
   final String type;
   final String name;
   final double amount;
   final String status;
 
   PendingPayrollAdjustmentItem({
-    required this.rewardPenaltyId,
+    required this.rewardCompensationId,
     required this.type,
     required this.name,
     required this.amount,
@@ -590,7 +593,9 @@ class PendingPayrollAdjustmentItem {
 
   factory PendingPayrollAdjustmentItem.fromJson(Map<String, dynamic> json) {
     return PendingPayrollAdjustmentItem(
-      rewardPenaltyId: json['rewardPenaltyId'] as int? ?? 0,
+      rewardCompensationId: (json['rewardCompensationId'] as num?)?.toInt() ??
+          (json['rewardPenaltyId'] as num?)?.toInt() ??
+          0,
       type: json['type']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
       amount: (json['amount'] as num?)?.toDouble() ?? 0.0,

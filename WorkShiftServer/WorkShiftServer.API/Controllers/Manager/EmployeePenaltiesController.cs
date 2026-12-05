@@ -4,6 +4,7 @@ using WorkShiftManagement.BLL.DTOs.Manager.EmployeeAdjustments;
 using WorkShiftManagement.BLL.Interfaces.Manager;
 namespace WorkShiftServer.API.Controllers.Manager;
 
+[Route("api/employee-compensations")]
 [Route("api/employee-penalties")]
 public sealed class EmployeePenaltiesController(IEmployeeAdjustmentService service, ILogger<EmployeePenaltiesController> logger)
     : EmployeeAdjustmentControllerBase(service, logger)
@@ -21,6 +22,6 @@ public sealed class EmployeePenaltiesController(IEmployeeAdjustmentService servi
         => Execute(async actor =>
         {
             var result = await AdjustmentService.RequestAdjustmentAsync(actor, id, request, ct);
-            return CreatedAtAction(nameof(Detail), new { id = result.RewardPenaltyId }, result);
+            return CreatedAtAction(nameof(Detail), new { id = result.RewardCompensationId }, result);
         });
 }

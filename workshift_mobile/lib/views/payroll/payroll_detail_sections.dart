@@ -239,7 +239,7 @@ class PayrollDetailSections {
           return _LineTile(
             title: r.description.isNotEmpty ? r.description : 'Employee Reward',
             subtitleParts: [
-              if (r.rewardPenaltyId != null) 'Ref #${r.rewardPenaltyId}',
+              if (r.rewardCompensationId != null) 'Ref #${r.rewardCompensationId}',
               if (r.note != null && r.note!.isNotEmpty) 'Reason: ${r.note!}',
             ],
             badgeText: '+ EARNING',
@@ -287,11 +287,11 @@ class PayrollDetailSections {
                               color: AppColors.textPrimary,
                             ),
                           ),
-                          if (c.rewardPenaltyId != null)
+                          if (c.rewardCompensationId != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 2),
                               child: Text(
-                                'Source #${c.rewardPenaltyId}',
+                                'Source #${c.rewardCompensationId}',
                                 style: const TextStyle(
                                   fontSize: 11.5,
                                   color: AppColors.textMuted,

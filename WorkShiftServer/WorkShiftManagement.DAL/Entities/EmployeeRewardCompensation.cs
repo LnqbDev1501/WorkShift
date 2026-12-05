@@ -3,9 +3,9 @@ using System.Collections.Generic;
 
 namespace WorkShiftManagement.DAL.Entities;
 
-public partial class EmployeeRewardsPenalty
+public partial class EmployeeRewardCompensation
 {
-    public int RewardPenaltyId { get; set; }
+    public int RewardCompensationId { get; set; }
 
     public Guid UserId { get; set; }
 
@@ -59,7 +59,7 @@ public partial class EmployeeRewardsPenalty
 
     public virtual User? DeletedByNavigation { get; set; }
 
-    public virtual ICollection<EmployeeRewardsPenalty> InverseRootCompensation { get; set; } = new List<EmployeeRewardsPenalty>();
+    public virtual ICollection<EmployeeRewardCompensation> InverseRootCompensation { get; set; } = new List<EmployeeRewardCompensation>();
 
     public virtual Payroll? Payroll { get; set; }
 
@@ -71,7 +71,7 @@ public partial class EmployeeRewardsPenalty
 
     public virtual User? RejectedByNavigation { get; set; }
 
-    public virtual EmployeeRewardsPenalty? RootCompensation { get; set; }
+    public virtual EmployeeRewardCompensation? RootCompensation { get; set; }
 
     public virtual User User { get; set; } = null!;
 }

@@ -69,15 +69,15 @@ public partial class User
 
     public virtual ICollection<EmployeeRequest> EmployeeRequestUsers { get; set; } = new List<EmployeeRequest>();
 
-    public virtual ICollection<EmployeeRewardsPenalty> EmployeeRewardsPenaltyApprovedByNavigations { get; set; } = new List<EmployeeRewardsPenalty>();
+    public virtual ICollection<EmployeeRewardCompensation> EmployeeRewardCompensationApprovedByNavigations { get; set; } = new List<EmployeeRewardCompensation>();
 
-    public virtual ICollection<EmployeeRewardsPenalty> EmployeeRewardsPenaltyCreatedByNavigations { get; set; } = new List<EmployeeRewardsPenalty>();
+    public virtual ICollection<EmployeeRewardCompensation> EmployeeRewardCompensationCreatedByNavigations { get; set; } = new List<EmployeeRewardCompensation>();
 
-    public virtual ICollection<EmployeeRewardsPenalty> EmployeeRewardsPenaltyDeletedByNavigations { get; set; } = new List<EmployeeRewardsPenalty>();
+    public virtual ICollection<EmployeeRewardCompensation> EmployeeRewardCompensationDeletedByNavigations { get; set; } = new List<EmployeeRewardCompensation>();
 
-    public virtual ICollection<EmployeeRewardsPenalty> EmployeeRewardsPenaltyRejectedByNavigations { get; set; } = new List<EmployeeRewardsPenalty>();
+    public virtual ICollection<EmployeeRewardCompensation> EmployeeRewardCompensationRejectedByNavigations { get; set; } = new List<EmployeeRewardCompensation>();
 
-    public virtual ICollection<EmployeeRewardsPenalty> EmployeeRewardsPenaltyUsers { get; set; } = new List<EmployeeRewardsPenalty>();
+    public virtual ICollection<EmployeeRewardCompensation> EmployeeRewardCompensationUsers { get; set; } = new List<EmployeeRewardCompensation>();
 
     public virtual EmployeeType? EmployeeType { get; set; }
 

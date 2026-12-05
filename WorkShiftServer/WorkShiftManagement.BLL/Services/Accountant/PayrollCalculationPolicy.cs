@@ -41,8 +41,8 @@ public static class PayrollCalculationPolicy
     public static decimal WeeklyDeductionCap(decimal workPay) => Money(workPay) * WeeklyDeductionCapRate;
 
     public sealed record ResolvedAdjustments(
-        IReadOnlyList<EmployeeRewardsPenalty> Rewards,
-        IReadOnlyList<EmployeeRewardsPenalty> EffectivePenalties);
+        IReadOnlyList<EmployeeRewardCompensation> Rewards,
+        IReadOnlyList<EmployeeRewardCompensation> EffectivePenalties);
 
     public static ResolvedAdjustments ResolveAdjustments(PayrollCalculationInputs input, Guid user)
     {
@@ -70,7 +70,7 @@ public static class PayrollCalculationPolicy
         var rewards = rawRewards
             .Where(r => r.ApprovalStatus == "APPROVED")
             .OrderBy(r => r.CreatedAt)
-            .ThenBy(r => r.RewardPenaltyId)
+            .ThenBy(r => r.RewardCompensationId)
             .ToList();
 
         var penalties = userAdjustments
@@ -78,25 +78,25 @@ public static class PayrollCalculationPolicy
             .ToList();
 
         if (penalties.Any(p =>
-            p.RootCompensationId == p.RewardPenaltyId
+            p.RootCompensationId == p.RewardCompensationId
             || (!p.RootCompensationId.HasValue && p.RevisionNo != 1)
             || (p.RootCompensationId.HasValue && p.RevisionNo <= 1)))
         {
             throw new InvalidOperationException("Compensation revision metadata is inconsistent.");
         }
 
-        var selectedPenalties = new List<(EmployeeRewardsPenalty Root, EmployeeRewardsPenalty Effective)>();
-        foreach (var group in penalties.GroupBy(p => p.RootCompensationId ?? p.RewardPenaltyId))
+        var selectedPenalties = new List<(EmployeeRewardCompensation Root, EmployeeRewardCompensation Effective)>();
+        foreach (var group in penalties.GroupBy(p => p.RootCompensationId ?? p.RewardCompensationId))
         {
             var members = group.ToList();
             if (members.Select(m => m.RevisionNo).Distinct().Count() != members.Count)
                 throw new InvalidOperationException($"Duplicate revision numbers detected for compensation #{group.Key}.");
 
-            var root = members.SingleOrDefault(m => !m.RootCompensationId.HasValue && m.RewardPenaltyId == group.Key)
+            var root = members.SingleOrDefault(m => !m.RootCompensationId.HasValue && m.RewardCompensationId == group.Key)
                 ?? throw new InvalidOperationException($"Orphaned compensation revision detected for missing root #{group.Key}.");
 
             if (members.Any(m => m.UserId != root.UserId || m.PayrollPeriodId != root.PayrollPeriodId))
-                throw new InvalidOperationException($"Compensation revision family #{root.RewardPenaltyId} has mismatched employee or payroll period.");
+                throw new InvalidOperationException($"Compensation revision family #{root.RewardCompensationId} has mismatched employee or payroll period.");
 
             var approvedMembers = members
                 .Where(m => m.ApprovalStatus == "APPROVED")
@@ -106,12 +106,12 @@ public static class PayrollCalculationPolicy
                 continue;
 
             if (root.ApprovalStatus != "APPROVED")
-                throw new InvalidOperationException($"Compensation #{root.RewardPenaltyId} has an approved revision while root is not APPROVED.");
+                throw new InvalidOperationException($"Compensation #{root.RewardCompensationId} has an approved revision while root is not APPROVED.");
 
             // Effective compensation is strictly the highest APPROVED RevisionNo; FIFO order remains anchored to Root.
             var effective = approvedMembers
                 .OrderByDescending(m => m.RevisionNo)
-                .ThenByDescending(m => m.RewardPenaltyId)
+                .ThenByDescending(m => m.RewardCompensationId)
                 .First();
 
             selectedPenalties.Add((root, effective));
@@ -119,7 +119,7 @@ public static class PayrollCalculationPolicy
 
         var orderedEffectivePenalties = selectedPenalties
             .OrderBy(x => x.Root.CreatedAt)
-            .ThenBy(x => x.Root.RewardPenaltyId)
+            .ThenBy(x => x.Root.RewardCompensationId)
             .Select(x => x.Effective)
             .ToList();
 
@@ -241,7 +241,7 @@ public static class PayrollCalculationPolicy
         foreach (var reward in resolvedAdjustments.Rewards)
             payroll.PayrollDetails.Add(new PayrollDetail
             {
-                Type = "REWARD", RewardPenaltyId = reward.RewardPenaltyId, ItemCode = $"REWARD-{reward.RewardPenaltyId}",
+                Type = "REWARD", RewardCompensationId = reward.RewardCompensationId, ItemCode = $"REWARD-{reward.RewardCompensationId}",
                 Description = reward.AdjustmentName, Note = reward.Reason, Amount = Money(reward.Amount),
                 Multiplier = 1, CreatedAt = now
             });
@@ -276,8 +276,8 @@ public static class PayrollCalculationPolicy
         }
         // Deterministic order within NEW deductions: Manager penalties (FIFO by root CreatedAt), then attendance penalties.
         foreach (var penalty in resolvedAdjustments.EffectivePenalties)
-            Deduct(new PayrollDetail { Type = "PENALTY", RewardPenaltyId = penalty.RewardPenaltyId,
-                ItemCode = $"PENALTY-{penalty.RewardPenaltyId}", Description = penalty.AdjustmentName,
+            Deduct(new PayrollDetail { Type = "PENALTY", RewardCompensationId = penalty.RewardCompensationId,
+                ItemCode = $"PENALTY-{penalty.RewardCompensationId}", Description = penalty.AdjustmentName,
                 Note = penalty.Reason, Amount = penalty.Amount });
         payroll.TotalPenalty = Money(payroll.PayrollDetails.Where(d => d.Type == "PENALTY").Sum(d => d.Amount));
         payroll.AttendanceDeduction = Money(payroll.PayrollDetails.Where(d => d.Type == "ATTENDANCE_DEDUCTION").Sum(d => d.Amount));

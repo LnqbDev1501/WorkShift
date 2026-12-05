@@ -312,7 +312,7 @@ namespace WorkShiftManagement.BLL.Services.Admin
                                 Rate = detail.Rate,
                                 Amount = detail.Amount,
                                 AppliedAmount = detail.AppliedAmount, SalaryHistoryId = detail.SalaryHistoryId,
-                                RewardPenaltyId = detail.RewardPenaltyId, AttendancePenaltyId = null,
+                                RewardCompensationId = detail.RewardCompensationId, AttendancePenaltyId = null,
                                 CarryForwardId = detail.CarryForwardId, PublicHolidayId = detail.PublicHolidayId,
                                 HolidayPayRuleId = detail.HolidayPayRuleId,
                                 DisplayOrder = detail.DisplayOrder,
@@ -377,7 +377,7 @@ namespace WorkShiftManagement.BLL.Services.Admin
                     || x.Type is "WORK" or "REWARD" && x.AppliedAmount != null
                     || x.Type is "PENALTY" or "ATTENDANCE_DEDUCTION" or "CARRY_FORWARD_DEDUCTION" && x.AppliedAmount == null
                     || x.Type is not ("WORK" or "REWARD" or "PENALTY" or "ATTENDANCE_DEDUCTION" or "CARRY_FORWARD_DEDUCTION"))
-                || d.Where(x => x.Type == "PENALTY" && x.RewardPenaltyId.HasValue).GroupBy(x => x.RewardPenaltyId).Any(g => g.Count() > 1)
+                || d.Where(x => x.Type == "PENALTY" && x.RewardCompensationId.HasValue).GroupBy(x => x.RewardCompensationId).Any(g => g.Count() > 1)
                 || d.Where(x => x.Type == "CARRY_FORWARD_DEDUCTION" && x.CarryForwardId.HasValue).GroupBy(x => x.CarryForwardId).Any(g => g.Count() > 1)
                 || after.WorkPay < 0 || after.TotalReward < 0 || after.TotalPenalty < 0 || after.AttendanceDeduction < 0
                 || after.CarryForwardDeduction < 0 || after.DeferredDeductionAmount < 0 || after.GrossSalary < 0 || after.TotalDeduction < 0
@@ -417,7 +417,7 @@ namespace WorkShiftManagement.BLL.Services.Admin
                 d.SalaryHistoryId,
                 d.PublicHolidayId,
                 d.HolidayPayRuleId,
-                d.RewardPenaltyId,
+                d.RewardCompensationId,
                 d.CarryForwardId
             });
             return !before.PayrollDetails.Select(Signature).OrderBy(s => s, StringComparer.Ordinal)

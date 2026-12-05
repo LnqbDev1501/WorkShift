@@ -13,22 +13,22 @@ public interface IEmployeeAdjustmentRepo
     Task<PayrollPeriod?> PeriodAsync(int id, int? branchId, CancellationToken ct);
     Task<PayrollPeriod?> FindPeriodByDateAsync(int branchId, DateOnly date, CancellationToken ct);
     Task<List<PayrollPeriod>> PeriodsAsync(int branchId, IReadOnlyCollection<string> statuses, CancellationToken ct);
-    Task<EmployeeRewardsPenalty?> FindAsync(int id, string type, int? branchId, bool tracking, CancellationToken ct);
-    Task<List<EmployeeRewardsPenalty>> GetCompensationFamilyAsync(int rootId, int? branchId, bool tracking, CancellationToken ct);
-    async Task<List<EmployeeRewardsPenalty>> GetCompensationFamiliesAsync(IReadOnlyCollection<int> rootIds, int? branchId, CancellationToken ct)
+    Task<EmployeeRewardCompensation?> FindAsync(int id, string type, int? branchId, bool tracking, CancellationToken ct);
+    Task<List<EmployeeRewardCompensation>> GetCompensationFamilyAsync(int rootId, int? branchId, bool tracking, CancellationToken ct);
+    async Task<List<EmployeeRewardCompensation>> GetCompensationFamiliesAsync(IReadOnlyCollection<int> rootIds, int? branchId, CancellationToken ct)
     {
-        var list = new List<EmployeeRewardsPenalty>();
+        var list = new List<EmployeeRewardCompensation>();
         foreach (var rootId in rootIds.Where(id => id > 0).Distinct())
             list.AddRange(await GetCompensationFamilyAsync(rootId, branchId, false, ct));
         return list;
     }
     Task<PayrollCorrectionRequest?> FindCorrectionRequestAsync(int correctionRequestId, CancellationToken ct);
     Task<List<PayrollCorrectionRequest>> GetOpenCorrectionRequestsAsync(Guid userId, int payrollPeriodId, DateTime nowUtc, CancellationToken ct);
-    Task<(List<EmployeeRewardsPenalty> Items, int Count)> ListAsync(string type, EmployeeAdjustmentFilter filter, CancellationToken ct);
+    Task<(List<EmployeeRewardCompensation> Items, int Count)> ListAsync(string type, EmployeeAdjustmentFilter filter, CancellationToken ct);
     Task<bool> HasPayrollSourceAsync(int id, CancellationToken ct);
     Task<IDbContextTransaction> BeginChangeAsync(CancellationToken ct);
     Task LockScopeAsync(int? periodId, int? correctionRequestId, Guid? userId, IReadOnlyCollection<int> compensationIds, CancellationToken ct);
-    void Add(EmployeeRewardsPenalty item);
-    void Audit(Guid actor, string action, EmployeeRewardsPenalty item, string? oldValue);
+    void Add(EmployeeRewardCompensation item);
+    void Audit(Guid actor, string action, EmployeeRewardCompensation item, string? oldValue);
     Task SaveAsync(CancellationToken ct);
 }

@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 namespace WorkShiftManagement.BLL.DTOs.Manager.EmployeeAdjustments;
 
 public sealed class EmployeeAdjustmentQuery
@@ -36,7 +36,10 @@ public sealed class RequestCompensationAdjustmentRequest
 }
 public sealed class CompensationRevisionItemResponse
 {
-    public int RewardPenaltyId { get; set; }
+    public int RewardCompensationId { get; set; }
+    /// <summary>Deprecated JSON alias kept for clients still reading the pre-rename field. Read-only; prefer the Compensation-named property.</summary>
+    [System.Obsolete("Use the RewardCompensation-named property.")]
+    public int RewardPenaltyId => RewardCompensationId;
     public int? RootCompensationId { get; set; }
     public int RevisionNo { get; set; }
     public decimal Amount { get; set; }
@@ -80,7 +83,10 @@ public sealed class CompensationRevisionHistoryResponse
 }
 public sealed class EmployeeAdjustmentResponse
 {
-    public int RewardPenaltyId { get; set; }
+    public int RewardCompensationId { get; set; }
+    /// <summary>Deprecated JSON alias kept for clients still reading the pre-rename field. Read-only; prefer the Compensation-named property.</summary>
+    [System.Obsolete("Use the RewardCompensation-named property.")]
+    public int RewardPenaltyId => RewardCompensationId;
     public string AdjustmentType { get; set; } = "";
     public int? RootCompensationId { get; set; }
     public int RevisionNo { get; set; } = 1;

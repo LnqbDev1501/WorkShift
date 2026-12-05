@@ -186,7 +186,7 @@ public sealed class PayrollSettlementService(IPayrollSettlementRepo repo, IPayro
             SourceDetailType = c.SourcePayrollDetail.Type,
             SourceDetailDescription = c.SourcePayrollDetail.Description,
             SourceDetailNote = c.SourcePayrollDetail.Note,
-            PenaltyId = c.SourcePayrollDetail.RewardPenaltyId,
+            PenaltyId = c.SourcePayrollDetail.RewardCompensationId,
             SourceDeductionAmount = c.SourcePayrollDetail.Amount,
             SourceAppliedAmount = c.SourcePayrollDetail.AppliedAmount ?? 0,
             OriginalAmount = c.OriginalAmount,

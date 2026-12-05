@@ -325,13 +325,13 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
             foreach (var diff in compDiffs)
             {
                 if (inputs.Adjustments.Any(a => !a.IsDeleted && a.UserId == p.UserId && a.AdjustmentType == "PENALTY"
-                    && (a.RootCompensationId ?? a.RewardPenaltyId) == diff.RootCompensationId
+                    && (a.RootCompensationId ?? a.RewardCompensationId) == diff.RootCompensationId
                     && string.Equals(a.ApprovalStatus, "PENDING", StringComparison.OrdinalIgnoreCase)))
                     throw new InvalidOperationException($"Compensation #{diff.RootCompensationId} has a PENDING adjustment awaiting Admin approval.");
 
-                if (diff.NewRewardPenaltyId is { } newId)
+                if (diff.NewRewardCompensationId is { } newId)
                 {
-                    var chosen = inputs.Adjustments.FirstOrDefault(a => a.RewardPenaltyId == newId);
+                    var chosen = inputs.Adjustments.FirstOrDefault(a => a.RewardCompensationId == newId);
                     if (chosen != null && (!string.Equals(chosen.ApprovalStatus, "APPROVED", StringComparison.OrdinalIgnoreCase)
                         || (chosen.PayrollCorrectionRequestId.HasValue && chosen.PayrollCorrectionRequestId.Value != r.CorrectionRequestId)))
                         throw new InvalidOperationException("Compensation adjustment does not match an APPROVED revision linked to this Correction Request.");
@@ -695,7 +695,7 @@ public sealed partial class PayrollFeedbackService(IPayrollFeedbackRepo repo, IP
         var u = await Actor(actor, ct, "ACCOUNTANT", "STAFF"); var d = await Data(u, await repo.PeriodForReviewAsync(id, ct), ct); var f = Review(d, id, u);
         var pending = (await calculation.GetInputsAsync(d.Period, ct)).Adjustments
             .Where(a => a.UserId == f.EmployeeId && !a.IsDeleted && a.ApprovalStatus == "PENDING")
-            .Select(a => new PendingPayrollAdjustment { RewardPenaltyId = a.RewardPenaltyId, Type = a.AdjustmentType, Name = a.AdjustmentName, Amount = a.Amount }).ToList();
+            .Select(a => new PendingPayrollAdjustment { RewardCompensationId = a.RewardCompensationId, Type = a.AdjustmentType, Name = a.AdjustmentName, Amount = a.Amount }).ToList();
         return new() { Feedback = Map(d, f, u), OriginalPayroll = PayrollCalculationService.Map(f.Payroll), PendingSourceAdjustments = pending };
     }
     public async Task<List<PayrollIssueResponse>> IssuesAsync(Guid actor, int periodId, CancellationToken ct)

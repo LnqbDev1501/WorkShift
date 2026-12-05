@@ -89,7 +89,7 @@ public partial class Payroll
 
     public virtual User? CalculatedByNavigation { get; set; }
 
-    public virtual ICollection<EmployeeRewardsPenalty> EmployeeRewardsPenalties { get; set; } = new List<EmployeeRewardsPenalty>();
+    public virtual ICollection<EmployeeRewardCompensation> EmployeeRewardCompensations { get; set; } = new List<EmployeeRewardCompensation>();
 
     public virtual Payroll? InversePreviousPayroll { get; set; }
 

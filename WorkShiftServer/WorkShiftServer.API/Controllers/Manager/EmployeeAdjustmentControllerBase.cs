@@ -50,7 +50,7 @@ public abstract class EmployeeAdjustmentControllerBase(IEmployeeAdjustmentServic
         {
             var idempotencyKey = Request.Headers["Idempotency-Key"].FirstOrDefault();
             var result = await service.CreateAsync(actor, AdjustmentType, request, ct, idempotencyKey);
-            return CreatedAtAction(nameof(Detail), new { id = result.RewardPenaltyId }, result);
+            return CreatedAtAction(nameof(Detail), new { id = result.RewardCompensationId }, result);
         });
     [HttpPatch("{id:int}"), Authorize(Roles = "MANAGER")]
     [ProducesResponseType(typeof(EmployeeAdjustmentResponse), StatusCodes.Status200OK)]

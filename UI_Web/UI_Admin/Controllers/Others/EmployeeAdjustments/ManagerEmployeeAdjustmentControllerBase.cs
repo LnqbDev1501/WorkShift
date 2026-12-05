@@ -89,7 +89,7 @@ public abstract class ManagerEmployeeAdjustmentControllerBase(EmployeeAdjustment
             {
                 var result = await Api.CreateAsync(AdjustmentType, model, ct);
                 TempData["EmployeeAdjustmentSuccess"] = $"{EntityLabel} recorded and sent to Admin for approval.";
-                return RedirectToAction(nameof(Details), new { id = result.RewardPenaltyId });
+                return RedirectToAction(nameof(Details), new { id = result.RewardCompensationId });
             }
         }
         catch (EmployeeAdjustmentApiException ex) when (ex.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) { return Failure(ex); }

@@ -107,7 +107,7 @@ public sealed class CalculationLine
     public int? SalaryHistoryId { get; set; }
     public int? PublicHolidayId { get; set; }
     public int? HolidayPayRuleId { get; set; }
-    public int? RewardPenaltyId { get; set; }
+    public int? RewardCompensationId { get; set; }
     public int? AttendancePenaltyId { get; set; }
     public int? CarryForwardId { get; set; }
     public int DisplayOrder { get; set; }

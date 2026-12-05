@@ -84,7 +84,7 @@ public static class PayrollSettlementPolicy
         var newLines = details.Where(d => d.Type is "PENALTY" or "ATTENDANCE_DEDUCTION").ToList();
         if (newLines.Any(d => d.CarryForwardId != null)
             || newLines.Any(d => oldLines.Any(o => o.DisplayOrder >= d.DisplayOrder))
-            || newLines.Where(d => d.RewardPenaltyId.HasValue).GroupBy(d => d.RewardPenaltyId).Any(g => g.Count() > 1)
+            || newLines.Where(d => d.RewardCompensationId.HasValue).GroupBy(d => d.RewardCompensationId).Any(g => g.Count() > 1)
             || oldLines.Where(d => d.CarryForwardId.HasValue).GroupBy(d => d.CarryForwardId).Any(g => g.Count() > 1))
             throw new InvalidOperationException("New deductions must be applied strictly after prior carry forward debt without duplicate deduction lines.");
         var budget = PayrollCalculationPolicy.WeeklyDeductionCap(p.WorkPay);

@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using WorkShiftManagement.BLL.DTOs.Accountant.PayrollCalculation;
 namespace WorkShiftManagement.BLL.DTOs.Accountant.PayrollFeedback;
 public sealed class SendPayrollPreviewsRequest
@@ -118,9 +118,15 @@ public sealed class CompensationSourceDifference
 {
     public int RootCompensationId { get; set; }
     public string AdjustmentName { get; set; } = "";
-    public int? OldRewardPenaltyId { get; set; }
+    public int? OldRewardCompensationId { get; set; }
+    /// <summary>Deprecated JSON alias kept for clients still reading the pre-rename field. Read-only; prefer the Compensation-named property.</summary>
+    [System.Obsolete("Use the RewardCompensation-named property.")]
+    public int? OldRewardPenaltyId => OldRewardCompensationId;
     public int? OldRevisionNo { get; set; }
-    public int? NewRewardPenaltyId { get; set; }
+    public int? NewRewardCompensationId { get; set; }
+    /// <summary>Deprecated JSON alias kept for clients still reading the pre-rename field. Read-only; prefer the Compensation-named property.</summary>
+    [System.Obsolete("Use the RewardCompensation-named property.")]
+    public int? NewRewardPenaltyId => NewRewardCompensationId;
     public int? NewRevisionNo { get; set; }
     public decimal OldAmount { get; set; }
     public decimal NewAmount { get; set; }
@@ -170,7 +176,10 @@ public sealed class PayrollSourceImpactEmployee
 
 public sealed class PendingPayrollAdjustment
 {
-    public int RewardPenaltyId { get; set; }
+    public int RewardCompensationId { get; set; }
+    /// <summary>Deprecated JSON alias kept for clients still reading the pre-rename field. Read-only; prefer the Compensation-named property.</summary>
+    [System.Obsolete("Use the RewardCompensation-named property.")]
+    public int RewardPenaltyId => RewardCompensationId;
     public string Type { get; set; } = "";
     public string Name { get; set; } = "";
     public decimal Amount { get; set; }

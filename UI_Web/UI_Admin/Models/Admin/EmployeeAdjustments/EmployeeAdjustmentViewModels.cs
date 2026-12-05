@@ -65,7 +65,7 @@ public sealed class EmployeeAdjustmentListViewModel
 
 public sealed class EmployeeAdjustmentItem
 {
-    public int RewardPenaltyId { get; set; }
+    public int RewardCompensationId { get; set; }
     public string AdjustmentType { get; set; } = "";
     public int? RootCompensationId { get; set; }
     public int RevisionNo { get; set; } = 1;
@@ -111,7 +111,7 @@ public sealed class EmployeeAdjustmentItem
 
 public sealed class CompensationRevisionItemViewModel
 {
-    public int RewardPenaltyId { get; set; }
+    public int RewardCompensationId { get; set; }
     public int? RootCompensationId { get; set; }
     public int RevisionNo { get; set; }
     public decimal Amount { get; set; }

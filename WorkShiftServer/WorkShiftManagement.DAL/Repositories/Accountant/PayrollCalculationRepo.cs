@@ -59,7 +59,7 @@ public sealed class PayrollCalculationRepo(AppDbContext db) : IPayrollCalculatio
         {
             Period = period, EmployeeIds = ids, Timesheets = timesheets, Assignments = assignments,
             Salaries = rawSalaries.Where(s => !cancelledSalaryIds.Contains(s.SalaryHistoryId)).ToList(),
-            Adjustments = await db.EmployeeRewardsPenalties.AsNoTracking()
+            Adjustments = await db.EmployeeRewardCompensations.AsNoTracking()
                 .Include(a => a.User)
                 .Where(a => a.PayrollPeriodId == period.PayrollPeriodId && !a.IsDeleted).ToListAsync(ct),
             Holidays = await db.PublicHolidayConfigs.AsNoTracking().Where(h => h.IsActive
@@ -93,7 +93,7 @@ public sealed class PayrollCalculationRepo(AppDbContext db) : IPayrollCalculatio
             // Match approval lock order. Serialize retries, settlement and configuration changes.
             await db.Database.ExecuteSqlRawAsync("LOCK TABLE public.payroll_periods, public.payrolls IN SHARE ROW EXCLUSIVE MODE", ct);
             await db.Database.ExecuteSqlRawAsync("LOCK TABLE public.payroll_feedback_requests, public.payroll_correction_requests, public.payslips, public.payroll_carry_forward_deductions, public.payroll_carry_forward_applications IN SHARE ROW EXCLUSIVE MODE", ct);
-            await db.Database.ExecuteSqlRawAsync("LOCK TABLE public.timesheets, public.shift_assignments, public.work_shifts, public.attendances, public.staff_salary_history, public.employment_contracts, public.employee_rewards_penalties, public.public_holiday_configs, public.holiday_pay_rules IN SHARE MODE", ct);
+            await db.Database.ExecuteSqlRawAsync("LOCK TABLE public.timesheets, public.shift_assignments, public.work_shifts, public.attendances, public.staff_salary_history, public.employment_contracts, public.employee_rewards_compensation, public.public_holiday_configs, public.holiday_pay_rules IN SHARE MODE", ct);
             return tx;
         }
         catch { await tx.DisposeAsync(); throw; }

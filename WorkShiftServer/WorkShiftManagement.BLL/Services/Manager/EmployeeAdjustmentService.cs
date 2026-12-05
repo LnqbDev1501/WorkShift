@@ -18,7 +18,7 @@ public sealed class EmployeeAdjustmentService(
     TimeProvider? clock = null,
     IMemoryCache? cache = null) : IEmployeeAdjustmentService
 {
-    private sealed record IdempotencyCacheEntry(byte[] PayloadHash, int RewardPenaltyId, Guid ActorId, int BranchId);
+    private sealed record IdempotencyCacheEntry(byte[] PayloadHash, int RewardCompensationId, Guid ActorId, int BranchId);
 
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> CreateIdempotencyLocks = new();
     private static readonly TimeSpan CreateIdempotencyTtl = TimeSpan.FromMinutes(10);
@@ -65,7 +65,7 @@ public sealed class EmployeeAdjustmentService(
         return isRevision && string.Equals(p.Status, "REVISION_REQUIRED", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static void CheckReviewPeriod(PayrollPeriod? p, EmployeeRewardsPenalty item, bool approve)
+    private static void CheckReviewPeriod(PayrollPeriod? p, EmployeeRewardCompensation item, bool approve)
     {
         if (string.Equals(item.AdjustmentType, "PENALTY", StringComparison.OrdinalIgnoreCase))
         {
@@ -106,7 +106,7 @@ public sealed class EmployeeAdjustmentService(
         return (weekStart, todayVn);
     }
 
-    private async Task<EmployeeRewardsPenalty> Item(int id, string type, User actor, bool tracking, CancellationToken ct)
+    private async Task<EmployeeRewardCompensation> Item(int id, string type, User actor, bool tracking, CancellationToken ct)
     {
         Type(type);
         if (id <= 0) throw new ArgumentException("Invalid reward/compensation ID.");
@@ -230,7 +230,7 @@ public sealed class EmployeeAdjustmentService(
         return SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
     }
     
-    private async Task Pending(EmployeeRewardsPenalty item, bool forAdminReview, bool approve, CancellationToken ct)
+    private async Task Pending(EmployeeRewardCompensation item, bool forAdminReview, bool approve, CancellationToken ct)
     {
         if (forAdminReview)
             CheckReviewPeriod(item.PayrollPeriod, item, approve);
@@ -241,37 +241,37 @@ public sealed class EmployeeAdjustmentService(
             CheckPeriod(item.PayrollPeriod);
         }
         if (item.ApprovalStatus != "PENDING") throw new InvalidOperationException("Only PENDING items can be processed; approved/rejected items cannot be edited, deleted, or re-evaluated.");
-        if (item.PayrollId != null || await repo.HasPayrollSourceAsync(item.RewardPenaltyId, ct))
+        if (item.PayrollId != null || await repo.HasPayrollSourceAsync(item.RewardCompensationId, ct))
             throw new InvalidOperationException("Adjustment item is linked to Payroll data; direct source modification prohibited.");
     }
     
-    private static string Snapshot(EmployeeRewardsPenalty a) => JsonSerializer.Serialize(new
+    private static string Snapshot(EmployeeRewardCompensation a) => JsonSerializer.Serialize(new
     { a.UserId, a.PayrollPeriodId, a.AdjustmentDate, a.AdjustmentType, a.AdjustmentName, a.Amount, a.Reason,
         a.RootCompensationId, a.RevisionNo, a.PayrollCorrectionRequestId, a.ApprovalStatus,
         a.ApprovedBy, a.ApprovedAt, a.RejectedBy, a.RejectedAt, a.ReviewNote, a.IsDeleted, a.DeletedBy, a.DeletedAt });
 
-    private static List<EmployeeRewardsPenalty> ExtractFamily(EmployeeRewardsPenalty a)
+    private static List<EmployeeRewardCompensation> ExtractFamily(EmployeeRewardCompensation a)
     {
         var rootEntity = a.RootCompensationId.HasValue ? (a.RootCompensation ?? a) : a;
-        var list = new List<EmployeeRewardsPenalty>();
+        var list = new List<EmployeeRewardCompensation>();
         if (!rootEntity.IsDeleted) list.Add(rootEntity);
         if (rootEntity.InverseRootCompensation != null)
-            list.AddRange(rootEntity.InverseRootCompensation.Where(x => !x.IsDeleted && x.RewardPenaltyId != rootEntity.RewardPenaltyId));
-        if (!list.Any(x => x.RewardPenaltyId == a.RewardPenaltyId) && !a.IsDeleted)
+            list.AddRange(rootEntity.InverseRootCompensation.Where(x => !x.IsDeleted && x.RewardCompensationId != rootEntity.RewardCompensationId));
+        if (!list.Any(x => x.RewardCompensationId == a.RewardCompensationId) && !a.IsDeleted)
             list.Add(a);
-        return list.OrderBy(x => x.RevisionNo).ThenBy(x => x.RewardPenaltyId).ToList();
+        return list.OrderBy(x => x.RevisionNo).ThenBy(x => x.RewardCompensationId).ToList();
     }
 
-    private static EmployeeRewardsPenalty ResolveEffectiveFromFamily(IReadOnlyList<EmployeeRewardsPenalty> family, EmployeeRewardsPenalty fallback) =>
+    private static EmployeeRewardCompensation ResolveEffectiveFromFamily(IReadOnlyList<EmployeeRewardCompensation> family, EmployeeRewardCompensation fallback) =>
         family.Where(x => x.ApprovalStatus == "APPROVED")
             .OrderByDescending(x => x.RevisionNo)
-            .ThenByDescending(x => x.RewardPenaltyId)
+            .ThenByDescending(x => x.RewardCompensationId)
             .FirstOrDefault() ?? fallback;
 
     private EmployeeAdjustmentResponse Map(
-        EmployeeRewardsPenalty a,
+        EmployeeRewardCompensation a,
         User actor,
-        IReadOnlyList<EmployeeRewardsPenalty>? explicitFamily = null,
+        IReadOnlyList<EmployeeRewardCompensation>? explicitFamily = null,
         List<EligibleCorrectionOptionResponse>? eligibleCorrections = null)
     {
         var isPendingUnlinked = a.ApprovalStatus == "PENDING" && !a.IsDeleted && a.PayrollId == null && a.PayrollDetails.Count == 0;
@@ -328,7 +328,7 @@ public sealed class EmployeeAdjustmentService(
         var revisions = isPenalty
             ? family.Select(rev => new CompensationRevisionItemResponse
             {
-                RewardPenaltyId = rev.RewardPenaltyId,
+                RewardCompensationId = rev.RewardCompensationId,
                 RootCompensationId = rev.RootCompensationId,
                 RevisionNo = rev.RevisionNo,
                 Amount = rev.Amount,
@@ -342,13 +342,13 @@ public sealed class EmployeeAdjustmentService(
                 ReviewedByName = rev.ApprovedByNavigation?.FullName ?? rev.RejectedByNavigation?.FullName,
                 ReviewedAt = rev.ApprovedAt ?? rev.RejectedAt,
                 ReviewNote = rev.ReviewNote,
-                IsEffective = rev.RewardPenaltyId == effective.RewardPenaltyId && rev.ApprovalStatus == "APPROVED"
+                IsEffective = rev.RewardCompensationId == effective.RewardCompensationId && rev.ApprovalStatus == "APPROVED"
             }).ToList()
             : [];
 
         return new()
         {
-            RewardPenaltyId = a.RewardPenaltyId, AdjustmentType = a.AdjustmentType,
+            RewardCompensationId = a.RewardCompensationId, AdjustmentType = a.AdjustmentType,
             RootCompensationId = a.RootCompensationId, RevisionNo = a.RevisionNo, PayrollCorrectionRequestId = a.PayrollCorrectionRequestId,
             UserId = a.UserId,
             EmployeeName = a.User?.FullName ?? "", BranchId = branchId, BranchName = a.PayrollPeriod?.BranchNameSnapshot ?? a.User?.Branch?.BranchName ?? "",
@@ -387,26 +387,26 @@ public sealed class EmployeeAdjustmentService(
         var to = q.CreatedTo.HasValue ? DateTime.SpecifyKind(q.CreatedTo.Value.AddDays(1).ToDateTime(TimeOnly.MinValue).AddHours(-7), DateTimeKind.Utc) : (DateTime?)null;
         var (items, count) = await repo.ListAsync(type, new(string.IsNullOrWhiteSpace(q.Keyword) ? null : q.Keyword.Trim(), q.UserId,
             q.PayrollPeriodId, scope ?? q.BranchId, status, from, to, q.Page, q.PageSize), ct);
-        Dictionary<int, IReadOnlyList<EmployeeRewardsPenalty>>? familiesByRoot = null;
+        Dictionary<int, IReadOnlyList<EmployeeRewardCompensation>>? familiesByRoot = null;
         if (string.Equals(type, "PENALTY", StringComparison.OrdinalIgnoreCase) && items.Count > 0)
         {
-            var rootIds = items.Select(a => a.RootCompensationId ?? a.RewardPenaltyId).Distinct().ToArray();
+            var rootIds = items.Select(a => a.RootCompensationId ?? a.RewardCompensationId).Distinct().ToArray();
             var familyRows = await repo.GetCompensationFamiliesAsync(rootIds, scope ?? q.BranchId, ct);
             familiesByRoot = familyRows
-                .GroupBy(x => x.RootCompensationId ?? x.RewardPenaltyId)
+                .GroupBy(x => x.RootCompensationId ?? x.RewardCompensationId)
                 .ToDictionary(
                     g => g.Key,
-                    g => (IReadOnlyList<EmployeeRewardsPenalty>)g.OrderBy(x => x.RevisionNo).ThenBy(x => x.RewardPenaltyId).ToList());
+                    g => (IReadOnlyList<EmployeeRewardCompensation>)g.OrderBy(x => x.RevisionNo).ThenBy(x => x.RewardCompensationId).ToList());
         }
 
         return new()
         {
             Items = items.Select(a =>
             {
-                IReadOnlyList<EmployeeRewardsPenalty> fam = familiesByRoot != null
-                    && familiesByRoot.TryGetValue(a.RootCompensationId ?? a.RewardPenaltyId, out var loadedFam)
+                IReadOnlyList<EmployeeRewardCompensation> fam = familiesByRoot != null
+                    && familiesByRoot.TryGetValue(a.RootCompensationId ?? a.RewardCompensationId, out var loadedFam)
                     ? loadedFam
-                    : (a.IsDeleted ? Array.Empty<EmployeeRewardsPenalty>() : [a]);
+                    : (a.IsDeleted ? Array.Empty<EmployeeRewardCompensation>() : [a]);
                 return Map(a, actor, fam);
             }).ToList(),
             TotalItems = count,
@@ -422,7 +422,7 @@ public sealed class EmployeeAdjustmentService(
         if (!string.Equals(type, "PENALTY", StringComparison.OrdinalIgnoreCase))
             return Map(item, actor, [item]);
 
-        var rootId = item.RootCompensationId ?? item.RewardPenaltyId;
+        var rootId = item.RootCompensationId ?? item.RewardCompensationId;
         var family = await repo.GetCompensationFamilyAsync(rootId, Scope(actor), false, ct);
         var eligibleCorrections = item.PayrollPeriodId.HasValue
             && string.Equals(item.PayrollPeriod?.Status, "REVISION_REQUIRED", StringComparison.OrdinalIgnoreCase)
@@ -498,9 +498,9 @@ public sealed class EmployeeAdjustmentService(
                     || !CryptographicOperations.FixedTimeEquals(entry.PayloadHash, payloadHash))
                     throw new InvalidOperationException("Idempotency-Key has already been used with a different request payload.");
 
-                var existing = await Item(entry.RewardPenaltyId, type, actor, false, ct);
-                IReadOnlyList<EmployeeRewardsPenalty> existingFamily = string.Equals(type, "PENALTY", StringComparison.OrdinalIgnoreCase)
-                    ? await repo.GetCompensationFamilyAsync(existing.RootCompensationId ?? existing.RewardPenaltyId, effectiveBranchId, false, ct)
+                var existing = await Item(entry.RewardCompensationId, type, actor, false, ct);
+                IReadOnlyList<EmployeeRewardCompensation> existingFamily = string.Equals(type, "PENALTY", StringComparison.OrdinalIgnoreCase)
+                    ? await repo.GetCompensationFamilyAsync(existing.RootCompensationId ?? existing.RewardCompensationId, effectiveBranchId, false, ct)
                     : [existing];
                 return Map(existing, actor, existingFamily);
             }
@@ -508,7 +508,7 @@ public sealed class EmployeeAdjustmentService(
             var created = await CreateCoreAsync(id, type, r, normalizedName, ct);
             cache.Set(
                 cacheKey,
-                new IdempotencyCacheEntry(payloadHash, created.RewardPenaltyId, id, effectiveBranchId),
+                new IdempotencyCacheEntry(payloadHash, created.RewardCompensationId, id, effectiveBranchId),
                 CreateIdempotencyTtl);
             return created;
         }
@@ -528,7 +528,7 @@ public sealed class EmployeeAdjustmentService(
         actor = await Actor(id, "MANAGER", ct);
         period = await Targets(actor, r, date, type, ct);
 
-        var item = new EmployeeRewardsPenalty {
+        var item = new EmployeeRewardCompensation {
             UserId = r.UserId,
             PayrollPeriodId = period?.PayrollPeriodId,
             AdjustmentDate = date,
@@ -546,7 +546,7 @@ public sealed class EmployeeAdjustmentService(
         };
         repo.Add(item); await repo.SaveAsync(ct);
         repo.Audit(id, "CREATE_EMPLOYEE_" + type, item, null); await repo.SaveAsync(ct);
-        var created = await Item(item.RewardPenaltyId, type, actor, true, ct);
+        var created = await Item(item.RewardCompensationId, type, actor, true, ct);
         var response = Map(created, actor, [created]);
         await tx.CommitAsync(ct); return response;
     }
@@ -578,9 +578,9 @@ public sealed class EmployeeAdjustmentService(
             throw new KeyNotFoundException("Compensation record not found within your authorized scope.");
         }
 
-        var rootId = target.RootCompensationId ?? target.RewardPenaltyId;
+        var rootId = target.RootCompensationId ?? target.RewardCompensationId;
         var family = await repo.GetCompensationFamilyAsync(rootId, scope, false, ct);
-        var root = family.SingleOrDefault(x => x.RewardPenaltyId == rootId)
+        var root = family.SingleOrDefault(x => x.RewardCompensationId == rootId)
             ?? throw new KeyNotFoundException("Root compensation record not found.");
         var eligible = root.PayrollPeriodId.HasValue
             && string.Equals(root.PayrollPeriod?.Status, "REVISION_REQUIRED", StringComparison.OrdinalIgnoreCase)
@@ -599,7 +599,7 @@ public sealed class EmployeeAdjustmentService(
         var mapped = Map(root, actor, family, eligible);
         return new CompensationRevisionHistoryResponse
         {
-            RootCompensationId = root.RewardPenaltyId,
+            RootCompensationId = root.RewardCompensationId,
             AdjustmentName = root.AdjustmentName,
             UserId = root.UserId,
             EmployeeName = mapped.EmployeeName,
@@ -642,7 +642,7 @@ public sealed class EmployeeAdjustmentService(
         actor = await Actor(id, "MANAGER", ct);
         scope = Scope(actor);
         var family = await repo.GetCompensationFamilyAsync(rootCompensationId, scope, true, ct);
-        var root = family.SingleOrDefault(x => x.RewardPenaltyId == rootCompensationId)
+        var root = family.SingleOrDefault(x => x.RewardCompensationId == rootCompensationId)
             ?? throw new KeyNotFoundException("Root compensation record not found within your authorized scope.");
 
         if (!string.Equals(root.ApprovalStatus, "APPROVED", StringComparison.OrdinalIgnoreCase))
@@ -690,7 +690,7 @@ public sealed class EmployeeAdjustmentService(
             throw new InvalidOperationException($"Compensation adjustments are not allowed when the payroll period is {period.Status}.");
         }
 
-        if (family.Any(x => x.RootCompensationId == root.RewardPenaltyId && string.Equals(x.ApprovalStatus, "PENDING", StringComparison.OrdinalIgnoreCase)))
+        if (family.Any(x => x.RootCompensationId == root.RewardCompensationId && string.Equals(x.ApprovalStatus, "PENDING", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidOperationException("A pending adjustment request already exists for this compensation.");
 
         var effective = ResolveEffectiveFromFamily(family, root);
@@ -698,7 +698,7 @@ public sealed class EmployeeAdjustmentService(
             throw new ArgumentException("Proposed new amount must differ from the current effective approved amount.");
 
         var nextRevision = family.Max(x => x.RevisionNo) + 1;
-        var revision = new EmployeeRewardsPenalty
+        var revision = new EmployeeRewardCompensation
         {
             UserId = root.UserId,
             PayrollPeriodId = root.PayrollPeriodId,
@@ -707,7 +707,7 @@ public sealed class EmployeeAdjustmentService(
             AdjustmentName = root.AdjustmentName,
             Amount = r.NewAmount,
             Reason = r.Reason.Trim(),
-            RootCompensationId = root.RewardPenaltyId,
+            RootCompensationId = root.RewardCompensationId,
             RevisionNo = nextRevision,
             PayrollCorrectionRequestId = correctionRequestId,
             ApprovalStatus = "PENDING",
@@ -731,8 +731,8 @@ public sealed class EmployeeAdjustmentService(
             throw new InvalidOperationException(msg, ex);
         }
 
-        var updatedFamily = await repo.GetCompensationFamilyAsync(root.RewardPenaltyId, scope, false, ct);
-        var loadedRevision = updatedFamily.Single(x => x.RewardPenaltyId == revision.RewardPenaltyId);
+        var updatedFamily = await repo.GetCompensationFamilyAsync(root.RewardCompensationId, scope, false, ct);
+        var loadedRevision = updatedFamily.Single(x => x.RewardCompensationId == revision.RewardCompensationId);
         await tx.CommitAsync(ct);
         return Map(loadedRevision, actor, updatedFamily);
     }
@@ -815,7 +815,7 @@ public sealed class EmployeeAdjustmentService(
                 throw new UnauthorizedAccessException("You cannot approve or reject your own compensation adjustment request.");
 
             var family = await repo.GetCompensationFamilyAsync(item.RootCompensationId!.Value, null, false, ct);
-            var root = family.SingleOrDefault(x => x.RewardPenaltyId == item.RootCompensationId.Value)
+            var root = family.SingleOrDefault(x => x.RewardCompensationId == item.RootCompensationId.Value)
                 ?? throw new InvalidOperationException("Root compensation record not found or deleted.");
             if (root.RootCompensationId.HasValue || root.RevisionNo != 1
                 || !string.Equals(root.AdjustmentType, "PENALTY", StringComparison.OrdinalIgnoreCase)
@@ -891,7 +891,7 @@ public sealed class EmployeeAdjustmentService(
         repo.Audit(id, auditAction, item, old); await repo.SaveAsync(ct);
         var updated = await Item(itemId, type, actor, false, ct);
         var updatedFamily = isPenalty
-            ? await repo.GetCompensationFamilyAsync(updated.RootCompensationId ?? updated.RewardPenaltyId, null, false, ct)
+            ? await repo.GetCompensationFamilyAsync(updated.RootCompensationId ?? updated.RewardCompensationId, null, false, ct)
             : null;
         var response = Map(updated, actor, updatedFamily);
         await tx.CommitAsync(ct); return response;

@@ -45,7 +45,7 @@ public partial class PayrollCorrectionRequest
 
     public DateTime? ExpiredAt { get; set; }
 
-    public virtual ICollection<EmployeeRewardsPenalty> EmployeeRewardsPenalties { get; set; } = new List<EmployeeRewardsPenalty>();
+    public virtual ICollection<EmployeeRewardCompensation> EmployeeRewardCompensations { get; set; } = new List<EmployeeRewardCompensation>();
 
     public virtual PayrollFeedbackRequest? Feedback { get; set; }
 

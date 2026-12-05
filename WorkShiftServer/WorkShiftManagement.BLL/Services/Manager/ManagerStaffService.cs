@@ -602,7 +602,7 @@ public class ManagerStaffService : IManagerStaffService
             return "Cannot deactivate staff with pending payroll preview reviews. Please wait for the employee to review their payroll.";
         }
 
-        var hasPendingAdjustments = await _context.EmployeeRewardsPenalties
+        var hasPendingAdjustments = await _context.EmployeeRewardCompensations
             .AnyAsync(erp => erp.UserId == staffUserId && !erp.IsDeleted && erp.ApprovalStatus == "PENDING");
         if (hasPendingAdjustments)
         {

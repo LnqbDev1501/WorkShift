@@ -535,7 +535,7 @@ public static class PayrollPeriodExcelReport
                     if (d.SalaryHistoryId.HasValue) sources.Add($"Salary #{d.SalaryHistoryId}");
                     if (d.PublicHolidayId.HasValue) sources.Add($"Holiday #{d.PublicHolidayId}");
                     if (d.HolidayPayRuleId.HasValue) sources.Add($"Rule #{d.HolidayPayRuleId}");
-                    if (d.RewardPenaltyId.HasValue) sources.Add(d.Type == "REWARD" ? $"Reward #{d.RewardPenaltyId}" : $"Compensation #{d.RewardPenaltyId}");
+                    if (d.RewardCompensationId.HasValue) sources.Add(d.Type == "REWARD" ? $"Reward #{d.RewardCompensationId}" : $"Compensation #{d.RewardCompensationId}");
                     if (d.CarryForwardId.HasValue) sources.Add($"CF #{d.CarryForwardId}");
 
                     ws.Cell(currentRow, 11).Value = sources.Count > 0 ? string.Join(" | ", sources) : "—";
@@ -730,7 +730,7 @@ public static class PayrollPeriodExcelReport
                     : d.CreatedAt.AddHours(7).ToString("dd/MM/yyyy");
 
                 string sourceRef = "—";
-                if (d.RewardPenaltyId.HasValue) sourceRef = d.Type == "REWARD" ? $"Reward #{d.RewardPenaltyId}" : $"Compensation #{d.RewardPenaltyId}";
+                if (d.RewardCompensationId.HasValue) sourceRef = d.Type == "REWARD" ? $"Reward #{d.RewardCompensationId}" : $"Compensation #{d.RewardCompensationId}";
                 else if (d.CarryForwardId.HasValue) sourceRef = $"Carry Forward #{d.CarryForwardId}";
 
                 string appStatus;

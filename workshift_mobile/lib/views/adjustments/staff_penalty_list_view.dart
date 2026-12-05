@@ -325,7 +325,7 @@ class _StaffPenaltyListViewState extends State<StaffPenaltyListView> {
                                 context,
                                 MaterialPageRoute(
                                   builder: (_) => StaffPenaltyDetailView(
-                                    penaltyId: item.rewardPenaltyId,
+                                    penaltyId: item.rewardCompensationId,
                                   ),
                                 ),
                               );

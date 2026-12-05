@@ -12,7 +12,7 @@ public static class PayrollSourceImpactPolicy
         if (keys.Count == 0 || keys.Except(captured, StringComparer.Ordinal).Any()) return false;
         // Increasing work pay may change deduction allocation without changing its source.
         static string OtherSources(Payroll p) => JsonSerializer.Serialize(p.PayrollDetails.Where(d => d.Type != "WORK")
-            .OrderBy(d => d.Type).ThenBy(d => d.ItemCode).Select(d => new { d.Type, d.ItemCode, d.RewardPenaltyId,
+            .OrderBy(d => d.Type).ThenBy(d => d.ItemCode).Select(d => new { d.Type, d.ItemCode, d.RewardCompensationId,
                 d.CarryForwardId, d.Quantity, d.Rate, d.Multiplier, d.Amount }));
         if (OtherSources(before) != OtherSources(after)) return false;
         // A coincident attendance edit is not authorized by a holiday/rate correction.
@@ -45,7 +45,7 @@ public static class PayrollSourceImpactPolicy
     {
         static string Lines(Payroll p, string type) => JsonSerializer.Serialize(p.PayrollDetails.Where(d => d.Type == type)
             .OrderBy(d => d.ItemCode).Select(d => new { d.ItemCode, d.SalaryHistoryId, d.PublicHolidayId, d.HolidayPayRuleId,
-                d.RewardPenaltyId, d.CarryForwardId, d.WorkFrom, d.WorkTo, d.Quantity, d.Rate, d.Multiplier, d.Amount, d.AppliedAmount }));
+                d.RewardCompensationId, d.CarryForwardId, d.WorkFrom, d.WorkTo, d.Quantity, d.Rate, d.Multiplier, d.Amount, d.AppliedAmount }));
         var changes = new List<string>();
         foreach (var type in new[] { "WORK", "REWARD", "PENALTY", "ATTENDANCE_DEDUCTION", "CARRY_FORWARD_DEDUCTION" })
             if (Lines(before, type) != Lines(after, type)) changes.Add(type);
@@ -56,29 +56,29 @@ public static class PayrollSourceImpactPolicy
     public static List<CompensationSourceDifference> CompensationChanges(
         Payroll before,
         Payroll after,
-        IReadOnlyCollection<EmployeeRewardsPenalty> adjustments)
+        IReadOnlyCollection<EmployeeRewardCompensation> adjustments)
     {
         var byId = adjustments
             .Where(a => a.AdjustmentType == "PENALTY")
-            .ToDictionary(a => a.RewardPenaltyId);
+            .ToDictionary(a => a.RewardCompensationId);
 
         int RootKey(PayrollDetail d)
         {
-            if (d.RewardPenaltyId is { } id && byId.TryGetValue(id, out var src))
-                return src.RootCompensationId ?? src.RewardPenaltyId;
-            return d.RewardPenaltyId ?? 0;
+            if (d.RewardCompensationId is { } id && byId.TryGetValue(id, out var src))
+                return src.RootCompensationId ?? src.RewardCompensationId;
+            return d.RewardCompensationId ?? 0;
         }
 
         int? RevisionOf(PayrollDetail? d) =>
-            d?.RewardPenaltyId is { } id && byId.TryGetValue(id, out var src) ? src.RevisionNo : (d != null ? 1 : null);
+            d?.RewardCompensationId is { } id && byId.TryGetValue(id, out var src) ? src.RevisionNo : (d != null ? 1 : null);
 
         var oldMap = before.PayrollDetails
-            .Where(d => d.Type == "PENALTY" && d.RewardPenaltyId.HasValue)
+            .Where(d => d.Type == "PENALTY" && d.RewardCompensationId.HasValue)
             .GroupBy(RootKey)
             .ToDictionary(g => g.Key, g => g.First());
 
         var newMap = after.PayrollDetails
-            .Where(d => d.Type == "PENALTY" && d.RewardPenaltyId.HasValue)
+            .Where(d => d.Type == "PENALTY" && d.RewardCompensationId.HasValue)
             .GroupBy(RootKey)
             .ToDictionary(g => g.Key, g => g.First());
 
@@ -95,7 +95,7 @@ public static class PayrollSourceImpactPolicy
             var oldDeferred = oldAmount - oldApplied;
             var newDeferred = newAmount - newApplied;
 
-            if (oldLine?.RewardPenaltyId == newLine?.RewardPenaltyId
+            if (oldLine?.RewardCompensationId == newLine?.RewardCompensationId
                 && oldAmount == newAmount
                 && oldApplied == newApplied
                 && oldDeferred == newDeferred)
@@ -109,9 +109,9 @@ public static class PayrollSourceImpactPolicy
             {
                 RootCompensationId = rootId,
                 AdjustmentName = name,
-                OldRewardPenaltyId = oldLine?.RewardPenaltyId,
+                OldRewardCompensationId = oldLine?.RewardCompensationId,
                 OldRevisionNo = RevisionOf(oldLine),
-                NewRewardPenaltyId = newLine?.RewardPenaltyId,
+                NewRewardCompensationId = newLine?.RewardCompensationId,
                 NewRevisionNo = RevisionOf(newLine),
                 OldAmount = oldAmount,
                 NewAmount = newAmount,

@@ -159,9 +159,9 @@ public sealed class CompensationSourceDifference
 {
     public int RootCompensationId { get; set; }
     public string AdjustmentName { get; set; } = "";
-    public int? OldRewardPenaltyId { get; set; }
+    public int? OldRewardCompensationId { get; set; }
     public int? OldRevisionNo { get; set; }
-    public int? NewRewardPenaltyId { get; set; }
+    public int? NewRewardCompensationId { get; set; }
     public int? NewRevisionNo { get; set; }
     public decimal OldAmount { get; set; }
     public decimal NewAmount { get; set; }

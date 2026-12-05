@@ -1,4 +1,4 @@
-namespace WorkShiftManagement.BLL.DTOs.Admin.PayrollApproval.Response
+﻿namespace WorkShiftManagement.BLL.DTOs.Admin.PayrollApproval.Response
 {
     public class PayrollDetailResponse
     {
@@ -23,7 +23,10 @@ namespace WorkShiftManagement.BLL.DTOs.Admin.PayrollApproval.Response
         public decimal Amount { get; set; }
         public decimal? AppliedAmount { get; set; }
         public int? SalaryHistoryId { get; set; }
-        public int? RewardPenaltyId { get; set; }
+        public int? RewardCompensationId { get; set; }
+        /// <summary>Deprecated JSON alias kept for clients still reading the pre-rename field. Read-only; prefer the Compensation-named property.</summary>
+        [System.Obsolete("Use the RewardCompensation-named property.")]
+        public int? RewardPenaltyId => RewardCompensationId;
         public int? AttendancePenaltyId { get; set; }
         public int? CarryForwardId { get; set; }
         public int? PublicHolidayId { get; set; }

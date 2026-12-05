@@ -201,7 +201,7 @@ public sealed class PayrollPeriodService(IPayrollPeriodRepo repo) : IPayrollPeri
             p.Status == "DRAFT"
             && p.Timesheets.Count == 0
             && p.Payrolls.Count == 0
-            && p.EmployeeRewardsPenalties.Count == 0;
+            && p.EmployeeRewardCompensations.Count == 0;
 
         return new()
         {
@@ -297,7 +297,7 @@ public sealed class PayrollPeriodService(IPayrollPeriodRepo repo) : IPayrollPeri
                                 Rate = d.Rate,
                                 Amount = d.Amount,
                                 AppliedAmount = d.AppliedAmount, SalaryHistoryId = d.SalaryHistoryId,
-                                RewardPenaltyId = d.RewardPenaltyId, AttendancePenaltyId = null,
+                                RewardCompensationId = d.RewardCompensationId, AttendancePenaltyId = null,
                                 CarryForwardId = d.CarryForwardId, PublicHolidayId = d.PublicHolidayId,
                                 HolidayPayRuleId = d.HolidayPayRuleId,
                                 DisplayOrder = d.DisplayOrder,

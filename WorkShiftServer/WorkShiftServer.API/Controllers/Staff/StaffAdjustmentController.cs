@@ -102,9 +102,9 @@ public class StaffAdjustmentController(IEmployeeAdjustmentRepo repo) : Controlle
     public Task<IActionResult> GetPenaltyDetail(int id, CancellationToken ct = default)
         => GetDetail(id, "PENALTY", ct);
 
-    private static EmployeeAdjustmentResponse Map(EmployeeRewardsPenalty a) => new()
+    private static EmployeeAdjustmentResponse Map(EmployeeRewardCompensation a) => new()
     {
-        RewardPenaltyId = a.RewardPenaltyId,
+        RewardCompensationId = a.RewardCompensationId,
         AdjustmentType = a.AdjustmentType,
         UserId = a.UserId,
         EmployeeName = a.User?.FullName ?? "",

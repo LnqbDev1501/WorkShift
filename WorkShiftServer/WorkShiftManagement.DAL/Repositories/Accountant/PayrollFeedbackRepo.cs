@@ -25,7 +25,7 @@ public sealed class PayrollFeedbackRepo(AppDbContext db, ILogger<PayrollFeedback
                 .Include(f => f.Payroll).OrderBy(f => f.FeedbackId).ToListAsync(ct),
             Corrections = await db.PayrollCorrectionRequests.Where(r => r.Payroll.PayrollPeriodId == periodId)
                 .Include(r => r.Payroll)
-                .Include(r => r.EmployeeRewardsPenalties)
+                .Include(r => r.EmployeeRewardCompensations)
                 .OrderBy(r => r.CorrectionRequestId).ToListAsync(ct)
         };
     }
@@ -44,7 +44,7 @@ public sealed class PayrollFeedbackRepo(AppDbContext db, ILogger<PayrollFeedback
 
         var correctionPeriodIds = await db.PayrollCorrectionRequests.AsNoTracking()
             .Where(r => r.Status == "OPEN" && r.ResponseDeadlineAt <= now
-                && !r.EmployeeRewardsPenalties.Any(a =>
+                && !r.EmployeeRewardCompensations.Any(a =>
                     !a.IsDeleted
                     && a.AdjustmentType == "PENALTY"
                     && a.RootCompensationId != null
@@ -207,7 +207,7 @@ public sealed class PayrollFeedbackRepo(AppDbContext db, ILogger<PayrollFeedback
         var q = db.PayrollCorrectionRequests.AsNoTracking()
             .Include(r => r.Payroll)
                 .ThenInclude(p => p.PayrollPeriod)
-            .Include(r => r.EmployeeRewardsPenalties)
+            .Include(r => r.EmployeeRewardCompensations)
             .AsQueryable();
 
         if (branchId.HasValue && branchId.Value > 0)
