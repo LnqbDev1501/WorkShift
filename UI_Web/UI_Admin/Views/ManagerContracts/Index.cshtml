@@ -25,9 +25,15 @@
                 </div>
             </div>
         </div>
+        @{
+            var hasWageChanges = Model.RegionalWageOptions.Count > 0;
+        }
         <div class="flex items-center gap-3">
-            <button type="button" onclick="openBulkAddendumModal()"
-                    class="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-sm font-semibold rounded-xl shadow-sm transition-all">
+            <button type="button"
+                    @(hasWageChanges ? null : "disabled")
+                    onclick="openBulkAddendumModal()"
+                    title="@(hasWageChanges ? "Review regional minimum wage impact and manage addendums." : "No new published, scheduled, or newly effective regional minimum wage change is available.")"
+                    class="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-200 text-sm font-semibold rounded-xl shadow-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white">
                 <span class="material-symbols-outlined text-[20px]">playlist_add_check</span>
                 <span>Wage Impact &amp; Addendums</span>
             </button>
@@ -478,7 +484,7 @@
         @if (Model.RegionalWageOptions.Count == 0)
         {
             <div class="rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-800">
-                There are currently no active or published regional minimum wages applicable to your branch.
+                No new published, scheduled, or newly effective regional minimum wage change is available.
             </div>
             <div class="flex justify-end">
                 <button type="button" onclick="closeBulkAddendumModal()" class="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50">

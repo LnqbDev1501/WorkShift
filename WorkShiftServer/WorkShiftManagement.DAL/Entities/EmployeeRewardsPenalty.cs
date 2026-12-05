@@ -47,19 +47,31 @@ public partial class EmployeeRewardsPenalty
 
     public DateOnly? AdjustmentDate { get; set; }
 
+    public int? RootCompensationId { get; set; }
+
+    public int RevisionNo { get; set; } = 1;
+
+    public int? PayrollCorrectionRequestId { get; set; }
+
     public virtual User? ApprovedByNavigation { get; set; }
 
     public virtual User CreatedByNavigation { get; set; } = null!;
 
     public virtual User? DeletedByNavigation { get; set; }
 
+    public virtual ICollection<EmployeeRewardsPenalty> InverseRootCompensation { get; set; } = new List<EmployeeRewardsPenalty>();
+
     public virtual Payroll? Payroll { get; set; }
+
+    public virtual PayrollCorrectionRequest? PayrollCorrectionRequest { get; set; }
 
     public virtual ICollection<PayrollDetail> PayrollDetails { get; set; } = new List<PayrollDetail>();
 
     public virtual PayrollPeriod? PayrollPeriod { get; set; }
 
     public virtual User? RejectedByNavigation { get; set; }
+
+    public virtual EmployeeRewardsPenalty? RootCompensation { get; set; }
 
     public virtual User User { get; set; } = null!;
 }

@@ -29,11 +29,101 @@ public static class PayrollCalculationPolicy
         return salary;
     }
 
+    public const decimal WeeklyDeductionCapRate = 0.30m;
+
     // The supplied database uses unconstrained NUMERIC. Preserve decimal results; do not round intermediate hours.
     private static decimal Money(decimal value)
     {
         if (value < 0) throw new InvalidOperationException("Monetary amount cannot be negative.");
         return value;
+    }
+
+    public static decimal WeeklyDeductionCap(decimal workPay) => Money(workPay) * WeeklyDeductionCapRate;
+
+    public sealed record ResolvedAdjustments(
+        IReadOnlyList<EmployeeRewardsPenalty> Rewards,
+        IReadOnlyList<EmployeeRewardsPenalty> EffectivePenalties);
+
+    public static ResolvedAdjustments ResolveAdjustments(PayrollCalculationInputs input, Guid user)
+    {
+        var period = input.Period;
+        var userAdjustments = input.Adjustments
+            .Where(a => a.UserId == user && !a.IsDeleted)
+            .ToList();
+
+        if (userAdjustments.Any(a =>
+            (a.PayrollPeriodId.HasValue && a.PayrollPeriodId.Value != period.PayrollPeriodId)
+            || (a.User != null && a.User.BranchId != period.BranchId)
+            || a.Amount < 0
+            || a.AdjustmentType is not ("REWARD" or "PENALTY")
+            || a.RevisionNo < 1))
+        {
+            throw new InvalidOperationException("Reward or compensation source record violates period, branch, type, amount, or revision invariants.");
+        }
+
+        var rawRewards = userAdjustments
+            .Where(a => a.AdjustmentType == "REWARD")
+            .ToList();
+        if (rawRewards.Any(r => r.RootCompensationId.HasValue || r.RevisionNo != 1))
+            throw new InvalidOperationException("Employee Reward records cannot use compensation revision chains.");
+
+        var rewards = rawRewards
+            .Where(r => r.ApprovalStatus == "APPROVED")
+            .OrderBy(r => r.CreatedAt)
+            .ThenBy(r => r.RewardPenaltyId)
+            .ToList();
+
+        var penalties = userAdjustments
+            .Where(a => a.AdjustmentType == "PENALTY")
+            .ToList();
+
+        if (penalties.Any(p =>
+            p.RootCompensationId == p.RewardPenaltyId
+            || (!p.RootCompensationId.HasValue && p.RevisionNo != 1)
+            || (p.RootCompensationId.HasValue && p.RevisionNo <= 1)))
+        {
+            throw new InvalidOperationException("Compensation revision metadata is inconsistent.");
+        }
+
+        var selectedPenalties = new List<(EmployeeRewardsPenalty Root, EmployeeRewardsPenalty Effective)>();
+        foreach (var group in penalties.GroupBy(p => p.RootCompensationId ?? p.RewardPenaltyId))
+        {
+            var members = group.ToList();
+            if (members.Select(m => m.RevisionNo).Distinct().Count() != members.Count)
+                throw new InvalidOperationException($"Duplicate revision numbers detected for compensation #{group.Key}.");
+
+            var root = members.SingleOrDefault(m => !m.RootCompensationId.HasValue && m.RewardPenaltyId == group.Key)
+                ?? throw new InvalidOperationException($"Orphaned compensation revision detected for missing root #{group.Key}.");
+
+            if (members.Any(m => m.UserId != root.UserId || m.PayrollPeriodId != root.PayrollPeriodId))
+                throw new InvalidOperationException($"Compensation revision family #{root.RewardPenaltyId} has mismatched employee or payroll period.");
+
+            var approvedMembers = members
+                .Where(m => m.ApprovalStatus == "APPROVED")
+                .ToList();
+
+            if (approvedMembers.Count == 0)
+                continue;
+
+            if (root.ApprovalStatus != "APPROVED")
+                throw new InvalidOperationException($"Compensation #{root.RewardPenaltyId} has an approved revision while root is not APPROVED.");
+
+            // Effective compensation is strictly the highest APPROVED RevisionNo; FIFO order remains anchored to Root.
+            var effective = approvedMembers
+                .OrderByDescending(m => m.RevisionNo)
+                .ThenByDescending(m => m.RewardPenaltyId)
+                .First();
+
+            selectedPenalties.Add((root, effective));
+        }
+
+        var orderedEffectivePenalties = selectedPenalties
+            .OrderBy(x => x.Root.CreatedAt)
+            .ThenBy(x => x.Root.RewardPenaltyId)
+            .Select(x => x.Effective)
+            .ToList();
+
+        return new ResolvedAdjustments(rewards, orderedEffectivePenalties);
     }
 
     public static Payroll Build(PayrollCalculationInputs input, Guid user, Guid actor, DateTime now, bool refresh = false)
@@ -111,11 +201,7 @@ public static class PayrollCalculationPolicy
             HolidayPayRule? rule = null;
             if (holiday != null)
             {
-                var applicable = input.HolidayRules.Where(r => r.Status is "ACTIVE" or "INACTIVE" or "PUBLISH"
-                    && r.EffectiveFrom <= date && (r.EffectiveTo == null || date < r.EffectiveTo)).ToList();
-                if (applicable.Count != 1 || applicable[0].PayMultiplier <= 0)
-                    throw new InvalidOperationException($"Holiday {date:dd/MM/yyyy}: missing holiday pay rule or overlapping rule multipliers detected.");
-                rule = applicable[0];
+                rule = Admin.HolidayPayrollPolicy.ResolveForDate(input.HolidayRules, date);
             }
             var multiplier = rule?.PayMultiplier ?? 1m;
             var amount = Money(attendance.ActualWorkingMinutes * salary.HourlyRate * multiplier / 60m);
@@ -151,11 +237,8 @@ public static class PayrollCalculationPolicy
             schemaVersion = 1, timesheetId = sheet.TimesheetId, reviewedAt = sheet.ReviewedAt,
             totalPayableMinutes = sheet.TotalWorkMinutes, workDetails = workSnapshots
         });
-        var adjustments = input.Adjustments.Where(a => a.UserId == user && !a.IsDeleted && a.ApprovalStatus == "APPROVED")
-            .OrderBy(a => a.CreatedAt).ThenBy(a => a.RewardPenaltyId).ToList();
-        if (adjustments.Any(a => a.Amount < 0 || a.AdjustmentType is not ("REWARD" or "PENALTY")))
-            throw new InvalidOperationException("Approved reward or penalty item is invalid.");
-        foreach (var reward in adjustments.Where(a => a.AdjustmentType == "REWARD"))
+        var resolvedAdjustments = ResolveAdjustments(input, user);
+        foreach (var reward in resolvedAdjustments.Rewards)
             payroll.PayrollDetails.Add(new PayrollDetail
             {
                 Type = "REWARD", RewardPenaltyId = reward.RewardPenaltyId, ItemCode = $"REWARD-{reward.RewardPenaltyId}",
@@ -165,7 +248,10 @@ public static class PayrollCalculationPolicy
         payroll.WorkPay = Money(payroll.PayrollDetails.Where(d => d.Type == "WORK").Sum(d => d.Amount));
         payroll.TotalReward = Money(payroll.PayrollDetails.Where(d => d.Type == "REWARD").Sum(d => d.Amount));
         payroll.GrossSalary = Money(payroll.WorkPay + payroll.TotalReward);
-        var available = payroll.GrossSalary;
+        // Phase 5: Single weekly deduction budget shared FIFO across old Carry Forward then current-period penalties.
+        // Reward never increases the weekly deduction cap.
+        var deductionBudget = WeeklyDeductionCap(payroll.WorkPay);
+        var available = deductionBudget;
         void Deduct(PayrollDetail detail)
         {
             detail.Amount = Money(detail.Amount);
@@ -188,8 +274,8 @@ public static class PayrollCalculationPolicy
             Deduct(new PayrollDetail { Type = "CARRY_FORWARD_DEDUCTION", CarryForwardId = carry.CarryForwardId,
                 ItemCode = $"CF-{carry.CarryForwardId}", Description = carry.Reason, Amount = carry.RemainingAmount });
         }
-        // Deterministic order within NEW deductions: Manager penalties, then attendance penalties; oldest first in each group.
-        foreach (var penalty in adjustments.Where(a => a.AdjustmentType == "PENALTY"))
+        // Deterministic order within NEW deductions: Manager penalties (FIFO by root CreatedAt), then attendance penalties.
+        foreach (var penalty in resolvedAdjustments.EffectivePenalties)
             Deduct(new PayrollDetail { Type = "PENALTY", RewardPenaltyId = penalty.RewardPenaltyId,
                 ItemCode = $"PENALTY-{penalty.RewardPenaltyId}", Description = penalty.AdjustmentName,
                 Note = penalty.Reason, Amount = penalty.Amount });
@@ -199,7 +285,9 @@ public static class PayrollCalculationPolicy
         payroll.DeferredDeductionAmount = payroll.PayrollDetails.Where(d => d.Type is "PENALTY" or "ATTENDANCE_DEDUCTION")
             .Sum(d => d.Amount - (d.AppliedAmount ?? 0));
         payroll.TotalDeduction = payroll.PayrollDetails.Sum(d => d.AppliedAmount ?? 0);
-        payroll.NetSalary = available;
+        if (payroll.TotalDeduction > deductionBudget || payroll.TotalDeduction > payroll.GrossSalary)
+            throw new InvalidOperationException("Calculated payroll deductions exceed Weekly Deduction Cap (30% of WorkPay) or GrossSalary.");
+        payroll.NetSalary = Money(payroll.GrossSalary - payroll.TotalDeduction);
         var order = 0;
         foreach (var detail in payroll.PayrollDetails) detail.DisplayOrder = ++order;
         return payroll;

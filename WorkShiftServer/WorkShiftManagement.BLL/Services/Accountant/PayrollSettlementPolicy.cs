@@ -58,7 +58,7 @@ public static class PayrollSettlementPolicy
                 if (p.Payslip == null || p.Payslip.Status != "PUBLISHED" || p.Payslip.PayrollId != p.PayrollId
                     || p.Payslip.PublishedAt > now || p.Payslip.PeriodStartSnapshot != period.StartDate || p.Payslip.PeriodEndSnapshot != period.EndDate)
                     throw new InvalidOperationException("Missing valid published official Payslip for current payroll.");
-                PayrollApprovalService.ValidateTotals(p);
+                PayrollApprovalService.ValidateTotals(p, enforceWeeklyCap: !settled);
                 PayrollRevisionPolicy.Work(p);
                 if (p.PayrollDetails.Any(d => d.PayrollId != p.PayrollId || d.PayrollDetailId <= 0)
                     || p.PayrollDetails.Select(d => d.PayrollDetailId).Distinct().Count() != p.PayrollDetails.Count)
@@ -82,9 +82,13 @@ public static class PayrollSettlementPolicy
         if (!oldLines.Select(d => d.CarryForwardId).SequenceEqual(old.Select(c => (int?)c.CarryForwardId)))
             throw new InvalidOperationException("Carry forward plan does not match remaining balances or FIFO order; Payroll correction required.");
         var newLines = details.Where(d => d.Type is "PENALTY" or "ATTENDANCE_DEDUCTION").ToList();
-        if (newLines.Any(d => d.CarryForwardId != null) || newLines.Any(d => oldLines.Any(o => o.DisplayOrder >= d.DisplayOrder)))
-            throw new InvalidOperationException("New deductions must be applied strictly after prior carry forward debt.");
-        var available = p.GrossSalary;
+        if (newLines.Any(d => d.CarryForwardId != null)
+            || newLines.Any(d => oldLines.Any(o => o.DisplayOrder >= d.DisplayOrder))
+            || newLines.Where(d => d.RewardPenaltyId.HasValue).GroupBy(d => d.RewardPenaltyId).Any(g => g.Count() > 1)
+            || oldLines.Where(d => d.CarryForwardId.HasValue).GroupBy(d => d.CarryForwardId).Any(g => g.Count() > 1))
+            throw new InvalidOperationException("New deductions must be applied strictly after prior carry forward debt without duplicate deduction lines.");
+        var budget = PayrollCalculationPolicy.WeeklyDeductionCap(p.WorkPay);
+        var available = budget;
         for (var i = 0; i < old.Count; i++)
         {
             var carry = old[i]; var line = oldLines[i]; var amount = Math.Min(available, carry.RemainingAmount);
@@ -103,7 +107,9 @@ public static class PayrollSettlementPolicy
             var deferred = line.Amount - applied;
             if (deferred > 0) plan.NewDeductions.Add(new(p, line, deferred));
         }
-        if (available != p.NetSalary) throw new InvalidOperationException("Net salary does not match settlement plan calculation.");
+        var totalApplied = budget - available;
+        if (totalApplied > budget || totalApplied != p.TotalDeduction || p.GrossSalary - totalApplied != p.NetSalary || p.NetSalary < 0)
+            throw new InvalidOperationException("Settlement plan calculation does not match Payroll totals or Weekly Deduction Cap (30% WorkPay).");
     }
 
     private static void ValidatePaidLedger(Payroll p, List<PayrollCarryForwardDeduction> carries)

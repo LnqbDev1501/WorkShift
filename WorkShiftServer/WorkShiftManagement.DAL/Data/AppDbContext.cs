@@ -723,6 +723,14 @@ public partial class AppDbContext : DbContext
 
             entity.HasIndex(e => new { e.PayrollPeriodId, e.UserId }, "ix_rewards_penalties_payroll_period_user").HasFilter("(is_deleted = false)");
 
+            entity.HasIndex(e => e.RootCompensationId, "uq_erp_one_pending_adjustment")
+                .IsUnique()
+                .HasFilter("((root_compensation_id IS NOT NULL) AND ((approval_status)::text = 'PENDING'::text) AND (is_deleted = false))");
+
+            entity.HasIndex(e => new { e.RootCompensationId, e.RevisionNo }, "uq_erp_root_revision")
+                .IsUnique()
+                .HasFilter("(root_compensation_id IS NOT NULL)");
+
             entity.Property(e => e.RewardPenaltyId).HasColumnName("reward_penalty_id");
             entity.Property(e => e.AdjustmentDate).HasColumnName("adjustment_date");
             entity.Property(e => e.AdjustmentName)
@@ -754,12 +762,17 @@ public partial class AppDbContext : DbContext
                 .HasColumnName("is_deleted");
             entity.Property(e => e.PayrollId).HasColumnName("payroll_id");
             entity.Property(e => e.PayrollPeriodId).HasColumnName("payroll_period_id");
+            entity.Property(e => e.PayrollCorrectionRequestId).HasColumnName("payroll_correction_request_id");
             entity.Property(e => e.Reason)
                 .HasMaxLength(500)
                 .HasColumnName("reason");
             entity.Property(e => e.RejectedAt).HasColumnName("rejected_at");
             entity.Property(e => e.RejectedBy).HasColumnName("rejected_by");
             entity.Property(e => e.ReviewNote).HasColumnName("review_note");
+            entity.Property(e => e.RevisionNo)
+                .HasDefaultValue(1)
+                .HasColumnName("revision_no");
+            entity.Property(e => e.RootCompensationId).HasColumnName("root_compensation_id");
             entity.Property(e => e.UserId).HasColumnName("user_id");
 
             entity.HasOne(d => d.ApprovedByNavigation).WithMany(p => p.EmployeeRewardsPenaltyApprovedByNavigations)
@@ -781,6 +794,11 @@ public partial class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict)
                 .HasConstraintName("employee_rewards_penalties_payroll_id_fkey");
 
+            entity.HasOne(d => d.PayrollCorrectionRequest).WithMany(p => p.EmployeeRewardsPenalties)
+                .HasForeignKey(d => d.PayrollCorrectionRequestId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("fk_erp_correction_request");
+
             entity.HasOne(d => d.PayrollPeriod).WithMany(p => p.EmployeeRewardsPenalties)
                 .HasForeignKey(d => d.PayrollPeriodId)
                 .OnDelete(DeleteBehavior.Restrict)
@@ -789,6 +807,11 @@ public partial class AppDbContext : DbContext
             entity.HasOne(d => d.RejectedByNavigation).WithMany(p => p.EmployeeRewardsPenaltyRejectedByNavigations)
                 .HasForeignKey(d => d.RejectedBy)
                 .HasConstraintName("employee_rewards_penalties_rejected_by_fkey");
+
+            entity.HasOne(d => d.RootCompensation).WithMany(p => p.InverseRootCompensation)
+                .HasForeignKey(d => d.RootCompensationId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("fk_erp_root_compensation");
 
             entity.HasOne(d => d.User).WithMany(p => p.EmployeeRewardsPenaltyUsers)
                 .HasForeignKey(d => d.UserId)

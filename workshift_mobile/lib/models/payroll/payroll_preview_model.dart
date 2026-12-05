@@ -278,6 +278,12 @@ class PayrollCalculationDetailItem {
   final double multiplier;
   final double amount;
   final double? appliedAmount;
+  final int? salaryHistoryId;
+  final int? publicHolidayId;
+  final int? holidayPayRuleId;
+  final int? rewardPenaltyId;
+  final int? carryForwardId;
+  final int displayOrder;
   final String? note;
 
   PayrollCalculationDetailItem({
@@ -292,12 +298,39 @@ class PayrollCalculationDetailItem {
     required this.multiplier,
     required this.amount,
     this.appliedAmount,
+    this.salaryHistoryId,
+    this.publicHolidayId,
+    this.holidayPayRuleId,
+    this.rewardPenaltyId,
+    this.carryForwardId,
+    this.displayOrder = 0,
     this.note,
   });
 
+  bool get isWork => type.toUpperCase() == 'WORK';
+  bool get isReward => type.toUpperCase() == 'REWARD';
+  bool get isCompensation => type.toUpperCase() == 'PENALTY';
+  bool get isCarryForward => type.toUpperCase() == 'CARRY_FORWARD_DEDUCTION';
+  bool get isLegacyAttendanceDeduction =>
+      type.toUpperCase() == 'ATTENDANCE_DEDUCTION';
+
+  /// Only for new Compensation (`PENALTY`), Deferred = Amount - AppliedAmount when API supplies AppliedAmount.
+  double? get compensationDeferredAmount {
+    if (!isCompensation || appliedAmount == null) return null;
+    final diff = amount - appliedAmount!;
+    return diff > 0 ? diff : 0.0;
+  }
+
+  /// For `CARRY_FORWARD_DEDUCTION`, Backend sets `Amount` to the opening `RemainingAmount` entering this period.
+  double? get carryForwardRemainingAfter {
+    if (!isCarryForward || appliedAmount == null) return null;
+    final diff = amount - appliedAmount!;
+    return diff > 0 ? diff : 0.0;
+  }
+
   factory PayrollCalculationDetailItem.fromJson(Map<String, dynamic> json) {
     return PayrollCalculationDetailItem(
-      payrollDetailId: json['payrollDetailId'] as int? ?? 0,
+      payrollDetailId: (json['payrollDetailId'] as num?)?.toInt() ?? 0,
       type: json['type']?.toString() ?? '',
       itemCode: json['itemCode']?.toString(),
       description: json['description']?.toString() ?? '',
@@ -312,6 +345,12 @@ class PayrollCalculationDetailItem {
       multiplier: (json['multiplier'] as num?)?.toDouble() ?? 1.0,
       amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
       appliedAmount: (json['appliedAmount'] as num?)?.toDouble(),
+      salaryHistoryId: (json['salaryHistoryId'] as num?)?.toInt(),
+      publicHolidayId: (json['publicHolidayId'] as num?)?.toInt(),
+      holidayPayRuleId: (json['holidayPayRuleId'] as num?)?.toInt(),
+      rewardPenaltyId: (json['rewardPenaltyId'] as num?)?.toInt(),
+      carryForwardId: (json['carryForwardId'] as num?)?.toInt(),
+      displayOrder: (json['displayOrder'] as num?)?.toInt() ?? 0,
       note: json['note']?.toString(),
     );
   }
@@ -405,6 +444,8 @@ class PayrollCalculationItem {
   final String? employeePosition;
   final String status;
   final int versionNo;
+  final int? previousPayrollId;
+  final String? correctionReason;
   final double hourlyRate;
   final double totalWorkHours;
   final double workPay;
@@ -415,6 +456,7 @@ class PayrollCalculationItem {
   final double deferredDeductionAmount;
   final double grossSalary;
   final double totalDeduction;
+  final double? weeklyDeductionCap;
   final double netSalary;
   final List<ShiftWorkDetailItem> workDetails;
   final List<PayrollCalculationDetailItem> details;
@@ -429,6 +471,8 @@ class PayrollCalculationItem {
     this.employeePosition,
     required this.status,
     required this.versionNo,
+    this.previousPayrollId,
+    this.correctionReason,
     required this.hourlyRate,
     required this.totalWorkHours,
     required this.workPay,
@@ -439,10 +483,30 @@ class PayrollCalculationItem {
     required this.deferredDeductionAmount,
     required this.grossSalary,
     required this.totalDeduction,
+    this.weeklyDeductionCap,
     required this.netSalary,
     this.workDetails = const [],
     this.details = const [],
   });
+
+  List<PayrollCalculationDetailItem> get workCalculationDetails =>
+      details.where((d) => d.isWork).toList();
+  List<PayrollCalculationDetailItem> get rewardDetails =>
+      details.where((d) => d.isReward).toList();
+  List<PayrollCalculationDetailItem> get compensationDetails =>
+      details.where((d) => d.isCompensation).toList();
+  List<PayrollCalculationDetailItem> get carryForwardDetails =>
+      details.where((d) => d.isCarryForward).toList();
+  List<PayrollCalculationDetailItem> get legacyAttendanceDetails =>
+      details.where((d) => d.isLegacyAttendanceDeduction).toList();
+
+  double? get compensationAppliedTotal {
+    final withApplied = compensationDetails
+        .where((d) => d.appliedAmount != null)
+        .toList();
+    if (withApplied.isEmpty) return null;
+    return withApplied.fold<double>(0.0, (sum, d) => sum + d.appliedAmount!);
+  }
 
   factory PayrollCalculationItem.fromJson(Map<String, dynamic> json) {
     // Parse work details from workInputSnapshot if present
@@ -485,6 +549,8 @@ class PayrollCalculationItem {
       employeePosition: json['employeePosition']?.toString(),
       status: json['status']?.toString() ?? '',
       versionNo: json['versionNo'] as int? ?? 1,
+      previousPayrollId: (json['previousPayrollId'] as num?)?.toInt(),
+      correctionReason: json['correctionReason']?.toString(),
       hourlyRate: (json['hourlyRate'] as num?)?.toDouble() ?? 0.0,
       totalWorkHours: (json['totalWorkHours'] as num?)?.toDouble() ?? 0.0,
       workPay: (json['workPay'] as num?)?.toDouble() ?? 0.0,
@@ -498,6 +564,7 @@ class PayrollCalculationItem {
           (json['deferredDeductionAmount'] as num?)?.toDouble() ?? 0.0,
       grossSalary: (json['grossSalary'] as num?)?.toDouble() ?? 0.0,
       totalDeduction: (json['totalDeduction'] as num?)?.toDouble() ?? 0.0,
+      weeklyDeductionCap: (json['weeklyDeductionCap'] as num?)?.toDouble(),
       netSalary: (json['netSalary'] as num?)?.toDouble() ?? 0.0,
       workDetails: parsedWorkDetails,
       details: parsedDetails,

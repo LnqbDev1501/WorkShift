@@ -72,7 +72,7 @@ class _PayrollHomeViewState extends State<PayrollHomeView>
             },
           ),
           IconButton(
-            tooltip: 'Penalties',
+            tooltip: 'Compensations',
             icon: const Icon(Icons.gavel_rounded, color: AppColors.error),
             onPressed: () {
               Navigator.push(

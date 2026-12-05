@@ -13,13 +13,28 @@
             <p>Change a pending @label.ToLowerInvariant(). Only pending items in your branch can be edited.</p>
         </div>
     </div>
-    <form asp-action="Edit" asp-route-id="@Context.Request.RouteValues["id"]" method="post" class="bg-surface-container-lowest rounded-xl shadow-sm p-unit-5 flex flex-col gap-unit-4">
+    <form asp-action="Edit" asp-route-id="@Context.Request.RouteValues["id"]" method="post" id="employee-adjustment-edit-form" class="bg-surface-container-lowest rounded-xl shadow-sm p-unit-5 flex flex-col gap-unit-4">
         @Html.AntiForgeryToken()
         <div asp-validation-summary="All" class="text-red-700" role="alert"></div>
         <partial name="~/Views/Shared/EmployeeAdjustments/_FormFields.cshtml" model="Model" />
         <div class="flex justify-end gap-3">
             <a asp-action="Index" class="btn btn-secondary">Cancel</a>
-            <button type="submit" disabled="@(!Model.OptionsLoaded || Model.StaffOptions.Count == 0 || Model.AvailableDates.Count == 0)" class="btn btn-primary">Save changes</button>
+            <button type="submit" id="save-adjustment-btn" disabled="@(!Model.OptionsLoaded || Model.StaffOptions.Count == 0 || Model.AvailableDates.Count == 0)" class="btn btn-primary">Save changes</button>
         </div>
     </form>
 </div>
+@section Scripts {
+    <script>
+        (function () {
+            const form = document.getElementById('employee-adjustment-edit-form');
+            const btn = document.getElementById('save-adjustment-btn');
+            if (!form || !btn) return;
+            form.addEventListener('submit', function () {
+                if (form.checkValidity()) {
+                    btn.disabled = true;
+                    btn.textContent = 'Saving...';
+                }
+            });
+        })();
+    </script>
+}

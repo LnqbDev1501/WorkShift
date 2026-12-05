@@ -13,11 +13,20 @@ public static class EmployeeAdjustmentTypes
 
     public static readonly IReadOnlyList<string> CompensationNameOptions =
     [
-        "Tác phong, Đồng phục, Vệ sinh cá nhân.",
-        "Quy trình nghiệp vụ, Phục vụ khách hàng.",
-        "Tiền bạc, Tài sản quán.",
-        "Khác."
+        "Equipment Damage",
+        "Property Loss",
+        "Goods or Material Damage",
+        "Other Material Damage"
     ];
+
+    public static string CompensationNameDisplay(string option) => option switch
+    {
+        "Equipment Damage" => "Equipment Damage — Hư hỏng thiết bị, dụng cụ",
+        "Property Loss" => "Property Loss — Mất tài sản",
+        "Goods or Material Damage" => "Goods or Material Damage — Hư hỏng hàng hóa, nguyên vật liệu",
+        "Other Material Damage" => "Other Material Damage — Thiệt hại vật chất khác",
+        _ => option
+    };
 
     public static string Label(string type) => type == Penalty ? "Compensation" : "Reward";
     public static string Plural(string type) => type == Penalty ? "Compensations" : "Rewards";
@@ -58,6 +67,10 @@ public sealed class EmployeeAdjustmentItem
 {
     public int RewardPenaltyId { get; set; }
     public string AdjustmentType { get; set; } = "";
+    public int? RootCompensationId { get; set; }
+    public int RevisionNo { get; set; } = 1;
+    public int? PayrollCorrectionRequestId { get; set; }
+    public bool IsAdjustment => RootCompensationId.HasValue;
     public Guid UserId { get; set; }
     public string EmployeeName { get; set; } = "";
     public int BranchId { get; set; }
@@ -71,6 +84,9 @@ public sealed class EmployeeAdjustmentItem
     public DateOnly? AdjustmentDate { get; set; }
     public string AdjustmentName { get; set; } = "";
     public decimal Amount { get; set; }
+    public decimal OriginalAmount { get; set; }
+    public decimal EffectiveAmount { get; set; }
+    public decimal AmountDifference => Amount - EffectiveAmount;
     public string Reason { get; set; } = "";
     public string ApprovalStatus { get; set; } = "";
     public Guid CreatedBy { get; set; }
@@ -87,6 +103,48 @@ public sealed class EmployeeAdjustmentItem
     public bool CanDelete { get; set; }
     public bool CanApprove { get; set; }
     public bool CanReject { get; set; }
+    public bool HasPendingAdjustment { get; set; }
+    public bool CanRequestAdjustment { get; set; }
+    public List<CompensationRevisionItemViewModel> Revisions { get; set; } = [];
+    public List<EligibleCorrectionOptionViewModel> EligibleCorrectionRequests { get; set; } = [];
+}
+
+public sealed class CompensationRevisionItemViewModel
+{
+    public int RewardPenaltyId { get; set; }
+    public int? RootCompensationId { get; set; }
+    public int RevisionNo { get; set; }
+    public decimal Amount { get; set; }
+    public string Reason { get; set; } = "";
+    public string ApprovalStatus { get; set; } = "";
+    public int? PayrollCorrectionRequestId { get; set; }
+    public Guid CreatedBy { get; set; }
+    public string? CreatedByName { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public Guid? ReviewedBy { get; set; }
+    public string? ReviewedByName { get; set; }
+    public DateTime? ReviewedAt { get; set; }
+    public string? ReviewNote { get; set; }
+    public bool IsEffective { get; set; }
+}
+
+public sealed class EligibleCorrectionOptionViewModel
+{
+    public int CorrectionRequestId { get; set; }
+    public int PayrollId { get; set; }
+    public int PayrollVersionNo { get; set; }
+    public string Reason { get; set; } = "";
+    public DateTime ResponseDeadlineAt { get; set; }
+    public string Status { get; set; } = "";
+}
+
+public sealed class RequestCompensationAdjustmentViewModel
+{
+    [Required, Range(typeof(decimal), "0.01", "9999999999999999.99", ErrorMessage = "Proposed new amount must be greater than 0.")]
+    public decimal? NewAmount { get; set; }
+    [Required, StringLength(500)]
+    public string Reason { get; set; } = "";
+    public int? PayrollCorrectionRequestId { get; set; }
 }
 
 public sealed class DateOptionViewModel
@@ -104,6 +162,7 @@ public sealed class SaveEmployeeAdjustmentViewModel : IValidatableObject
     [Required, StringLength(100)] public string AdjustmentName { get; set; } = "";
     [Required] public decimal? Amount { get; set; }
     [Required, StringLength(500)] public string Reason { get; set; } = "";
+    public string? SubmissionToken { get; set; }
     [BindNever, ValidateNever] public List<StaffAccountListItemViewModel> StaffOptions { get; set; } = [];
     [BindNever, ValidateNever] public List<PayrollPeriodOption> PayrollPeriodOptions { get; set; } = [];
     [BindNever, ValidateNever] public List<DateOptionViewModel> AvailableDates { get; set; } = [];
@@ -130,14 +189,23 @@ public sealed class SaveEmployeeAdjustmentViewModel : IValidatableObject
         if (string.IsNullOrWhiteSpace(AdjustmentName)) yield return new("Please enter the item name.", [nameof(AdjustmentName)]);
         if (AdjustmentName.Trim().Length > 100) yield return new("Item name must be at most 100 characters.", [nameof(AdjustmentName)]);
         var isPenalty = string.Equals(AdjustmentType, EmployeeAdjustmentTypes.Penalty, StringComparison.OrdinalIgnoreCase);
-        var minAmount = isPenalty ? 0m : 1000m;
+        var minAmount = isPenalty ? 0.01m : 1000m;
         if (Amount is null) yield return new("Please enter the amount.", [nameof(Amount)]);
         else if (Amount < minAmount || Amount > 9999999999999999.99m || Amount != decimal.Truncate(Amount.Value * 100) / 100)
             yield return new(isPenalty
-                ? "Amount must be at least 0 VND with at most two decimal places (max 16 integer digits)."
+                ? "Compensation amount must be greater than 0 VND with at most two decimal places (max 16 integer digits)."
                 : "Amount must be at least 1,000 VND with at most two decimal places (max 16 integer digits).", [nameof(Amount)]);
         if (string.IsNullOrWhiteSpace(Reason)) yield return new("Please enter a reason.", [nameof(Reason)]);
-        if (Reason.Trim().Length > 500) yield return new("Reason must be at most 500 characters.", [nameof(Reason)]);
+        else if (Reason.Trim().Length > 500) yield return new("Reason must be at most 500 characters.", [nameof(Reason)]);
+        else if (isPenalty && string.Equals(AdjustmentName.Trim(), "Other Material Damage", StringComparison.OrdinalIgnoreCase))
+        {
+            var reasonTrimmed = Reason.Trim();
+            if (reasonTrimmed.Length < 5
+                || string.Equals(reasonTrimmed, "Other Material Damage", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(reasonTrimmed, "Other", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(reasonTrimmed, "Khác", StringComparison.OrdinalIgnoreCase))
+                yield return new("When selecting 'Other Material Damage', please provide a specific reason describing the material damage.", [nameof(Reason)]);
+        }
     }
 }
 
@@ -155,6 +223,7 @@ public sealed class EmployeeAdjustmentDetailsViewModel
 {
     public EmployeeAdjustmentItem Item { get; set; } = new();
     public ReviewEmployeeAdjustmentViewModel Decision { get; set; } = new();
+    public RequestCompensationAdjustmentViewModel AdjustmentRequest { get; set; } = new();
 }
 
 public sealed class ReviewEmployeeAdjustmentViewModel

@@ -119,6 +119,8 @@ public class RegionalMinimumWageImpactListViewModel
     public int RequiresSalaryHistoryCount { get; set; }
     public int ExistingAddendumCount { get; set; }
     public int PendingAddendumCount { get; set; }
+    public bool IsCreationLocked { get; set; }
+    public string? LockReason { get; set; }
     public List<RegionalMinimumWageImpactItemViewModel> Items { get; set; } = [];
 }
 

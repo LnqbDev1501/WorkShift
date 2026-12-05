@@ -24,7 +24,9 @@ public sealed class PayrollFeedbackRepo(AppDbContext db, ILogger<PayrollFeedback
             Reviews = await db.PayrollFeedbackRequests.Where(f => f.Payroll.PayrollPeriodId == periodId)
                 .Include(f => f.Payroll).OrderBy(f => f.FeedbackId).ToListAsync(ct),
             Corrections = await db.PayrollCorrectionRequests.Where(r => r.Payroll.PayrollPeriodId == periodId)
-                .Include(r => r.Payroll).OrderBy(r => r.CorrectionRequestId).ToListAsync(ct)
+                .Include(r => r.Payroll)
+                .Include(r => r.EmployeeRewardsPenalties)
+                .OrderBy(r => r.CorrectionRequestId).ToListAsync(ct)
         };
     }
     public Task<int?> PeriodForReviewAsync(int id, CancellationToken ct) => db.PayrollFeedbackRequests.Where(f => f.FeedbackId == id).Select(f => (int?)f.Payroll.PayrollPeriodId).SingleOrDefaultAsync(ct);
@@ -41,7 +43,14 @@ public sealed class PayrollFeedbackRepo(AppDbContext db, ILogger<PayrollFeedback
             .ToListAsync(ct);
 
         var correctionPeriodIds = await db.PayrollCorrectionRequests.AsNoTracking()
-            .Where(r => r.Status == "OPEN" && r.ResponseDeadlineAt <= now)
+            .Where(r => r.Status == "OPEN" && r.ResponseDeadlineAt <= now
+                && !r.EmployeeRewardsPenalties.Any(a =>
+                    !a.IsDeleted
+                    && a.AdjustmentType == "PENALTY"
+                    && a.RootCompensationId != null
+                    && a.CreatedAt < r.ResponseDeadlineAt
+                    && (a.ApprovalStatus == "PENDING"
+                        || (a.ApprovalStatus == "APPROVED" && a.ApprovedAt.HasValue && a.ApprovedAt.Value.AddHours(24) > now))))
             .Select(r => r.Payroll.PayrollPeriodId)
             .ToListAsync(ct);
 
@@ -198,6 +207,7 @@ public sealed class PayrollFeedbackRepo(AppDbContext db, ILogger<PayrollFeedback
         var q = db.PayrollCorrectionRequests.AsNoTracking()
             .Include(r => r.Payroll)
                 .ThenInclude(p => p.PayrollPeriod)
+            .Include(r => r.EmployeeRewardsPenalties)
             .AsQueryable();
 
         if (branchId.HasValue && branchId.Value > 0)

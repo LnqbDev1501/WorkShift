@@ -115,11 +115,11 @@ public static class PayrollPeriodExcelReport
         BuildKpiCard(ws, 8, 10, 9, 13, "TOTAL REWARDS", $"+{payrolls.Sum(w => w.TotalReward):#,##0} đ", "#F0FDF4", "#15803D");
         BuildKpiCard(ws, 8, 14, 9, 17, "GROSS SALARY", $"{payrolls.Sum(w => w.GrossSalary):#,##0} đ", "#F8FAFC", "#0F172A");
 
-        // Row 2 Cards: Disciplinary Penalties, Attendance Deductions, CF Deducted, Total Deductions, Net Salary
-        BuildKpiCard(ws, 10, 1, 11, 3, "DISCIPLINARY PENALTIES", $"-{payrolls.Sum(w => w.TotalPenalty):#,##0} đ", "#FEF2F2", "#B91C1C");
-        BuildKpiCard(ws, 10, 4, 11, 6, "ATTENDANCE DEDUCTIONS", $"-{payrolls.Sum(w => w.AttendanceDeduction):#,##0} đ", "#FFF7ED", "#C2410C");
-        BuildKpiCard(ws, 10, 7, 11, 9, "CARRY FORWARD DEDUCTED", $"-{payrolls.Sum(w => w.CarryForwardDeduction):#,##0} đ", "#FAF5FF", "#7E22CE");
-        BuildKpiCard(ws, 10, 10, 11, 13, "TOTAL DEDUCTIONS", $"-{payrolls.Sum(w => w.TotalDeduction):#,##0} đ", "#FEF2F2", "#DC2626");
+        // Row 2 Cards: Full Compensation, Compensation Applied, CF Applied, Deferred Compensation, Net Salary
+        BuildKpiCard(ws, 10, 1, 11, 3, "FULL COMPENSATION", $"{payrolls.Sum(w => w.TotalPenalty):#,##0} đ", "#FEF2F2", "#B91C1C");
+        BuildKpiCard(ws, 10, 4, 11, 6, "COMPENSATION APPLIED", $"-{payrolls.Sum(GetCompensationApplied):#,##0} đ", "#FFF7ED", "#C2410C");
+        BuildKpiCard(ws, 10, 7, 11, 9, "CF APPLIED", $"-{payrolls.Sum(w => w.CarryForwardDeduction):#,##0} đ", "#FAF5FF", "#7E22CE");
+        BuildKpiCard(ws, 10, 10, 11, 13, "DEFERRED COMPENSATION", $"{payrolls.Sum(w => w.DeferredDeductionAmount):#,##0} đ", "#FEF3C7", "#B45309");
         BuildKpiCard(ws, 10, 14, 11, 17, "NET SALARY PAYABLE", $"{payrolls.Sum(w => w.NetSalary):#,##0} đ", "#DCFCE7", "#15803D");
 
         // Section Title
@@ -133,8 +133,8 @@ public static class PayrollPeriodExcelReport
         [
             "NO.", "STAFF ID", "FULL NAME", "POSITION / ROLE", "HOURLY RATE (VND)",
             "WORK (H)", "WORK PAY (VND)", "REWARDS (VND)", "GROSS SALARY (VND)",
-            "PENALTIES (VND)", "ATTENDANCE DED. (VND)", "CF DEDUCTED (VND)",
-            "TOTAL DED. (VND)", "DEFERRED DED. (VND)", "NET SALARY (VND)",
+            "FULL COMPENSATION (VND)", "COMPENSATION APPLIED (VND)", "CF APPLIED (VND)",
+            "TOTAL COMP. APPLIED (VND)", "DEFERRED COMP. (VND)", "NET SALARY (VND)",
             "STATUS", "PAYMENT"
         ];
 
@@ -207,7 +207,7 @@ public static class PayrollPeriodExcelReport
             ws.Cell(currentRow, 10).Value = w.TotalPenalty;
             ws.Cell(currentRow, 10).Style.NumberFormat.Format = CurrencyFormat;
 
-            ws.Cell(currentRow, 11).Value = w.AttendanceDeduction;
+            ws.Cell(currentRow, 11).Value = GetCompensationApplied(w);
             ws.Cell(currentRow, 11).Style.NumberFormat.Format = CurrencyFormat;
 
             ws.Cell(currentRow, 12).Value = w.CarryForwardDeduction;
@@ -345,7 +345,7 @@ public static class PayrollPeriodExcelReport
         ws.Cell(4, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
         ws.Range(5, 1, 5, totalCols).Merge();
-        ws.Cell(5, 1).Value = "Detailed breakdown lines, hourly rate snapshots, timesheet audit references, and penalty deductions.";
+        ws.Cell(5, 1).Value = "Detailed breakdown lines, hourly rate snapshots, timesheet audit references, and compensation applications.";
         ws.Cell(5, 1).Style.Font.FontSize = 9.5;
         ws.Cell(5, 1).Style.Font.FontColor = XLColor.FromHtml("#64748B");
         ws.Cell(5, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
@@ -374,7 +374,7 @@ public static class PayrollPeriodExcelReport
             BuildKpiCard(ws, currentRow, 1, currentRow + 1, 2, "WORK PAY", $"{w.WorkPay:#,##0} đ ({w.TotalWorkHours:0.00}h)", "#EFF6FF", "#1E40AF");
             BuildKpiCard(ws, currentRow, 3, currentRow + 1, 4, "TOTAL REWARDS", $"+{w.TotalReward:#,##0} đ", "#F0FDF4", "#15803D");
             BuildKpiCard(ws, currentRow, 5, currentRow + 1, 6, "GROSS SALARY", $"{w.GrossSalary:#,##0} đ", "#F8FAFC", "#0F172A");
-            BuildKpiCard(ws, currentRow, 7, currentRow + 1, 8, "TOTAL DEDUCTIONS", $"-{w.TotalDeduction:#,##0} đ", "#FEF2F2", "#DC2626");
+            BuildKpiCard(ws, currentRow, 7, currentRow + 1, 8, "TOTAL COMP. APPLIED", $"-{w.TotalDeduction:#,##0} đ", "#FEF2F2", "#DC2626");
             BuildKpiCard(ws, currentRow, 9, currentRow + 1, 11, "NET SALARY", $"{w.NetSalary:#,##0} đ", "#DCFCE7", "#15803D");
             currentRow += 2;
 
@@ -382,8 +382,8 @@ public static class PayrollPeriodExcelReport
             int paramRow = currentRow;
             // Row 1: Header/Labels
             ws.Range(paramRow, 1, paramRow, 3).Merge().Value = "HOURLY RATE & SOURCES";
-            ws.Range(paramRow, 4, paramRow, 6).Merge().Value = "DEDUCTIONS BREAKDOWN";
-            ws.Range(paramRow, 7, paramRow, 8).Merge().Value = "DEFERRED DEDUCTIONS";
+            ws.Range(paramRow, 4, paramRow, 6).Merge().Value = "COMPENSATION & CF BREAKDOWN";
+            ws.Range(paramRow, 7, paramRow, 8).Merge().Value = "DEFERRED COMPENSATION";
             ws.Range(paramRow, 9, paramRow, 11).Merge().Value = "CALCULATION AUDIT (UTC+7)";
 
             var labelRange = ws.Range(paramRow, 1, paramRow, totalCols);
@@ -405,7 +405,7 @@ public static class PayrollPeriodExcelReport
                 ? $"Rates: {string.Join(" → ", detailRates.Select(r => $"{r:#,##0}"))} đ/h (Multi-rate)"
                 : $"Rate: {(detailRates.Count == 1 ? detailRates[0] : w.HourlyRateSnapshot):#,##0} đ/h";
             ws.Range(valRow, 1, valRow, 3).Merge().Value = $"{rateText} | Timesheet #{w.TimesheetId} | Salary History #{w.SalaryHistoryId}";
-            ws.Range(valRow, 4, valRow, 6).Merge().Value = $"Penalties: -{w.TotalPenalty:#,##0} đ | Attendance: -{w.AttendanceDeduction:#,##0} đ | CF: -{w.CarryForwardDeduction:#,##0} đ";
+            ws.Range(valRow, 4, valRow, 6).Merge().Value = $"Full Comp: {w.TotalPenalty:#,##0} đ | Comp Applied: -{GetCompensationApplied(w):#,##0} đ | CF Applied: -{w.CarryForwardDeduction:#,##0} đ";
             ws.Range(valRow, 7, valRow, 8).Merge().Value = $"Deferred to Next Period: {w.DeferredDeductionAmount:#,##0} đ";
             ws.Range(valRow, 9, valRow, 11).Merge().Value = $"Calculated: {FormatVnDateTime(w.CalculatedAt)} | By: {Sanitize(w.CalculatedByNavigation?.FullName ?? "System")}";
 
@@ -466,7 +466,7 @@ public static class PayrollPeriodExcelReport
                     ws.Cell(currentRow, 1).Value = d.DisplayOrder > 0 ? d.DisplayOrder : lineIndex;
                     ws.Cell(currentRow, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
-                    ws.Cell(currentRow, 2).Value = d.Type;
+                    ws.Cell(currentRow, 2).Value = d.Type == "PENALTY" ? "COMPENSATION" : d.Type;
                     ws.Cell(currentRow, 2).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
                     ws.Cell(currentRow, 2).Style.Font.Bold = true;
 
@@ -535,7 +535,7 @@ public static class PayrollPeriodExcelReport
                     if (d.SalaryHistoryId.HasValue) sources.Add($"Salary #{d.SalaryHistoryId}");
                     if (d.PublicHolidayId.HasValue) sources.Add($"Holiday #{d.PublicHolidayId}");
                     if (d.HolidayPayRuleId.HasValue) sources.Add($"Rule #{d.HolidayPayRuleId}");
-                    if (d.RewardPenaltyId.HasValue) sources.Add($"Reward/Penalty #{d.RewardPenaltyId}");
+                    if (d.RewardPenaltyId.HasValue) sources.Add(d.Type == "REWARD" ? $"Reward #{d.RewardPenaltyId}" : $"Compensation #{d.RewardPenaltyId}");
                     if (d.CarryForwardId.HasValue) sources.Add($"CF #{d.CarryForwardId}");
 
                     ws.Cell(currentRow, 11).Value = sources.Count > 0 ? string.Join(" | ", sources) : "—";
@@ -659,7 +659,7 @@ public static class PayrollPeriodExcelReport
         ws.Cell(4, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
 
         ws.Range(5, 1, 5, totalCols).Merge();
-        ws.Cell(5, 1).Value = "Complete audit schedule of bonuses, penalties, attendance deductions, and carry forward allocations.";
+        ws.Cell(5, 1).Value = "Complete audit schedule of rewards, compensations, and carry forward allocations.";
         ws.Cell(5, 1).Style.Font.FontSize = 9.5;
         ws.Cell(5, 1).Style.Font.FontColor = XLColor.FromHtml("#64748B");
         ws.Cell(5, 1).Style.Alignment.Horizontal = XLAlignmentHorizontalValues.Center;
@@ -719,8 +719,8 @@ public static class PayrollPeriodExcelReport
                 string typeDisplay = d.Type switch
                 {
                     "REWARD" => "REWARD / BONUS",
-                    "PENALTY" => "DISCIPLINARY PENALTY",
-                    "ATTENDANCE_DEDUCTION" => "ATTENDANCE DEDUCTION",
+                    "PENALTY" => "COMPENSATION",
+                    "ATTENDANCE_DEDUCTION" => "LEGACY ATTENDANCE DEDUCTION",
                     "CARRY_FORWARD_DEDUCTION" or "CARRY_FORWARD" => "CARRY FORWARD",
                     _ => d.Type
                 };
@@ -730,7 +730,7 @@ public static class PayrollPeriodExcelReport
                     : d.CreatedAt.AddHours(7).ToString("dd/MM/yyyy");
 
                 string sourceRef = "—";
-                if (d.RewardPenaltyId.HasValue) sourceRef = $"Reward/Penalty #{d.RewardPenaltyId}";
+                if (d.RewardPenaltyId.HasValue) sourceRef = d.Type == "REWARD" ? $"Reward #{d.RewardPenaltyId}" : $"Compensation #{d.RewardPenaltyId}";
                 else if (d.CarryForwardId.HasValue) sourceRef = $"Carry Forward #{d.CarryForwardId}";
 
                 string appStatus;
@@ -1097,6 +1097,14 @@ public static class PayrollPeriodExcelReport
             ? dt.Value.AddHours(7)
             : DateTime.SpecifyKind(dt.Value, DateTimeKind.Utc).AddHours(7);
         return vn.ToString(DateTimeFormat);
+    }
+
+    private static decimal GetCompensationApplied(Payroll w)
+    {
+        if (w.PayrollDetails != null && w.PayrollDetails.Any(d => d.Type == "PENALTY"))
+            return w.PayrollDetails.Where(d => d.Type == "PENALTY").Sum(d => d.AppliedAmount ?? 0m);
+
+        return Math.Max(0m, w.TotalDeduction - w.CarryForwardDeduction - w.AttendanceDeduction);
     }
 
     private static string Sanitize(string? text)

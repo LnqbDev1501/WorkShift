@@ -6,7 +6,7 @@ public sealed class HolidayRuleViewModel
 {
     public int HolidayPayRuleId { get; set; }
     [Required, StringLength(150)] public string RuleName { get; set; } = "";
-    [Required, Range(typeof(decimal), "0.01", "999.99")] public decimal? PayMultiplier { get; set; }
+    [Required, Range(typeof(decimal), "3.00", "999.99", ErrorMessage = "Pay multiplier must be at least 3.00 (up to 999.99).")] public decimal? PayMultiplier { get; set; }
     [Required, DataType(DataType.Date)] public DateOnly? EffectiveFrom { get; set; }
     public int? ReplacedRuleId { get; set; }
     public string Status { get; set; } = "";

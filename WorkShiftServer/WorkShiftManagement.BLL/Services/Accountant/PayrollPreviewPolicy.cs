@@ -9,6 +9,48 @@ public static class PayrollPreviewPolicy
     // Standard 24-hour review/response window from actual UTC send timestamp.
     public static DateTime StandardDeadline(DateTime utc) => utc.AddHours(24);
 
+    public static bool IsTimelyLinkedAdjustment(PayrollCorrectionRequest r, EmployeeRewardsPenalty a) =>
+        !a.IsDeleted
+        && string.Equals(a.AdjustmentType, "PENALTY", StringComparison.OrdinalIgnoreCase)
+        && a.RootCompensationId.HasValue
+        && a.PayrollCorrectionRequestId == r.CorrectionRequestId
+        && a.CreatedAt < r.ResponseDeadlineAt
+        && (r.Payroll == null || (a.UserId == r.Payroll.UserId && a.PayrollPeriodId == r.Payroll.PayrollPeriodId));
+
+    public static bool HasPendingTimelyAdjustment(PayrollCorrectionRequest r) =>
+        r.EmployeeRewardsPenalties.Any(a => IsTimelyLinkedAdjustment(r, a)
+            && string.Equals(a.ApprovalStatus, "PENDING", StringComparison.OrdinalIgnoreCase));
+
+    public static EmployeeRewardsPenalty? LatestApprovedTimelyAdjustment(PayrollCorrectionRequest r) =>
+        r.EmployeeRewardsPenalties
+            .Where(a => IsTimelyLinkedAdjustment(r, a)
+                && string.Equals(a.ApprovalStatus, "APPROVED", StringComparison.OrdinalIgnoreCase)
+                && a.ApprovedAt.HasValue)
+            .OrderByDescending(a => a.RevisionNo)
+            .ThenByDescending(a => a.RewardPenaltyId)
+            .FirstOrDefault();
+
+    public static DateTime? EffectiveCorrectDeadline(PayrollCorrectionRequest r)
+    {
+        if (HasPendingTimelyAdjustment(r)) return null;
+        var approved = LatestApprovedTimelyAdjustment(r);
+        if (approved?.ApprovedAt is { } approvedAt)
+        {
+            var grace = StandardDeadline(approvedAt);
+            return grace > r.ResponseDeadlineAt ? grace : r.ResponseDeadlineAt;
+        }
+        return r.ResponseDeadlineAt;
+    }
+
+    public static bool IsCorrectionExpired(PayrollCorrectionRequest r, DateTime now)
+    {
+        if (r.Status == "EXPIRED") return true;
+        if (r.Status != "OPEN") return false;
+        if (HasPendingTimelyAdjustment(r)) return false;
+        var deadline = EffectiveCorrectDeadline(r);
+        return deadline.HasValue && deadline.Value <= now;
+    }
+
     public static bool Mutable(PayrollPeriod p) => p.Status is "CALCULATED" or "REVISION_REQUIRED";
     public static PayrollFeedbackRequest Root(PayrollReviewData d, PayrollFeedbackRequest row)
     {

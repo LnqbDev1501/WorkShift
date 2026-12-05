@@ -60,6 +60,7 @@ public sealed class PayrollCalculationRepo(AppDbContext db) : IPayrollCalculatio
             Period = period, EmployeeIds = ids, Timesheets = timesheets, Assignments = assignments,
             Salaries = rawSalaries.Where(s => !cancelledSalaryIds.Contains(s.SalaryHistoryId)).ToList(),
             Adjustments = await db.EmployeeRewardsPenalties.AsNoTracking()
+                .Include(a => a.User)
                 .Where(a => a.PayrollPeriodId == period.PayrollPeriodId && !a.IsDeleted).ToListAsync(ct),
             Holidays = await db.PublicHolidayConfigs.AsNoTracking().Where(h => h.IsActive
                 && h.HolidayDate >= period.StartDate && h.HolidayDate <= period.EndDate).ToListAsync(ct),

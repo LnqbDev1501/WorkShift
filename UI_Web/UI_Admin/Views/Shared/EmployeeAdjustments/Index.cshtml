@@ -65,7 +65,19 @@
                             <div class="text-xs text-secondary truncate">@row.BranchName · #@row.RewardPenaltyId</div>
                         </td>
                         <td class="px-4 py-3 max-w-xs break-words" title="@row.AdjustmentName">
-                            @(row.AdjustmentName != null && row.AdjustmentName.Length > 50 ? row.AdjustmentName.Substring(0, 50) + "..." : row.AdjustmentName)
+                            <div>@(row.AdjustmentName != null && row.AdjustmentName.Length > 50 ? row.AdjustmentName.Substring(0, 50) + "..." : row.AdjustmentName)</div>
+                            @if (row.IsAdjustment)
+                            {
+                                <div class="mt-1 inline-flex items-center gap-1 rounded-full bg-indigo-50 text-indigo-700 px-2 py-0.5 text-[11px] font-semibold">
+                                    Adjustment · Rev #@row.RevisionNo · Root #@row.RootCompensationId
+                                </div>
+                            }
+                            else if (row.AdjustmentType == EmployeeAdjustmentTypes.Penalty && row.HasPendingAdjustment)
+                            {
+                                <div class="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-50 text-amber-700 px-2 py-0.5 text-[11px] font-semibold">
+                                    Pending adjustment
+                                </div>
+                            }
                         </td>
                         <td class="px-4 py-3 whitespace-nowrap font-semibold @(Model.AdjustmentType == EmployeeAdjustmentTypes.Penalty ? "text-red-600" : "text-emerald-600")">@D.Money(row.Amount)</td>
                         <td class="px-4 py-3 whitespace-nowrap font-medium">@(row.AdjustmentDate.HasValue ? D.Date(row.AdjustmentDate) : D.Date(row.PeriodStart))<div class="text-xs text-secondary">@(row.PeriodCode != "N/A" && !string.IsNullOrEmpty(row.PeriodCode) ? row.PeriodCode : "Current week")</div></td>

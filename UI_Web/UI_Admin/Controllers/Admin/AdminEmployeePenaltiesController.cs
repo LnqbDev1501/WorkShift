@@ -12,7 +12,7 @@ public sealed class AdminEmployeePenaltiesController(EmployeeAdjustmentApiServic
     : AdminEmployeeAdjustmentReviewControllerBase(api, logger)
 {
     protected override string AdjustmentType => EmployeeAdjustmentTypes.Penalty;
-    protected override string EntityLabel => "Penalty";
+    protected override string EntityLabel => "Compensation";
 
     [HttpPost, ValidateAntiForgeryToken]
     public Task<IActionResult> Approve(int id, [Bind(Prefix = "Decision")] ReviewEmployeeAdjustmentViewModel decision, CancellationToken ct)

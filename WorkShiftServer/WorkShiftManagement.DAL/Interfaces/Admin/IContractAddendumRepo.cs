@@ -16,6 +16,8 @@ public interface IContractAddendumRepo
     Task<ContractAddendum?> GetStaffAddendumByIdAsync(int addendumId, Guid staffUserId, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<RegionalMinimumWage>> GetActiveOrPublishedRegionalWagesAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<RegionalMinimumWage>> GetAllRegionalMinimumWagesAsync(CancellationToken cancellationToken = default);
+    Task<bool> HasBranchUnresolvedWageImpactAsync(int branchId, RegionalMinimumWage wage, DateOnly targetDate, CancellationToken cancellationToken = default);
     Task<RegionalMinimumWage?> GetRegionalMinimumWageByIdAsync(int regionalMinimumWageId, CancellationToken cancellationToken = default);
 
     Task<decimal> GetEffectiveContractualHourlyRateAsync(int contractId, DateOnly effectiveDate, CancellationToken cancellationToken = default);

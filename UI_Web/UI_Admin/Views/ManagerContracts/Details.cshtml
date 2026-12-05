@@ -830,6 +830,13 @@
         </div>
 
         <div class="p-6">
+            @if (statusUpper == "ACTIVE" && Model.RegionalWageOptions.Count == 0)
+            {
+                <div class="mb-4 px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2">
+                    <span class="material-symbols-outlined text-[16px] text-amber-600 shrink-0">info</span>
+                    <span>Minimum wage addendums are locked: No new published, scheduled, or newly effective regional minimum wage change is available.</span>
+                </div>
+            }
             @if (Model.Addendums == null || Model.Addendums.Count == 0)
             {
                 <div class="py-8 text-center text-slate-500 text-xs bg-slate-50 rounded-xl border border-slate-200/70">
@@ -1649,24 +1656,37 @@
                         <select id="addendum-type-select" name="AddendumType" onchange="onAddendumTypeChange()"
                                 class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm">
                             <option value="OTHER">OTHER (Other Terms)</option>
-                            <option value="MINIMUM_WAGE_ADJUSTMENT">MINIMUM_WAGE_ADJUSTMENT (Minimum Wage)</option>
+                            <option value="MINIMUM_WAGE_ADJUSTMENT">
+                                @(Model.RegionalWageOptions.Count > 0
+                                    ? "MINIMUM_WAGE_ADJUSTMENT (Minimum Wage)"
+                                    : "MINIMUM_WAGE_ADJUSTMENT (Locked — No Eligible Wage Change)")
+                            </option>
                         </select>
                     </div>
 
                     <div id="addendum-wage-group" class="hidden space-y-3 p-3 bg-indigo-50/60 border border-indigo-200 rounded-xl">
-                        <div>
-                            <label class="block text-xs font-semibold text-indigo-900 mb-1">Regional Minimum Wage Rule</label>
-                            <select id="addendum-wage-select" name="RegionalMinimumWageId" onchange="previewMinWage()"
-                                    class="w-full px-3 py-2 border border-indigo-200 bg-white rounded-xl text-xs">
-                                <option value="">-- Select Regional Minimum Wage --</option>
-                                @foreach (var w in Model.RegionalWageOptions)
-                                {
-                                    <option value="@w.RegionalMinimumWageId">
-                                        @w.WageName — @w.MinimumHourlyRate.ToString("N0") VND/h (@w.Status@(w.EffectiveFrom.HasValue ? $", from {w.EffectiveFrom.Value:dd/MM/yyyy}" : ""))
-                                    </option>
-                                }
-                            </select>
-                        </div>
+                        @if (Model.RegionalWageOptions.Count == 0)
+                        {
+                            <div id="addendum-wage-locked-notice" class="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">
+                                No new published, scheduled, or newly effective regional minimum wage change is available.
+                            </div>
+                        }
+                        else
+                        {
+                            <div>
+                                <label class="block text-xs font-semibold text-indigo-900 mb-1">Regional Minimum Wage Rule</label>
+                                <select id="addendum-wage-select" name="RegionalMinimumWageId" onchange="previewMinWage()"
+                                        class="w-full px-3 py-2 border border-indigo-200 bg-white rounded-xl text-xs">
+                                    <option value="">-- Select Regional Minimum Wage --</option>
+                                    @foreach (var w in Model.RegionalWageOptions)
+                                    {
+                                        <option value="@w.RegionalMinimumWageId">
+                                            @w.WageName — @w.MinimumHourlyRate.ToString("N0") VND/h (@w.Status@(w.EffectiveFrom.HasValue ? $", from {w.EffectiveFrom.Value:dd/MM/yyyy}" : ""))
+                                        </option>
+                                    }
+                                </select>
+                            </div>
+                        }
                         <div id="min-wage-preview-box" class="hidden text-xs p-2.5 rounded-lg bg-white border border-slate-200 space-y-1"></div>
                     </div>
 
@@ -1881,7 +1901,8 @@
         document.getElementById('addendum-edit-id').value = '';
         document.getElementById('addendum-type-group').classList.remove('hidden');
         document.getElementById('addendum-type-select').value = 'OTHER';
-        document.getElementById('addendum-wage-select').value = '';
+        var wageSelect = document.getElementById('addendum-wage-select');
+        if (wageSelect) wageSelect.value = '';
         document.getElementById('addendum-effective-from').value = '@todayVn.ToString("yyyy-MM-dd")';
         document.getElementById('addendum-reason').value = '';
         document.getElementById('addendum-terms').value = '';
@@ -1898,7 +1919,8 @@
         document.getElementById('addendum-edit-id').value = id;
         document.getElementById('addendum-type-group').classList.add('hidden');
         document.getElementById('addendum-type-select').value = type;
-        document.getElementById('addendum-wage-select').value = wageId || '';
+        var wageSelect = document.getElementById('addendum-wage-select');
+        if (wageSelect) wageSelect.value = wageId || '';
         document.getElementById('addendum-effective-from').value = eff;
         document.getElementById('addendum-reason').value = reason || '';
         document.getElementById('addendum-terms').value = terms || '';
@@ -1915,17 +1937,23 @@
     function onAddendumTypeChange() {
         var t = document.getElementById('addendum-type-select').value;
         var wg = document.getElementById('addendum-wage-group');
+        var submitBtn = document.getElementById('addendum-submit-btn');
+        var wageSelect = document.getElementById('addendum-wage-select');
+        var hasWageOptions = @((Model.RegionalWageOptions.Count > 0).ToString().ToLowerInvariant());
         if (t === 'MINIMUM_WAGE_ADJUSTMENT') {
             wg.classList.remove('hidden');
+            if (submitBtn) submitBtn.disabled = !hasWageOptions;
         } else {
             wg.classList.add('hidden');
-            document.getElementById('addendum-wage-select').value = '';
+            if (wageSelect) wageSelect.value = '';
+            if (submitBtn) submitBtn.disabled = false;
         }
     }
 
     async function previewMinWage() {
         var t = document.getElementById('addendum-type-select').value;
-        var wageId = document.getElementById('addendum-wage-select').value;
+        var wageSelect = document.getElementById('addendum-wage-select');
+        var wageId = wageSelect ? wageSelect.value : '';
         var eff = document.getElementById('addendum-effective-from').value;
         var box = document.getElementById('min-wage-preview-box');
         if (t !== 'MINIMUM_WAGE_ADJUSTMENT' || !wageId) {

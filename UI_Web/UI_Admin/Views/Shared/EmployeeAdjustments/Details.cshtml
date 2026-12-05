@@ -23,17 +23,45 @@
         <div class="form-heading min-w-0 flex-1">
             <div class="list-eyebrow">People · Compensation</div>
             <h1 class="text-display-lg font-display-lg text-on-surface break-words break-all [overflow-wrap:anywhere]">@row.EmployeeName</h1>
-            <p class="break-words break-all">@label #@row.RewardPenaltyId · @row.BranchName</p>
+            <p class="break-words break-all">
+                @if (row.IsAdjustment)
+                {
+                    <span class="inline-flex items-center rounded-full bg-indigo-50 text-indigo-700 px-2.5 py-0.5 text-xs font-semibold mr-2">Adjustment · Revision #@row.RevisionNo</span>
+                    <span>Root #@row.RootCompensationId · @row.BranchName</span>
+                }
+                else
+                {
+                    <span>@label #@row.RewardPenaltyId · @row.BranchName</span>
+                }
+            </p>
         </div>
+        @if (row.IsAdjustment && row.RootCompensationId.HasValue)
+        {
+            <a asp-action="Details" asp-route-id="@row.RootCompensationId" class="btn btn-secondary text-sm">
+                View Root #@row.RootCompensationId
+            </a>
+        }
     </div>
     <partial name="~/Views/Shared/EmployeeAdjustments/_Messages.cshtml" />
     <div asp-validation-summary="All" class="text-red-700" role="alert"></div>
-    <partial name="_ListMetrics" model='@(new ListMetricViewModel[] {
-        new("Amount", D.Money(row.Amount), label + " value", row.AdjustmentType == EmployeeAdjustmentTypes.Penalty ? "gavel" : "workspace_premium", "#f59e0b"),
-        new("Applicable date", row.AdjustmentDate.HasValue ? D.Date(row.AdjustmentDate) : D.Date(row.PeriodStart), row.PeriodCode != "N/A" ? row.PeriodCode : "Current week", "event", "#0891b2"),
-        new("Period range", D.Date(row.PeriodStart) + " → " + D.Date(row.PeriodEnd), "Payroll window", "date_range", "#0891b2"),
-        new("Created", D.Time(row.CreatedAt), "UTC+7", "schedule", "#4f46e5")
-    })' />
+    @if (row.AdjustmentType == EmployeeAdjustmentTypes.Penalty)
+    {
+        <partial name="_ListMetrics" model='@(new ListMetricViewModel[] {
+            new(row.IsAdjustment ? "Proposed New Amount" : "Original Amount", D.Money(row.Amount), $"Revision #{row.RevisionNo}", "gavel", "#f59e0b"),
+            new("Effective Amount", D.Money(row.EffectiveAmount), $"Root #{(row.RootCompensationId ?? row.RewardPenaltyId)} · Orig: {D.Money(row.OriginalAmount)}", "payments", "#10b981"),
+            new("Applicable date", row.AdjustmentDate.HasValue ? D.Date(row.AdjustmentDate) : D.Date(row.PeriodStart), row.PeriodCode != "N/A" ? row.PeriodCode : "Current week", "event", "#0891b2"),
+            new("Period status", string.IsNullOrWhiteSpace(row.PeriodStatus) ? "—" : row.PeriodStatus, D.Date(row.PeriodStart) + " → " + D.Date(row.PeriodEnd), "date_range", "#4f46e5")
+        })' />
+    }
+    else
+    {
+        <partial name="_ListMetrics" model='@(new ListMetricViewModel[] {
+            new("Amount", D.Money(row.Amount), label + " value", "workspace_premium", "#f59e0b"),
+            new("Applicable date", row.AdjustmentDate.HasValue ? D.Date(row.AdjustmentDate) : D.Date(row.PeriodStart), row.PeriodCode != "N/A" ? row.PeriodCode : "Current week", "event", "#0891b2"),
+            new("Period range", D.Date(row.PeriodStart) + " → " + D.Date(row.PeriodEnd), "Payroll window", "date_range", "#0891b2"),
+            new("Created", D.Time(row.CreatedAt), "UTC+7", "schedule", "#4f46e5")
+        })' />
+    }
     <section class="bg-surface-container-lowest rounded-xl shadow-sm p-unit-5 flex flex-col gap-unit-4 min-w-0">
         <h2 class="text-title-lg font-semibold">Item information</h2>
         <dl class="grid grid-cols-1 md:grid-cols-3 gap-unit-4 text-body-md">
@@ -44,9 +72,71 @@
             <div class="min-w-0"><dt class="text-secondary">Payroll period</dt><dd class="break-words break-all">@row.PeriodName · #@row.PayrollPeriodId<div class="text-xs text-secondary">@row.PeriodCode · <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold @D.PeriodStatusBadge(row.PeriodStatus)">@row.PeriodStatus</span></div></dd></div>
             <div class="min-w-0"><dt class="text-secondary">Created (UTC+7)</dt><dd>@D.Time(row.CreatedAt)</dd></div>
             <div class="min-w-0"><dt class="text-secondary">Created by</dt><dd class="break-words break-all">@(row.CreatedByName ?? "—")<div class="text-xs break-all text-secondary">@row.CreatedBy</div></dd></div>
+            @if (row.AdjustmentType == EmployeeAdjustmentTypes.Penalty)
+            {
+                var diffPrefix = row.AmountDifference > 0 ? "+" : row.AmountDifference < 0 ? "-" : "";
+                <div class="min-w-0"><dt class="text-secondary">Revision / Type</dt><dd>@(row.IsAdjustment ? $"Adjustment (Rev #{row.RevisionNo} · Root #{row.RootCompensationId})" : $"Original (Rev #{row.RevisionNo})")</dd></div>
+                <div class="min-w-0"><dt class="text-secondary">Original / Effective / Diff</dt><dd>@D.Money(row.OriginalAmount) → <strong>@D.Money(row.EffectiveAmount)</strong>@if (row.IsAdjustment) { <span class="text-xs text-secondary ml-1">(@diffPrefix@D.Money(Math.Abs(row.AmountDifference)) vs effective)</span> }</dd></div>
+                @if (row.PayrollCorrectionRequestId.HasValue)
+                {
+                    <div class="min-w-0"><dt class="text-secondary">Correction Request</dt><dd class="font-semibold text-indigo-700">#@row.PayrollCorrectionRequestId</dd></div>
+                }
+            }
         </dl>
         <div class="min-w-0"><h3 class="text-label-md text-secondary mb-1">Reason</h3><p class="whitespace-pre-wrap break-words break-all [overflow-wrap:anywhere]">@row.Reason</p></div>
     </section>
+
+    @if (row.AdjustmentType == EmployeeAdjustmentTypes.Penalty && row.Revisions.Count > 0)
+    {
+        <section class="bg-surface-container-lowest rounded-xl shadow-sm p-unit-5 flex flex-col gap-unit-3 min-w-0">
+            <h2 class="text-title-lg font-semibold">Revision History</h2>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead>
+                        <tr class="bg-surface-container-low text-secondary text-xs uppercase">
+                            <th class="px-4 py-2.5">Revision</th>
+                            <th class="px-4 py-2.5">Amount</th>
+                            <th class="px-4 py-2.5">Reason</th>
+                            <th class="px-4 py-2.5">Correction Req</th>
+                            <th class="px-4 py-2.5">Status</th>
+                            <th class="px-4 py-2.5">Created (UTC+7)</th>
+                            <th class="px-4 py-2.5">Reviewed (UTC+7)</th>
+                            <th class="px-4 py-2.5 text-right">Details</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var rev in row.Revisions)
+                        {
+                            <tr class="border-b border-surface-container-low @(rev.RewardPenaltyId == row.RewardPenaltyId ? "bg-indigo-50/40" : "")">
+                                <td class="px-4 py-2.5 font-semibold">
+                                    Rev #@rev.RevisionNo
+                                    @if (rev.IsEffective)
+                                    {
+                                        <span class="ml-1 rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[10px] font-bold">EFFECTIVE</span>
+                                    }
+                                </td>
+                                <td class="px-4 py-2.5 font-semibold text-red-600">@D.Money(rev.Amount)</td>
+                                <td class="px-4 py-2.5 max-w-xs break-words">@rev.Reason</td>
+                                <td class="px-4 py-2.5">@(rev.PayrollCorrectionRequestId.HasValue ? $"#{rev.PayrollCorrectionRequestId}" : "—")</td>
+                                <td class="px-4 py-2.5"><span class="rounded-full px-2.5 py-0.5 text-xs font-semibold @D.Badge(rev.ApprovalStatus)">@rev.ApprovalStatus</span></td>
+                                <td class="px-4 py-2.5 text-xs text-secondary">
+                                    <div>@(rev.CreatedByName ?? "—")</div>
+                                    <div>@D.Time(rev.CreatedAt)</div>
+                                </td>
+                                <td class="px-4 py-2.5 text-xs text-secondary">
+                                    <div>@(rev.ReviewedByName ?? "—")</div>
+                                    <div>@D.Time(rev.ReviewedAt)</div>
+                                </td>
+                                <td class="px-4 py-2.5 text-right">
+                                    <a asp-action="Details" asp-route-id="@rev.RewardPenaltyId" class="text-indigo-700 hover:underline font-medium">View #@rev.RewardPenaltyId</a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    }
     @if (row.ApprovalStatus is "APPROVED" or "REJECTED")
     {
         <section class="bg-surface-container-lowest rounded-xl shadow-sm p-unit-5 flex flex-col gap-unit-3 min-w-0">
@@ -59,12 +149,24 @@
     @if (canReview)
     {
         <section class="bg-surface-container-lowest rounded-xl shadow-sm p-unit-5 flex flex-col gap-unit-4">
-            <h2 class="text-title-lg font-semibold">Review @labelLower</h2>
+            <h2 class="text-title-lg font-semibold">Review @(row.IsAdjustment ? $"adjustment (Revision #{row.RevisionNo})" : labelLower)</h2>
+            @if (row.IsAdjustment)
+            {
+                var reviewDiffPrefix = row.AmountDifference > 0 ? "+" : row.AmountDifference < 0 ? "-" : "";
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-4 text-sm">
+                    <div><div class="text-xs text-secondary">Original Amount</div><div class="font-semibold">@D.Money(row.OriginalAmount)</div></div>
+                    <div><div class="text-xs text-secondary">Current Effective Amount</div><div class="font-semibold">@D.Money(row.EffectiveAmount)</div></div>
+                    <div><div class="text-xs text-secondary">Proposed New Amount</div><div class="font-bold text-indigo-700">@D.Money(row.Amount)</div></div>
+                    <div><div class="text-xs text-secondary">Difference</div><div class="font-semibold">@reviewDiffPrefix@D.Money(Math.Abs(row.AmountDifference))</div></div>
+                </div>
+            }
             @if (!row.CanApprove)
             {
                 var blockedReason = string.Equals(row.PeriodStatus, "CLOSED", StringComparison.OrdinalIgnoreCase)
                     ? $"This {labelLower} can no longer be reviewed (the payroll period is CLOSED)."
-                    : $"This {labelLower} can no longer be approved (the payroll period is CLOSED, the item is linked to payroll, or the employee is no longer eligible).";
+                    : row.IsAdjustment
+                        ? $"This compensation adjustment cannot be approved (requires DRAFT/OPEN period or REVISION_REQUIRED with an active unexpired OPEN Correction Request)."
+                        : $"This {labelLower} can no longer be approved (new compensation approval requires a DRAFT or OPEN payroll period, an unlinked item, and an active employee).";
                 <div role="alert" class="rounded-xl bg-amber-50 text-amber-800 p-unit-3">@blockedReason</div>
             }
 
@@ -90,6 +192,57 @@
                             <span>Reject @labelLower</span>
                         </button>
                     }
+                </div>
+            </form>
+        </section>
+    }
+    @if (manager && row.CanRequestAdjustment)
+    {
+        <section class="bg-surface-container-lowest rounded-xl shadow-sm p-unit-5 flex flex-col gap-unit-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-title-lg font-semibold">Request Adjustment</h2>
+                    <p class="text-sm text-secondary">Propose a new compensation amount without modifying original amount #@row.RewardPenaltyId. Admin approval is required before the new amount takes effect.</p>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-4 text-sm">
+                <div><div class="text-xs text-secondary">Compensation Name</div><div class="font-semibold">@row.AdjustmentName</div></div>
+                <div><div class="text-xs text-secondary">Employee</div><div class="font-semibold">@row.EmployeeName</div></div>
+                <div><div class="text-xs text-secondary">Applicable Date</div><div class="font-semibold">@(row.AdjustmentDate.HasValue ? D.Date(row.AdjustmentDate) : "—")</div></div>
+                <div><div class="text-xs text-secondary">Current Approved Amount</div><div class="font-bold text-red-600">@D.Money(row.EffectiveAmount)</div></div>
+            </div>
+            <form method="post" asp-action="RequestAdjustment" asp-route-id="@row.RewardPenaltyId" id="request-adjustment-form" class="flex flex-col gap-unit-4">
+                @Html.AntiForgeryToken()
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-unit-4">
+                    <div>
+                        <label for="AdjustmentRequest_NewAmount" class="block text-label-md text-secondary mb-2">Proposed New Amount (₫) *</label>
+                        <input id="AdjustmentRequest_NewAmount" name="AdjustmentRequest.NewAmount" type="number" min="0.01" max="9999999999999999.99" step="0.01" required value="@Model.AdjustmentRequest.NewAmount" class="w-full h-[44px] px-3 border border-surface-container-high rounded-xl" />
+                        <span asp-validation-for="AdjustmentRequest.NewAmount" class="text-red-700 text-xs mt-1 block"></span>
+                    </div>
+                    @if (string.Equals(row.PeriodStatus, "REVISION_REQUIRED", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <div>
+                            <label for="AdjustmentRequest_PayrollCorrectionRequestId" class="block text-label-md text-secondary mb-2">Linked Payroll Correction Request *</label>
+                            <select id="AdjustmentRequest_PayrollCorrectionRequestId" name="AdjustmentRequest.PayrollCorrectionRequestId" required class="w-full h-[44px] px-3 border border-surface-container-high rounded-xl">
+                                <option value="">Select OPEN correction request</option>
+                                @foreach (var cr in row.EligibleCorrectionRequests)
+                                {
+                                    <option value="@cr.CorrectionRequestId" selected="@(Model.AdjustmentRequest.PayrollCorrectionRequestId == cr.CorrectionRequestId)">
+                                        #@cr.CorrectionRequestId (Payroll V@cr.PayrollVersionNo · Due @D.Time(cr.ResponseDeadlineAt)) — @cr.Reason
+                                    </option>
+                                }
+                            </select>
+                            <span asp-validation-for="AdjustmentRequest.PayrollCorrectionRequestId" class="text-red-700 text-xs mt-1 block"></span>
+                        </div>
+                    }
+                </div>
+                <div>
+                    <label for="AdjustmentRequest_Reason" class="block text-label-md text-secondary mb-2">Adjustment Reason *</label>
+                    <textarea id="AdjustmentRequest_Reason" name="AdjustmentRequest.Reason" rows="3" maxlength="500" required placeholder="Explain the verification result and proposed new amount..." class="w-full px-3 py-3 border border-surface-container-high rounded-xl">@Model.AdjustmentRequest.Reason</textarea>
+                    <span asp-validation-for="AdjustmentRequest.Reason" class="text-red-700 text-xs mt-1 block"></span>
+                </div>
+                <div class="flex justify-end">
+                    <button type="submit" id="request-adjustment-submit-btn" class="btn btn-primary cursor-pointer">Request Adjustment</button>
                 </div>
             </form>
         </section>
@@ -212,6 +365,17 @@
                     toggleDeleteModal(false);
                 }
             });
+
+            const adjForm = document.getElementById('request-adjustment-form');
+            const adjBtn = document.getElementById('request-adjustment-submit-btn');
+            if (adjForm && adjBtn) {
+                adjForm.addEventListener('submit', function () {
+                    if (adjForm.checkValidity()) {
+                        adjBtn.disabled = true;
+                        adjBtn.textContent = 'Submitting...';
+                    }
+                });
+            }
         })();
     </script>
 }

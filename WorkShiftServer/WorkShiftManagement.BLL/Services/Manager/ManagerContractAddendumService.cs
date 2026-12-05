@@ -11,6 +11,7 @@ using WorkShiftManagement.BLL.Interfaces.Admin;
 using WorkShiftManagement.BLL.Interfaces.Manager;
 using WorkShiftManagement.BLL.Interfaces.Realtime;
 using WorkShiftManagement.BLL.Interfaces.Upload;
+using WorkShiftManagement.BLL.Policies;
 using WorkShiftManagement.DAL.Entities;
 using WorkShiftManagement.DAL.Interfaces.Admin;
 using NotificationEntity = WorkShiftManagement.DAL.Entities.Notification;
@@ -67,11 +68,14 @@ public class ManagerContractAddendumService(
     {
         var manager = await RequireManagerAsync(managerId, cancellationToken);
         var regionWageId = manager.Branch?.Region?.RegionalMinimumWageId;
-        var wages = await repository.GetActiveOrPublishedRegionalWagesAsync(cancellationToken);
+        var allWages = await repository.GetAllRegionalMinimumWagesAsync(cancellationToken);
+        var allWagesById = allWages.ToDictionary(w => w.RegionalMinimumWageId);
+        var wages = allWages
+            .Where(w => RegionalMinimumWageChangePolicy.IsActiveOrPendingChangeStatus(w.Status))
+            .ToList();
 
         if (regionWageId.HasValue)
         {
-            var wageById = wages.ToDictionary(w => w.RegionalMinimumWageId);
             wages = wages.Where(w =>
             {
                 var visited = new HashSet<int>();
@@ -80,21 +84,47 @@ public class ManagerContractAddendumService(
                 {
                     if (cursor.Value == regionWageId.Value)
                         return true;
-                    cursor = wageById.TryGetValue(cursor.Value, out var node) ? node.ReplacedWageId : null;
+                    cursor = allWagesById.TryGetValue(cursor.Value, out var node) ? node.ReplacedWageId : null;
                 }
                 return false;
             }).ToList();
         }
 
-        return wages.Select(w => new RegionalWageOptionResponse
+        var todayVn = GetTodayVn();
+        var branchId = manager.BranchId ?? 0;
+        var eligibleWages = new List<RegionalWageOptionResponse>();
+
+        foreach (var w in wages)
         {
-            RegionalMinimumWageId = w.RegionalMinimumWageId,
-            WageName = w.WageName,
-            MinimumHourlyRate = w.MinimumHourlyRate,
-            Status = w.Status,
-            EffectiveFrom = w.EffectiveFrom,
-            EffectiveTo = w.EffectiveTo
-        }).ToList();
+            var replacedWage = w.ReplacedWageId.HasValue && allWagesById.TryGetValue(w.ReplacedWageId.Value, out var rw)
+                ? rw
+                : null;
+
+            bool hasBranchNeed = true;
+            if (RegionalMinimumWageChangePolicy.IsActiveStatus(w.Status))
+            {
+                if (!w.ReplacedWageId.HasValue)
+                    continue;
+
+                var targetDate = w.EffectiveFrom ?? todayVn;
+                hasBranchNeed = await repository.HasBranchUnresolvedWageImpactAsync(branchId, w, targetDate, cancellationToken);
+            }
+
+            if (!RegionalMinimumWageChangePolicy.IsEligibleNewWageChange(w, replacedWage, todayVn, hasBranchNeed))
+                continue;
+
+            eligibleWages.Add(new RegionalWageOptionResponse
+            {
+                RegionalMinimumWageId = w.RegionalMinimumWageId,
+                WageName = w.WageName,
+                MinimumHourlyRate = w.MinimumHourlyRate,
+                Status = w.Status,
+                EffectiveFrom = w.EffectiveFrom,
+                EffectiveTo = w.EffectiveTo
+            });
+        }
+
+        return eligibleWages;
     }
 
     public async Task<MinimumWageAddendumPreviewResponse> PreviewMinimumWageAdjustmentAsync(
@@ -114,8 +144,11 @@ public class ManagerContractAddendumService(
 
         var wage = await repository.GetRegionalMinimumWageByIdAsync(regionalMinimumWageId, cancellationToken)
             ?? throw new KeyNotFoundException("Regional minimum wage was not found.");
-        if (wage.Status is not ("ACTIVE" or "PUBLISH"))
-            throw new InvalidOperationException($"Regional minimum wage '{wage.WageName}' has status '{wage.Status}' and cannot be used.");
+        var replacedWage = wage.ReplacedWageId.HasValue
+            ? await repository.GetRegionalMinimumWageByIdAsync(wage.ReplacedWageId.Value, cancellationToken)
+            : null;
+        if (!RegionalMinimumWageChangePolicy.IsEligibleNewWageChange(wage, replacedWage, GetTodayVn(), true))
+            throw new InvalidOperationException(RegionalMinimumWageChangePolicy.NoNewWageChangeMessage);
 
         var targetDate = effectiveFrom ?? wage.EffectiveFrom ?? GetTodayVn();
         var (eligible, caseType, message, effectiveContractualRate, actualRate, suggestedNewRate) =
@@ -578,8 +611,11 @@ public class ManagerContractAddendumService(
         int? excludeAddendumId,
         CancellationToken cancellationToken)
     {
-        if (wage.Status is not ("ACTIVE" or "PUBLISH"))
-            throw new InvalidOperationException($"Regional minimum wage '{wage.WageName}' has status '{wage.Status}' and cannot be used.");
+        var replacedWage = wage.ReplacedWageId.HasValue
+            ? await repository.GetRegionalMinimumWageByIdAsync(wage.ReplacedWageId.Value, cancellationToken)
+            : null;
+        if (!RegionalMinimumWageChangePolicy.IsEligibleNewWageChange(wage, replacedWage, GetTodayVn(), true))
+            throw new InvalidOperationException(RegionalMinimumWageChangePolicy.NoNewWageChangeMessage);
         if (wage.MinimumHourlyRate <= 0)
             throw new InvalidOperationException("Regional minimum wage must be greater than 0.");
         if (wage.EffectiveFrom.HasValue && effectiveFrom < wage.EffectiveFrom.Value)
@@ -802,8 +838,11 @@ public class ManagerContractAddendumService(
         await RequireManagerAsync(managerId, cancellationToken);
         var wage = await repository.GetRegionalMinimumWageByIdAsync(request.RegionalMinimumWageId, cancellationToken)
             ?? throw new KeyNotFoundException("Regional minimum wage was not found.");
-        if (wage.Status is not ("ACTIVE" or "PUBLISH"))
-            throw new InvalidOperationException($"Regional minimum wage '{wage.WageName}' has status '{wage.Status}' and cannot be used.");
+        var replacedWage = wage.ReplacedWageId.HasValue
+            ? await repository.GetRegionalMinimumWageByIdAsync(wage.ReplacedWageId.Value, cancellationToken)
+            : null;
+        if (!RegionalMinimumWageChangePolicy.IsEligibleNewWageChange(wage, replacedWage, GetTodayVn(), true))
+            throw new InvalidOperationException(RegionalMinimumWageChangePolicy.NoNewWageChangeMessage);
 
         var effectiveFrom = request.EffectiveFrom ?? wage.EffectiveFrom ?? GetTodayVn();
         var distinctContractIds = request.ContractIds.Where(id => id > 0).Distinct().ToList();

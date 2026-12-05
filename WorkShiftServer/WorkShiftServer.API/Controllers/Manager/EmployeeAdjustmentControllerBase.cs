@@ -11,6 +11,7 @@ namespace WorkShiftServer.API.Controllers.Manager;
 [Authorize(Roles = "ADMIN,MANAGER,ACCOUNTANT")]
 public abstract class EmployeeAdjustmentControllerBase(IEmployeeAdjustmentService service, ILogger logger) : ControllerBase
 {
+    protected IEmployeeAdjustmentService AdjustmentService => service;
     protected abstract string AdjustmentType { get; }
     protected async Task<IActionResult> Execute(Func<Guid, Task<IActionResult>> action)
     {
@@ -45,7 +46,12 @@ public abstract class EmployeeAdjustmentControllerBase(IEmployeeAdjustmentServic
     [HttpPost, Authorize(Roles = "MANAGER")]
     [ProducesResponseType(typeof(EmployeeAdjustmentResponse), StatusCodes.Status201Created)]
     public Task<IActionResult> Create([FromBody] SaveEmployeeAdjustmentRequest request, CancellationToken ct)
-        => Execute(async actor => { var result = await service.CreateAsync(actor, AdjustmentType, request, ct); return CreatedAtAction(nameof(Detail), new { id = result.RewardPenaltyId }, result); });
+        => Execute(async actor =>
+        {
+            var idempotencyKey = Request.Headers["Idempotency-Key"].FirstOrDefault();
+            var result = await service.CreateAsync(actor, AdjustmentType, request, ct, idempotencyKey);
+            return CreatedAtAction(nameof(Detail), new { id = result.RewardPenaltyId }, result);
+        });
     [HttpPatch("{id:int}"), Authorize(Roles = "MANAGER")]
     [ProducesResponseType(typeof(EmployeeAdjustmentResponse), StatusCodes.Status200OK)]
     public Task<IActionResult> Update(int id, [FromBody] SaveEmployeeAdjustmentRequest request, CancellationToken ct)

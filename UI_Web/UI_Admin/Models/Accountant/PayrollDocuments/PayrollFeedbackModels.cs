@@ -150,8 +150,27 @@ public class PayrollIssueResponse
     public DateTime? ExpiredAt { get; set; }
     public bool CanResend { get; set; }
     public bool CanRespond { get; set; }
+    public bool AwaitingAdminApproval { get; set; }
     public string? ManagerAction => ResponseAction;
     public string? ManagerNote => ResponseNote;
+}
+
+public sealed class CompensationSourceDifference
+{
+    public int RootCompensationId { get; set; }
+    public string AdjustmentName { get; set; } = "";
+    public int? OldRewardPenaltyId { get; set; }
+    public int? OldRevisionNo { get; set; }
+    public int? NewRewardPenaltyId { get; set; }
+    public int? NewRevisionNo { get; set; }
+    public decimal OldAmount { get; set; }
+    public decimal NewAmount { get; set; }
+    public decimal AmountDifference { get; set; }
+    public decimal OldAppliedAmount { get; set; }
+    public decimal NewAppliedAmount { get; set; }
+    public decimal OldDeferredAmount { get; set; }
+    public decimal NewDeferredAmount { get; set; }
+    public decimal DeferredDifference { get; set; }
 }
 
 public sealed class ResendPayrollIssueRequest
@@ -175,6 +194,7 @@ public sealed class PayrollCorrectionPreviewResponse
     public required CalculatedPayroll Preview { get; set; }
     public bool HasChanges { get; set; }
     public bool CreatesVersion => false;
+    public List<CompensationSourceDifference> CompensationChanges { get; set; } = [];
 }
 
 public sealed class PayrollSourceImpactResponse
@@ -195,6 +215,7 @@ public sealed class PayrollSourceImpactEmployee
     public bool HasBlockingReasons { get; set; }
     public List<string> BlockingReasons { get; set; } = [];
     public List<string> Warnings { get; set; } = [];
+    public List<CompensationSourceDifference> CompensationChanges { get; set; } = [];
     public int? ActiveCorrectionRequestId { get; set; }
     public string? ActiveCorrectionStatus { get; set; }
     public string? ActiveCorrectionManagerAction { get; set; }

@@ -92,6 +92,7 @@ public sealed class PayrollCalculationResponse
     public decimal DeferredDeductionAmount { get; set; }
     public decimal GrossSalary { get; set; }
     public decimal TotalDeduction { get; set; }
+    public decimal WeeklyDeductionCap => WorkPay * 0.30m;
     public decimal NetSalary { get; set; }
     public JsonElement? WorkInputSnapshot { get; set; }
     public List<PayrollCalculationDetailResponse> Details { get; set; } = [];

@@ -87,15 +87,15 @@
             </div>
         </div>
 
-        <!-- Total Deductions -->
+        <!-- Compensation Applied -->
         <div class="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm flex flex-col justify-between">
             <div class="flex items-center justify-between text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
-                <span>Total Deductions</span>
+                <span>Compensation Applied</span>
                 <span class="material-symbols-outlined text-rose-600 text-lg">remove_circle</span>
             </div>
             <div>
                 <div class="text-2xl font-bold text-rose-700 tracking-tight">@D.Money(p.TotalDeduction)</div>
-                <div class="text-xs text-slate-400 mt-1">Penalties &amp; Applied CF</div>
+                <div class="text-xs text-slate-400 mt-1">Applied This Period (Compensations &amp; CF)</div>
             </div>
         </div>
 
@@ -254,7 +254,7 @@
     {
         (Title: "2. Work Pay Lines", Types: new[] { "WORK" }, Icon: "schedule"),
         (Title: "3. Reward & Bonus Lines", Types: new[] { "REWARD" }, Icon: "workspace_premium"),
-        (Title: "4. Deduction & Penalty Lines", Types: new[] { "PENALTY", "ATTENDANCE_DEDUCTION", "CARRY_FORWARD_DEDUCTION" }, Icon: "remove_circle")
+        (Title: "4. Deduction & Compensation Lines", Types: new[] { "PENALTY", "ATTENDANCE_DEDUCTION", "CARRY_FORWARD_DEDUCTION" }, Icon: "remove_circle")
     })
     {
         var lines = Model.CalculationDetails.Where(d => group.Types.Contains(d.Type)).OrderBy(d => d.DisplayOrder).ToList();

@@ -41,6 +41,7 @@ public class ManagerContractAddendumController(
         }
         catch (UnauthorizedAccessException ex) { return StatusCode(403, new { message = ex.Message }); }
         catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        catch (InvalidOperationException ex) { return Conflict(new { message = ex.Message }); }
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to load minimum wage impact list for wage {WageId}", wageId);
@@ -60,6 +61,7 @@ public class ManagerContractAddendumController(
         }
         catch (UnauthorizedAccessException ex) { return StatusCode(403, new { message = ex.Message }); }
         catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        catch (InvalidOperationException ex) { return Conflict(new { message = ex.Message }); }
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to get addendums for contract {ContractId}", contractId);
@@ -120,6 +122,7 @@ public class ManagerContractAddendumController(
         }
         catch (UnauthorizedAccessException ex) { return StatusCode(403, new { message = ex.Message }); }
         catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        catch (InvalidOperationException ex) { return Conflict(new { message = ex.Message }); }
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to get addendum {AddendumId}", id);

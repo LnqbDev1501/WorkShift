@@ -54,6 +54,13 @@
     </div>
 
     <!-- Structured Regional Minimum Wage Information Card -->
+    @if (Model.IsCreationLocked)
+    {
+        <div class="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-900 flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-[20px] text-amber-600 shrink-0">lock</span>
+            <span>@(Model.LockReason ?? "No new published, scheduled, or newly effective regional minimum wage change is available.") History records remain viewable below.</span>
+        </div>
+    }
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
         <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
             <div class="flex flex-wrap items-center gap-2.5">
@@ -132,7 +139,7 @@
     <div class="bg-white border border-slate-200 rounded-2xl shadow-sm px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <!-- Left Group: Selection Controls -->
         <div class="flex flex-wrap items-center gap-2">
-            <button type="button" id="btnSelectCreate" @(countCreateEligible == 0 ? "disabled" : "")
+            <button type="button" id="btnSelectCreate" @((countCreateEligible == 0 || Model.IsCreationLocked) ? "disabled" : "")
                     class="inline-flex items-center h-8 px-2.5 text-xs font-semibold rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
                 Select Create (@countCreateEligible)
             </button>

@@ -36,7 +36,7 @@
     </div>
 
     <!-- Source Groups Tables (Manager Style) -->
-    @foreach (var type in new[] { "TIMESHEET", "WORK", "SALARY", "REWARD", "PENALTY", "ATTENDANCE_DEDUCTION", "CARRY_FORWARD", "HOLIDAY", "HOLIDAY_RULE" })
+    @foreach (var type in new[] { "TIMESHEET", "WORK", "SALARY", "REWARD", "PENALTY", "CARRY_FORWARD", "HOLIDAY", "HOLIDAY_RULE" })
     {
         var rows = Model.Sources.Where(s => s.Type == type).ToList();
         var title = type switch
@@ -45,8 +45,7 @@
             "WORK" => "Work Shifts & Attendance",
             "SALARY" => "Salary Rate Records",
             "REWARD" => "Approved Rewards",
-            "PENALTY" => "Recorded Penalties",
-            "ATTENDANCE_DEDUCTION" => "Attendance Deductions",
+            "PENALTY" => "Recorded Compensations",
             "CARRY_FORWARD" => "Available Carry Forward (FIFO)",
             "HOLIDAY" => "Public Holidays",
             _ => "Holiday Pay Rules"
