@@ -302,7 +302,7 @@ public static class TimesheetExcelExporter
         worksheet.Column(4).Width = 16;  // Role
         for (int c = 5; c <= 11; c++)
         {
-            worksheet.Column(c).Width = 30; // 7 days Mon - Sun (spacious enough for shift info)
+            worksheet.Column(c).Width = 36; // 7 days Mon - Sun (spacious enough for shift info & excused tags)
         }
         worksheet.Column(12).Width = 12; // Assigned
         worksheet.Column(13).Width = 13; // Completed
@@ -331,7 +331,8 @@ public static class TimesheetExcelExporter
         var lines = new List<string>();
         bool hasAbsent = false;
         bool hasLeave = false;
-        bool hasLateOrEarly = false;
+        bool hasExcusedRequest = false;
+        bool hasUnexcusedLateOrEarly = false;
 
         foreach (var s in shifts)
         {
@@ -352,11 +353,20 @@ public static class TimesheetExcelExporter
             {
                 string inTime = s.CheckInTime.HasValue ? s.CheckInTime.Value.AddHours(7).ToString("HH:mm") : "--:--";
                 string outTime = s.CheckOutTime.HasValue ? s.CheckOutTime.Value.AddHours(7).ToString("HH:mm") : "--:--";
-                lines.Add($"{s.ShiftName}: {inTime}-{outTime}");
+                var tags = new List<string>();
+                if (s.HasApprovedLateArrival) tags.Add("Excused Late");
+                if (s.HasApprovedEarlyLeave) tags.Add("Excused Early");
+                string tagText = tags.Count > 0 ? $" ({string.Join(", ", tags)})" : "";
+                lines.Add($"{s.ShiftName}: {inTime}-{outTime}{tagText}");
 
-                if (s.TotalLateMinutes > 0 || s.TotalEarlyLeaveMinutes > 0)
+                if ((s.TotalLateMinutes > 0 && !s.HasApprovedLateArrival) ||
+                    (s.TotalEarlyLeaveMinutes > 0 && !s.HasApprovedEarlyLeave))
                 {
-                    hasLateOrEarly = true;
+                    hasUnexcusedLateOrEarly = true;
+                }
+                else if (s.HasApprovedLateArrival || s.HasApprovedEarlyLeave)
+                {
+                    hasExcusedRequest = true;
                 }
             }
         }
@@ -372,12 +382,12 @@ public static class TimesheetExcelExporter
             cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#FEE2E2");
             cell.Style.Font.FontColor = XLColor.FromHtml("#DC2626");
         }
-        else if (hasLateOrEarly)
+        else if (hasUnexcusedLateOrEarly)
         {
             cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#FEF3C7");
             cell.Style.Font.FontColor = XLColor.FromHtml("#92400E");
         }
-        else if (hasLeave)
+        else if (hasLeave || hasExcusedRequest)
         {
             cell.Style.Fill.BackgroundColor = XLColor.FromHtml("#EFF6FF");
             cell.Style.Font.FontColor = XLColor.FromHtml("#1D4ED8");
