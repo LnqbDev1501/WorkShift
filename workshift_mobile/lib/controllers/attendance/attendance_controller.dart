@@ -118,13 +118,18 @@ class AttendanceController extends ChangeNotifier {
     return isCheckIn ? checkInSession?.sessionId : checkOutSession?.sessionId;
   }
 
-  double get effectiveAccuracy => math.min(currentAccuracy ?? 0.0, 50.0);
-  double get effectiveDistanceMeters =>
-      math.max(0.0, distanceMeters - effectiveAccuracy);
+  static const double maxGpsAccuracyMeters = 30.0;
+  static const double fixedGpsToleranceMeters = 10.0;
+
+  bool get isGpsAccuracyAcceptable =>
+      (currentAccuracy ?? 0.0) <= maxGpsAccuracyMeters;
+
+  double get allowedDistanceMeters =>
+      shift.maxAttendanceDistanceMeters + fixedGpsToleranceMeters;
 
   bool get isWithinGeofence {
     if (currentLat == null || currentLng == null) return false;
-    return effectiveDistanceMeters <= shift.maxAttendanceDistanceMeters;
+    return isGpsAccuracyAcceptable && distanceMeters <= allowedDistanceMeters;
   }
 
   /// Initialize attendance flow with Guard 3 (Fail-Fast)

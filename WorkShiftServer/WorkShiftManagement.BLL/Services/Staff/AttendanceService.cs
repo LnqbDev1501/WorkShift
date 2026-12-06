@@ -1277,32 +1277,15 @@ public class AttendanceService : IAttendanceService
             chargeableLateMinutes = totalLateMinutes;
         }
 
-        // 5. GPS Geofencing Validation (Strictly using rule.MaxAttendanceDistanceMeters)
+        // 5. GPS Geofencing Validation (GpsAccuracy <= 30m, Distance <= MaxAttendanceDistanceMeters + 10m)
         var branch = shift.ScheduleWeek.Branch;
-        if (!branch.Latitude.HasValue || !branch.Longitude.HasValue)
-        {
-            throw new InvalidOperationException(
-                $"Branch '{branch.BranchName}' does not have GPS coordinates configured. Please contact the administrator.");
-        }
-
-        double dist = CalculateHaversineDistance(
-            (double)request.Latitude,
-            (double)request.Longitude,
-            (double)branch.Latitude.Value,
-            (double)branch.Longitude.Value);
-
-        decimal distanceMeters = Math.Round((decimal)dist, 2);
-
-        // GPS Accuracy Compensation: Deduct accuracy (capped at 50m to prevent abuse/spoofing)
-        decimal gpsAccuracy = Math.Max(0m, request.GpsAccuracy ?? 0m);
-        decimal effectiveAccuracy = Math.Min(gpsAccuracy, 50m);
-        decimal effectiveDistance = Math.Max(0m, distanceMeters - effectiveAccuracy);
-
-        if (effectiveDistance > rule.MaxAttendanceDistanceMeters)
-        {
-            throw new InvalidOperationException(
-                $"You are outside the branch check-in perimeter ({effectiveDistance:F1}m > {rule.MaxAttendanceDistanceMeters}m allowed [measured: {distanceMeters:F1}m, accuracy: ±{gpsAccuracy:F1}m]). Please move closer to {branch.BranchName}.");
-        }
+        decimal distanceMeters = ValidateBranchGeofence(
+            request.Latitude,
+            request.Longitude,
+            request.GpsAccuracy,
+            branch,
+            rule.MaxAttendanceDistanceMeters,
+            "check-in");
 
         // 6. Biometric Face Verification
         var session = await _attendanceRepo.GetFaceVerificationSessionAsync(request.SessionId, cancellationToken)
@@ -1680,31 +1663,14 @@ public class AttendanceService : IAttendanceService
             chargeableEarlyLeaveMinutes = totalEarlyLeaveMinutes;
         }
 
-        // 4. GPS Geofencing Validation
-        if (!branch.Latitude.HasValue || !branch.Longitude.HasValue)
-        {
-            throw new InvalidOperationException(
-                $"Branch '{branch.BranchName}' does not have GPS coordinates configured. Please contact the administrator.");
-        }
-
-        double dist = CalculateHaversineDistance(
-            (double)request.Latitude,
-            (double)request.Longitude,
-            (double)branch.Latitude.Value,
-            (double)branch.Longitude.Value);
-
-        decimal distanceMeters = Math.Round((decimal)dist, 2);
-
-        // GPS Accuracy Compensation: Deduct accuracy (capped at 50m to prevent abuse/spoofing)
-        decimal gpsAccuracy = Math.Max(0m, request.GpsAccuracy ?? 0m);
-        decimal effectiveAccuracy = Math.Min(gpsAccuracy, 50m);
-        decimal effectiveDistance = Math.Max(0m, distanceMeters - effectiveAccuracy);
-
-        if (effectiveDistance > maxDistanceMeters)
-        {
-            throw new InvalidOperationException(
-                $"You are outside the branch check-out perimeter ({effectiveDistance:F1}m > {maxDistanceMeters}m allowed [measured: {distanceMeters:F1}m, accuracy: ±{gpsAccuracy:F1}m]). Please move closer to {branch.BranchName}.");
-        }
+        // 4. GPS Geofencing Validation (GpsAccuracy <= 30m, Distance <= MaxAttendanceDistanceMeters + 10m)
+        decimal distanceMeters = ValidateBranchGeofence(
+            request.Latitude,
+            request.Longitude,
+            request.GpsAccuracy,
+            branch,
+            maxDistanceMeters,
+            "check-out");
 
         // 5. Biometric Face Verification
         var session = await _attendanceRepo.GetFaceVerificationSessionAsync(request.SessionId, cancellationToken)
@@ -1924,6 +1890,51 @@ public class AttendanceService : IAttendanceService
         {
             throw new ArgumentException($"Unsupported image format '{ext}'. Allowed formats: JPG, JPEG, PNG, WEBP.");
         }
+    }
+
+    /// <summary>
+    /// Validates GPS signal accuracy (max 30m) and branch geofence proximity (rule radius + fixed 10m tolerance).
+    /// </summary>
+    private static decimal ValidateBranchGeofence(
+        decimal latitude,
+        decimal longitude,
+        decimal? gpsAccuracyInput,
+        Branch branch,
+        int maxDistanceMeters,
+        string actionLabel)
+    {
+        const decimal MaxGpsAccuracyMeters = 30m;
+        const decimal FixedGpsToleranceMeters = 10m;
+
+        if (!branch.Latitude.HasValue || !branch.Longitude.HasValue)
+        {
+            throw new InvalidOperationException(
+                $"Branch '{branch.BranchName}' does not have GPS coordinates configured. Please contact the administrator.");
+        }
+
+        decimal gpsAccuracy = Math.Max(0m, gpsAccuracyInput ?? 0m);
+        if (gpsAccuracy > MaxGpsAccuracyMeters)
+        {
+            throw new InvalidOperationException(
+                $"GPS signal accuracy is too low (±{gpsAccuracy:F1}m > {MaxGpsAccuracyMeters}m maximum). Please move to an area with a clearer GPS signal and try again.");
+        }
+
+        double dist = CalculateHaversineDistance(
+            (double)latitude,
+            (double)longitude,
+            (double)branch.Latitude.Value,
+            (double)branch.Longitude.Value);
+
+        decimal distanceMeters = Math.Round((decimal)dist, 2);
+        decimal allowedDistanceMeters = maxDistanceMeters + FixedGpsToleranceMeters;
+
+        if (distanceMeters > allowedDistanceMeters)
+        {
+            throw new InvalidOperationException(
+                $"You are outside the branch {actionLabel} perimeter ({distanceMeters:F1}m > {allowedDistanceMeters}m allowed [{maxDistanceMeters}m rule + {FixedGpsToleranceMeters}m GPS tolerance], accuracy: ±{gpsAccuracy:F1}m). Please move closer to {branch.BranchName}.");
+        }
+
+        return distanceMeters;
     }
 
     private static double CalculateHaversineDistance(double lat1, double lon1, double lat2, double lon2)

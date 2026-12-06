@@ -1,4 +1,4 @@
-﻿using System.Net.Mail;
+using System.Net.Mail;
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -25,6 +25,7 @@ public class ManagerStaffService : IManagerStaffService
     private readonly AppDbContext _context;
     private readonly string _defaultAvatarUrl;
     private readonly IMemoryCache? _memoryCache;
+    private readonly WorkShiftManagement.BLL.Interfaces.Common.IUserSessionRevoker? _sessionRevoker;
 
     public ManagerStaffService(
         IManagerStaffRepo staffRepo,
@@ -33,7 +34,8 @@ public class ManagerStaffService : IManagerStaffService
         IEmployeeTypeService employeeTypeService,
         AppDbContext context,
         Microsoft.Extensions.Configuration.IConfiguration configuration,
-        IMemoryCache? memoryCache = null)
+        IMemoryCache? memoryCache = null,
+        WorkShiftManagement.BLL.Interfaces.Common.IUserSessionRevoker? sessionRevoker = null)
     {
         _staffRepo = staffRepo;
         _authService = authService;
@@ -43,6 +45,7 @@ public class ManagerStaffService : IManagerStaffService
         _defaultAvatarUrl = configuration["Cloudinary:DefaultAvatarUrl"]
             ?? throw new InvalidOperationException("Cloudinary:DefaultAvatarUrl is not configured.");
         _memoryCache = memoryCache;
+        _sessionRevoker = sessionRevoker;
     }
 
     public async Task<StaffAccountPagedResponse> GetStaffListAsync(ManagerStaffListQuery query, Guid managerId)
@@ -291,6 +294,10 @@ public class ManagerStaffService : IManagerStaffService
         if (deactivated)
         {
             _memoryCache?.Remove(WorkShiftCacheKeys.UserRole(staffId));
+            if (_sessionRevoker != null)
+            {
+                await _sessionRevoker.RevokeAsync(staffId, "ACCOUNT_DEACTIVATED");
+            }
         }
 
         return deactivated;

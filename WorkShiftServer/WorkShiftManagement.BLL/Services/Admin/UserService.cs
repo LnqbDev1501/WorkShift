@@ -40,6 +40,7 @@ public class UserService : IUserService
     private readonly INotificationRealtimePublisher _notificationRealtimePublisher;
     private readonly IAuditLogHelper? _auditLogHelper;
     private readonly IMemoryCache? _memoryCache;
+    private readonly WorkShiftManagement.BLL.Interfaces.Common.IUserSessionRevoker? _sessionRevoker;
 
     public UserService(
         IUserRepo userRepo,
@@ -51,7 +52,8 @@ public class UserService : IUserService
         IAdminRealtimePublisher adminRealtimePublisher,
         INotificationRealtimePublisher notificationRealtimePublisher,
         IAuditLogHelper? auditLogHelper = null,
-        IMemoryCache? memoryCache = null)
+        IMemoryCache? memoryCache = null,
+        WorkShiftManagement.BLL.Interfaces.Common.IUserSessionRevoker? sessionRevoker = null)
     {
         _userRepo = userRepo;
         _authService = authService;
@@ -65,6 +67,7 @@ public class UserService : IUserService
         _notificationRealtimePublisher = notificationRealtimePublisher;
         _auditLogHelper = auditLogHelper;
         _memoryCache = memoryCache;
+        _sessionRevoker = sessionRevoker;
     }
 
     public async Task<AdminUserListResponse> GetAdminUsersAsync(GetAdminUsersRequest request)
@@ -260,10 +263,6 @@ public class UserService : IUserService
                 newValue: new
                 {
                     createdUser.UserId,
-                    createdUser.FullName,
-                    createdUser.Email,
-                    createdUser.Phone,
-                    IdentityNo = IdentityNoEncryption.Mask(createdUser.IdentityNo),
                     createdUser.RoleId,
                     RoleName = role.RoleName,
                     createdUser.BranchId,
@@ -371,17 +370,10 @@ public class UserService : IUserService
 
         var oldSnapshot = new
         {
-            user.FullName,
-            user.Phone,
-            IdentityNo = IdentityNoEncryption.Mask(user.IdentityNo),
-            user.Gender,
-            user.DateOfBirth,
-            user.Address,
-            user.Email,
+            user.UserId,
             user.BranchId,
             user.RoleId,
             RoleName = user.Role.RoleName,
-            user.AvatarUrl,
             user.Status
         };
 
@@ -488,6 +480,10 @@ public class UserService : IUserService
 
             await transaction.CommitAsync();
             _memoryCache?.Remove(WorkShiftCacheKeys.UserRole(userId));
+            if (_sessionRevoker != null && (changedFields.Contains("Branch") || changedFields.Contains("Role")))
+            {
+                await _sessionRevoker.RevokeAsync(userId, "USER_ROLE_OR_BRANCH_CHANGED");
+            }
 
             if (notification is not null)
             {
@@ -581,18 +577,11 @@ public class UserService : IUserService
                 oldValue: oldSnapshot,
                 newValue: new
                 {
-                    user.FullName,
-                    user.Phone,
-                    IdentityNo = IdentityNoEncryption.Mask(user.IdentityNo),
-                    user.Gender,
-                    user.DateOfBirth,
-                    user.Address,
-                    user.Email,
+                    user.UserId,
                     user.BranchId,
                     BranchName = user.Branch?.BranchName,
                     user.RoleId,
                     RoleName = user.Role.RoleName,
-                    user.AvatarUrl,
                     user.Status,
                     ChangedFields = changedFields
                 },
@@ -709,6 +698,10 @@ public class UserService : IUserService
             user.UpdatedAt = now;
             await _userRepo.SaveChangesAsync();
             _memoryCache?.Remove(WorkShiftCacheKeys.UserRole(userId));
+            if (_sessionRevoker != null)
+            {
+                await _sessionRevoker.RevokeAsync(userId, "ACCOUNT_DEACTIVATED");
+            }
         }
         catch
         {
@@ -810,6 +803,10 @@ public class UserService : IUserService
             user.UpdatedAt = DateTime.UtcNow;
             await _userRepo.SaveChangesAsync();
             _memoryCache?.Remove(WorkShiftCacheKeys.UserRole(userId));
+            if (_sessionRevoker != null)
+            {
+                await _sessionRevoker.RevokeAsync(userId, "ACCOUNT_DEACTIVATED");
+            }
         }
         catch (Exception exception)
         {

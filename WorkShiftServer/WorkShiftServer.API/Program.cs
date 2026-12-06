@@ -219,6 +219,9 @@ builder.Services.AddHttpClient<AuthService>(client =>
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAuditLogHelper, AuditLogHelper>();
+builder.Services.AddSingleton<WorkShiftServer.API.Services.Realtime.SignalRUserSessionRevoker>();
+builder.Services.AddSingleton<WorkShiftManagement.BLL.Interfaces.Common.IUserSessionRevoker>(
+    sp => sp.GetRequiredService<WorkShiftServer.API.Services.Realtime.SignalRUserSessionRevoker>());
 
 builder.Services.AddScoped<IUserRepo, UserRepo>();
 builder.Services.AddScoped<IUserService, UserService>();

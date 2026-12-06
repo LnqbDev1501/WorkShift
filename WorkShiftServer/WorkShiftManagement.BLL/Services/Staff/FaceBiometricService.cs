@@ -260,9 +260,9 @@ public class FaceBiometricService : IFaceBiometricService, IDisposable
             var bestFace = detectedFaces.OrderByDescending(f => f.Confidence ?? 0).First();
             var confidence = bestFace.Confidence ?? 0f;
 
-            if (confidence < 0.60f)
+            if (confidence < 0.50f)
             {
-                throw new InvalidOperationException($"Face detection confidence is too low ({confidence:P0} < 60%). Please face the camera directly in clear lighting.");
+                throw new InvalidOperationException($"Face detection confidence is too low ({confidence:P0} < 50%). Please face the camera directly in clear lighting.");
             }
 
             if (bestFace.Landmarks != null && bestFace.Landmarks.Count >= 5)
