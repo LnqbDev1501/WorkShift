@@ -33,10 +33,7 @@ public sealed class ScheduleWeekRepo(AppDbContext context) : IScheduleWeekRepo
         if (toDate.HasValue)
             query = query.Where(week => week.WeekStartDate <= toDate.Value);
 
-        // A closed week can be returned as completed after the service evaluates its dates.
-        if (status == "COMPLETED")
-            query = query.Where(week => week.Status == "COMPLETED" || week.Status == "REGISTRATION_CLOSED");
-        else if (status != null)
+        if (status != null)
             query = query.Where(week => week.Status == status);
 
         return query
@@ -158,6 +155,19 @@ public sealed class ScheduleWeekRepo(AppDbContext context) : IScheduleWeekRepo
 
         return affectedWeeks == 1;
     }
+
+    public Task<int> CompleteExpiredWeeksAsync(
+        DateOnly localToday,
+        DateTime now,
+        CancellationToken cancellationToken) =>
+        context.WorkScheduleWeeks
+            .Where(week =>
+                week.Status == "REGISTRATION_CLOSED" &&
+                week.WeekEndDate < localToday &&
+                !week.WorkShifts.Any(shift => shift.Status != "CANCELLED" && shift.ScheduledEndAt > now))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(week => week.Status, "COMPLETED")
+                .SetProperty(week => week.UpdatedAt, now), cancellationToken);
 
     private IQueryable<WorkScheduleWeek> DetailQuery(bool tracking = false)
     {
