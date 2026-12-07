@@ -35,4 +35,9 @@ public class UpdateStaffAccountRequest
     /// Editable by manager only when staff status is PENDING.
     /// </summary>
     public string? IdentityNo { get; set; }
+
+    /// <summary>
+    /// Optional status snapshot from the edit form (e.g. PENDING/ACTIVE) to guard against concurrent password setup.
+    /// </summary>
+    public string? ExpectedStatus { get; set; }
 }

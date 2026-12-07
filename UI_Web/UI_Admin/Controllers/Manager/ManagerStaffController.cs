@@ -189,11 +189,20 @@ public class ManagerStaffController : Controller
             return View(model);
         }
 
-        var (success, errorMessage) = await _managerStaffApiService.UpdateStaffAsync(id, model, cancellationToken);
+        var (success, redirectToList, errorMessage) = await _managerStaffApiService.UpdateStaffAsync(id, model, cancellationToken);
         if (success)
         {
-            TempData["SuccessMessage"] = $"Staff account '{model.FullName}' updated successfully.";
+            var isPending = string.Equals(model.Status, "PENDING", StringComparison.OrdinalIgnoreCase);
+            TempData["SuccessMessage"] = isPending
+                ? $"Staff account '{model.FullName}' updated and setup email resent successfully."
+                : $"Staff account '{model.FullName}' updated successfully.";
             return RedirectToAction(nameof(Details), new { id });
+        }
+
+        if (redirectToList)
+        {
+            TempData["ErrorMessage"] = errorMessage ?? "This staff account has already completed password setup and is now active.";
+            return RedirectToAction(nameof(Index));
         }
 
         ModelState.AddModelError(string.Empty, errorMessage ?? "Failed to update staff account.");

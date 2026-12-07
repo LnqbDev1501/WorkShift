@@ -112,7 +112,7 @@ public sealed class ManagerStaffApiService
         return (false, await ApiErrorReader.ReadErrorMessageAsync(response, cancellationToken));
     }
 
-    public async Task<(bool Success, string? ErrorMessage)> UpdateStaffAsync(
+    public async Task<(bool Success, bool RedirectToList, string? ErrorMessage)> UpdateStaffAsync(
         Guid staffId,
         EditStaffAccountViewModel model,
         CancellationToken cancellationToken = default)
@@ -122,6 +122,7 @@ public sealed class ManagerStaffApiService
         content.Add(new StringContent(model.Phone?.Trim() ?? ""), "phone");
         content.Add(new StringContent(model.Gender?.Trim() ?? ""), "gender");
         content.Add(new StringContent(model.Address?.Trim() ?? ""), "address");
+        content.Add(new StringContent(model.Status?.Trim() ?? ""), "expectedStatus");
 
         if (string.Equals(model.Status, "PENDING", StringComparison.OrdinalIgnoreCase))
         {
@@ -136,9 +137,14 @@ public sealed class ManagerStaffApiService
             cancellationToken);
 
         if (response.IsSuccessStatusCode)
-            return (true, null);
+            return (true, false, null);
 
-        return (false, await ApiErrorReader.ReadErrorMessageAsync(response, cancellationToken));
+        var errorMessage = await ApiErrorReader.ReadErrorMessageAsync(response, cancellationToken);
+        var redirectToList = response.StatusCode == System.Net.HttpStatusCode.Conflict
+            && !string.IsNullOrWhiteSpace(errorMessage)
+            && errorMessage.Contains("already completed password setup", StringComparison.OrdinalIgnoreCase);
+
+        return (false, redirectToList, errorMessage);
     }
 
     public async Task<(bool Success, string? ErrorMessage)> DeactivateStaffAsync(Guid staffId, CancellationToken cancellationToken = default)
