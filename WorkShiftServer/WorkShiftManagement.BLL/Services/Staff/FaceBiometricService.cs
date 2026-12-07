@@ -20,11 +20,13 @@ public class FaceBiometricService : IFaceBiometricService, IDisposable
 {
     private const int DefaultPoolSize = 3;
     private const int MaxPoolSize = 8;
+    private const int DefaultAcquireTimeoutSeconds = 20;
 
     private readonly ILogger<FaceBiometricService> _logger;
     private readonly int _poolSize;
     private readonly int _intraOpThreads;
     private readonly bool _enableCpuMemArena;
+    private readonly TimeSpan _acquireTimeout;
     private readonly SemaphoreSlim _poolSemaphore;
     private readonly SemaphoreSlim _initSemaphore = new(1, 1);
     private readonly ConcurrentBag<BiometricWorker> _idleWorkers = new();
@@ -58,6 +60,8 @@ public class FaceBiometricService : IFaceBiometricService, IDisposable
         _poolSize = Math.Clamp(configuredPoolSize, 1, MaxPoolSize);
         _intraOpThreads = Math.Clamp(Environment.ProcessorCount >= 8 ? 4 : Environment.ProcessorCount / _poolSize, 1, 4);
         _enableCpuMemArena = configuration?.GetValue<bool?>("Biometrics:EnableCpuMemArena") ?? false;
+        var configuredTimeoutSeconds = configuration?.GetValue<int?>("Biometrics:AcquireTimeoutSeconds") ?? DefaultAcquireTimeoutSeconds;
+        _acquireTimeout = TimeSpan.FromSeconds(Math.Max(1, configuredTimeoutSeconds));
         _poolSemaphore = new SemaphoreSlim(_poolSize, _poolSize);
 
         _logger.LogInformation(
@@ -82,7 +86,10 @@ public class FaceBiometricService : IFaceBiometricService, IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        await _poolSemaphore.WaitAsync(cancellationToken);
+        if (!await _poolSemaphore.WaitAsync(_acquireTimeout, cancellationToken))
+        {
+            throw new InvalidOperationException("Biometric verification service is currently busy. Please try again in a few seconds.");
+        }
         bool releasePermitOnFailure = true;
         try
         {
@@ -245,12 +252,12 @@ public class FaceBiometricService : IFaceBiometricService, IDisposable
 
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        await using var stream = imageFile.OpenReadStream();
-        using var image = await Image.LoadAsync<Rgb24>(stream, cancellationToken);
-
         var worker = await BorrowWorkerAsync(cancellationToken);
         try
         {
+            await using var stream = imageFile.OpenReadStream();
+            using var image = await Image.LoadAsync<Rgb24>(stream, cancellationToken);
+
             var detectedFaces = worker.Detector.DetectFaces(image);
             if (detectedFaces == null || detectedFaces.Count == 0)
             {
@@ -309,6 +316,27 @@ public class FaceBiometricService : IFaceBiometricService, IDisposable
 
         bool isMatch = similarity >= threshold;
         return (isMatch, similarity);
+    }
+
+    public async Task WarmUpAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var borrowed = new List<BiometricWorker>(_poolSize);
+        try
+        {
+            for (int i = 0; i < _poolSize; i++)
+            {
+                borrowed.Add(await BorrowWorkerAsync(cancellationToken));
+            }
+        }
+        finally
+        {
+            foreach (var worker in borrowed)
+            {
+                ReturnWorker(worker);
+            }
+        }
     }
 
     public void Dispose()

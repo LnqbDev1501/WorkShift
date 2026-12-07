@@ -364,6 +364,7 @@ builder.Services.AddScoped<IFaceRegistrationService, FaceRegistrationService>();
 builder.Services.AddScoped<WorkShiftManagement.DAL.Interfaces.Staff.IAttendanceRepo, WorkShiftManagement.DAL.Repositories.Staff.AttendanceRepo>();
 builder.Services.AddScoped<WorkShiftManagement.BLL.Interfaces.Staff.IAttendanceService, WorkShiftManagement.BLL.Services.Staff.AttendanceService>();
 builder.Services.AddSingleton<IFaceBiometricService, FaceBiometricService>();
+builder.Services.AddHostedService<FaceBiometricWarmUpHostedService>();
 builder.Services.AddSingleton<INotificationRealtimePublisher, SignalRNotificationRealtimePublisher>();
 builder.Services.AddSingleton<IAdminRealtimePublisher, SignalRAdminRealtimePublisher>();
 

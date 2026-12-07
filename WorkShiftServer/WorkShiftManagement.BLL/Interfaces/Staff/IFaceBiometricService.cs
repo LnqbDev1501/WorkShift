@@ -15,4 +15,9 @@ public interface IFaceBiometricService
     /// Returns true if similarity >= threshold (default 0.45 for ArcFace), along with the similarity score.
     /// </summary>
     (bool IsMatch, float Similarity) VerifyFaceMatch(float[] registeredEmbedding, float[] currentEmbedding, float threshold = 0.45f);
+
+    /// <summary>
+    /// Pre-initializes the ONNX biometric worker pool so first check-in/registration requests do not incur cold-start latency.
+    /// </summary>
+    Task WarmUpAsync(CancellationToken cancellationToken = default);
 }
