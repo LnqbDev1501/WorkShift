@@ -193,6 +193,8 @@ builder.Services.AddScoped<IPayrollSystemNotificationService, PayrollSystemNotif
 builder.Services.AddScoped<PayrollSystemNotificationJob>();
 builder.Services.AddScoped<IPayrollSettlementRepo, PayrollSettlementRepo>();
 builder.Services.AddScoped<IPayrollSettlementService, PayrollSettlementService>();
+builder.Services.AddScoped<IRoleTransferRepo, RoleTransferRepo>();
+builder.Services.AddScoped<IRoleTransferService, RoleTransferService>();
 builder.Services.AddScoped<IPayrollClosureNotifier, HangfirePayrollClosureNotifier>();
 builder.Services.AddScoped<PayrollClosureNotificationJob>();
 
