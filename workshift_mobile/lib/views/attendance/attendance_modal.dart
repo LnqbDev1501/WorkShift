@@ -279,7 +279,7 @@ class _AttendanceModalPopupState extends State<AttendanceModalPopup>
     final distanceText = '${_controller.distanceMeters.toStringAsFixed(1)}m';
 
     final accuracyText = _controller.currentAccuracy != null
-        ? '±${_controller.currentAccuracy!.toStringAsFixed(1)}m'
+        ? 'GPS ±${_controller.currentAccuracy!.toStringAsFixed(1)}m'
         : 'N/A';
 
     return Container(
@@ -470,7 +470,7 @@ class _AttendanceModalPopupState extends State<AttendanceModalPopup>
                       const SizedBox(height: 2),
                       Text(
                         _controller.isGpsAccuracyAcceptable
-                            ? 'Distance: $distanceText • Max: ${_controller.allowedDistanceMeters.toStringAsFixed(0)}m (${maxDist}m + 10m)'
+                            ? 'Max allowed: ${_controller.allowedDistanceMeters.toStringAsFixed(0)}m (${maxDist}m + 10m)'
                             : 'GPS accuracy too low (> 30m). Move to clearer signal.',
                         style: TextStyle(
                           fontSize: 10.5,

@@ -1931,7 +1931,7 @@ public class AttendanceService : IAttendanceService
         if (distanceMeters > allowedDistanceMeters)
         {
             throw new InvalidOperationException(
-                $"You are outside the branch {actionLabel} perimeter ({distanceMeters:F1}m > {allowedDistanceMeters}m allowed [{maxDistanceMeters}m rule + {FixedGpsToleranceMeters}m GPS tolerance], accuracy: ±{gpsAccuracy:F1}m). Please move closer to {branch.BranchName}.");
+                $"You are outside the branch {actionLabel} perimeter ({distanceMeters:F1}m > {allowedDistanceMeters}m allowed). Please move closer to {branch.BranchName}.");
         }
 
         return distanceMeters;

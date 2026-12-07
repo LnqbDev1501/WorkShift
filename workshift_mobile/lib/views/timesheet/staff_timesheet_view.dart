@@ -1171,10 +1171,10 @@ class _StaffTimesheetViewState extends State<StaffTimesheetView> {
                     Expanded(
                       child: Text(
                         shift.isLateExcused && shift.isEarlyLeaveExcused
-                            ? 'Late arrival & early leave excused by approved request (No penalty)'
+                            ? 'Late arrival & early leave excused by approved request'
                             : shift.isLateExcused
-                            ? 'Late arrival excused by approved request (No penalty)'
-                            : 'Early leave excused by approved request (No penalty)',
+                            ? 'Late arrival excused by approved request'
+                            : 'Early leave excused by approved request',
                         style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
@@ -1217,12 +1217,6 @@ class _StaffTimesheetViewState extends State<StaffTimesheetView> {
                 ],
               ),
             ),
-
-            // Penalties History (if any)
-            if (shift.penalties.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              _buildPenaltySection(shift),
-            ],
 
             // Row 5: Adjustment Request Banner (if any)
             if (shift.hasAdjustmentRequest) ...[
@@ -1453,120 +1447,6 @@ class _StaffTimesheetViewState extends State<StaffTimesheetView> {
     }
 
     return const SizedBox.shrink();
-  }
-
-  Widget _buildPenaltySection(StaffShiftAttendanceModel shift) {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.borderLight),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.gavel_rounded,
-                size: 14,
-                color: AppColors.textSecondary,
-              ),
-              const SizedBox(width: 6),
-              const Text(
-                'Violation & Penalty History',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const Spacer(),
-              if (shift.activePenalties.isNotEmpty)
-                Text(
-                  '-${shift.formattedTotalActivePenaltyAmount}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFFDC2626),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          ...shift.penalties.map((p) {
-            final isApplied = p.isApplied;
-            return Container(
-              margin: const EdgeInsets.only(top: 4),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-              decoration: BoxDecoration(
-                color: isApplied
-                    ? const Color(0xFFFEF2F2)
-                    : const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: isApplied
-                      ? const Color(0xFFFECACA)
-                      : const Color(0xFFE2E8F0),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    isApplied
-                        ? Icons.warning_amber_rounded
-                        : Icons.check_circle_outline_rounded,
-                    size: 13,
-                    color: isApplied
-                        ? const Color(0xFFDC2626)
-                        : AppColors.textMuted,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      '${p.violationTypeDisplay} (${p.violationMinutes}m): -${p.formattedPenaltyAmount}',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: isApplied
-                            ? const Color(0xFFB91C1C)
-                            : AppColors.textMuted,
-                        decoration: isApplied
-                            ? null
-                            : TextDecoration.lineThrough,
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 1.5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isApplied
-                          ? const Color(0xFFFEE2E2)
-                          : const Color(0xFFE0F2FE),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      isApplied ? 'Applied' : 'Excused',
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.bold,
-                        color: isApplied
-                            ? const Color(0xFF991B1B)
-                            : const Color(0xFF0284C7),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
-        ],
-      ),
-    );
   }
 
   Widget _buildEmptyShiftsCard() {

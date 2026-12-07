@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../models/attendance/attendance_history_model.dart';
 import '../../services/home/home_service.dart';
 import '../../theme/app_colors.dart';
-import '../../utils/format_utils.dart';
 
 class AttendanceDetailView extends StatefulWidget {
   final int assignmentId;
@@ -76,8 +75,6 @@ class _AttendanceDetailViewState extends State<AttendanceDetailView> {
     }
     return '${m}m';
   }
-
-  String _formatCurrency(double amount) => formatCurrency(amount);
 
   @override
   Widget build(BuildContext context) {
@@ -169,13 +166,7 @@ class _AttendanceDetailViewState extends State<AttendanceDetailView> {
             const SizedBox(height: 14),
           ],
 
-          // 5. Penalties History (if any)
-          if (detail.penalties.isNotEmpty) ...[
-            _buildPenaltiesCard(detail),
-            const SizedBox(height: 14),
-          ],
-
-          // 6. Associated Requests Card (if any)
+          // 5. Associated Requests Card (if any)
           if (detail.lateArrivalRequest != null ||
               detail.earlyLeaveRequest != null ||
               detail.leaveRequest != null) ...[
@@ -1070,149 +1061,6 @@ class _AttendanceDetailViewState extends State<AttendanceDetailView> {
               ),
             ],
           ],
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPenaltiesCard(StaffAttendanceDetailModel detail) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.gavel_rounded,
-                size: 18,
-                color: AppColors.textPrimary,
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'Violations & Penalties',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const Spacer(),
-              if (detail.activePenalties.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEE2E2),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    'Total: -${_formatCurrency(detail.totalActivePenaltyAmount)}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFFB91C1C),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ...detail.penalties.map((p) {
-            final isApplied = p.isApplied;
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: isApplied
-                    ? const Color(0xFFFEF2F2)
-                    : const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: isApplied
-                      ? const Color(0xFFFECACA)
-                      : const Color(0xFFE2E8F0),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    isApplied
-                        ? Icons.warning_rounded
-                        : Icons.check_circle_outline_rounded,
-                    size: 18,
-                    color: isApplied
-                        ? const Color(0xFFDC2626)
-                        : AppColors.textMuted,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${p.violationTypeDisplay} (${p.violationMinutes}m)',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: isApplied
-                                ? const Color(0xFF991B1B)
-                                : AppColors.textMuted,
-                            decoration: isApplied
-                                ? null
-                                : TextDecoration.lineThrough,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Penalty Amount: -${p.formattedPenaltyAmount}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: isApplied
-                                ? const Color(0xFFDC2626)
-                                : AppColors.textMuted,
-                            decoration: isApplied
-                                ? null
-                                : TextDecoration.lineThrough,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isApplied
-                          ? const Color(0xFFFEE2E2)
-                          : const Color(0xFFE2E8F0),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text(
-                      isApplied ? 'Applied' : 'Excused',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: isApplied
-                            ? const Color(0xFF991B1B)
-                            : AppColors.textMuted,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }),
         ],
       ),
     );

@@ -1,13 +1,12 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import '../../models/attendance/attendance_model.dart';
 import '../../models/attendance/face_registration_model.dart';
+import '../../services/attendance/face_detection_service.dart';
 import '../../services/attendance/face_registration_service.dart';
 import '../../utils/test_face_helper.dart';
 
@@ -23,8 +22,8 @@ class FaceRegistrationController extends ChangeNotifier {
   bool isCameraInitialized = false;
   bool isCameraFailed = false;
 
-  // ML Kit Face Detector
-  FaceDetector? _faceDetector;
+  // Face Detection Service (ML Kit)
+  final FaceDetectionService _faceDetectionService = FaceDetectionService();
   bool _isProcessingFrame = false;
   bool _isStreaming = false;
   bool _stepCooldown = false;
@@ -91,7 +90,7 @@ class FaceRegistrationController extends ChangeNotifier {
     notifyListeners();
 
     if (!kIsWeb) {
-      _initFaceDetector();
+      _faceDetectionService.init();
     }
 
     try {
@@ -112,18 +111,6 @@ class FaceRegistrationController extends ChangeNotifier {
       detectionStatus = 'Web Test Mode: Ready for 1-tap registration';
       notifyListeners();
     }
-  }
-
-  void _initFaceDetector() {
-    _faceDetector?.close();
-    _faceDetector = FaceDetector(
-      options: FaceDetectorOptions(
-        enableClassification: true,
-        enableLandmarks: true,
-        minFaceSize: 0.1,
-        performanceMode: FaceDetectorMode.accurate,
-      ),
-    );
   }
 
   /// Initialize Camera: defaults to FRONT camera for selfie biometric
@@ -243,18 +230,23 @@ class FaceRegistrationController extends ChangeNotifier {
     _resetWarningUntil = null;
   }
 
-  /// Process camera frame through Google ML Kit
+  /// Process camera frame through FaceDetectionService
   Future<void> _processCameraFrame(CameraImage image) async {
-    if (_stepCooldown || _faceDetector == null || selectedCamera == null) {
+    if (_stepCooldown ||
+        !_faceDetectionService.isInitialized ||
+        selectedCamera == null ||
+        cameraController == null) {
       return;
     }
     _isProcessingFrame = true;
 
     try {
-      final inputImage = _inputImageFromCameraImage(image);
-      if (inputImage == null) return;
-
-      final faces = await _faceDetector!.processImage(inputImage);
+      final faces = await _faceDetectionService.detectFacesFromCameraImage(
+        image: image,
+        camera: selectedCamera!,
+        deviceOrientation: cameraController!.value.deviceOrientation,
+      );
+      if (faces == null) return;
       if (faces.isEmpty) {
         _onFaceLost();
         if (!_isShowingResetWarning) {
@@ -264,17 +256,9 @@ class FaceRegistrationController extends ChangeNotifier {
         return;
       }
 
-      final rawWidth = inputImage.metadata?.size.width ?? 1.0;
-      final rawHeight = inputImage.metadata?.size.height ?? 1.0;
-      final isRotated =
-          inputImage.metadata?.rotation == InputImageRotation.rotation90deg ||
-          inputImage.metadata?.rotation == InputImageRotation.rotation270deg;
-      final actualWidth = isRotated ? rawHeight : rawWidth;
-      final actualHeight = isRotated ? rawWidth : rawHeight;
-
       // Filter out tiny background faces (width < 10% of frame) to prevent false positives
       final prominentFaces = faces
-          .where((f) => (f.boundingBox.width / actualWidth) >= 0.10)
+          .where((f) => f.faceWidthRatio >= 0.10)
           .toList();
 
       if (prominentFaces.length > 1) {
@@ -291,37 +275,11 @@ class FaceRegistrationController extends ChangeNotifier {
           ? prominentFaces.first
           : faces.first;
 
-      final centerXRatio = face.boundingBox.center.dx / actualWidth;
-      final centerYRatio = face.boundingBox.center.dy / actualHeight;
-      final faceWidthRatio = face.boundingBox.width / actualWidth;
-
-      // 1. Validate Face Distance
-      if (faceWidthRatio < 0.15) {
+      final placement = FaceDetectionService.validateFacePlacement(face);
+      if (!placement.isValid) {
         _onFaceLost();
-        if (!_isShowingResetWarning) {
-          detectionStatus = 'Please move closer to the camera';
-        }
-        notifyListeners();
-        return;
-      }
-
-      if (faceWidthRatio > 0.90) {
-        _onFaceLost();
-        if (!_isShowingResetWarning) {
-          detectionStatus = 'Please step back slightly';
-        }
-        notifyListeners();
-        return;
-      }
-
-      // 2. Validate Face Centering
-      if (centerXRatio < 0.15 ||
-          centerXRatio > 0.85 ||
-          centerYRatio < 0.15 ||
-          centerYRatio > 0.85) {
-        _onFaceLost();
-        if (!_isShowingResetWarning) {
-          detectionStatus = 'Please align your face inside the oval frame';
+        if (!_isShowingResetWarning && placement.promptMessage != null) {
+          detectionStatus = placement.promptMessage!;
         }
         notifyListeners();
         return;
@@ -337,97 +295,24 @@ class FaceRegistrationController extends ChangeNotifier {
   }
 
   /// Evaluate user's action against current challenge
-  void _evaluateChallenge(Face face) {
+  void _evaluateChallenge(DetectedFaceInfo face) {
     final challenge = currentChallenge;
     if (challenge == null) return;
 
-    bool isPassed = false;
-    double challengeConfidence = 0.0;
     final action = challenge.action.toUpperCase();
+    final eval = FaceDetectionService.evaluateChallenge(
+      face: face,
+      action: action,
+      requireEyesOpenBeforeBlink: false,
+      useDetailedConfidenceScoring: true,
+    );
 
-    final smile = face.smilingProbability;
-    final leftEye = face.leftEyeOpenProbability;
-    final rightEye = face.rightEyeOpenProbability;
-    final eulerY = face.headEulerAngleY ?? 0.0;
-    final eulerX = face.headEulerAngleX ?? 0.0;
-    final eulerZ = face.headEulerAngleZ ?? 0.0;
-
-    switch (action) {
-      case 'BLINK':
-        if (leftEye != null &&
-            rightEye != null &&
-            (leftEye < 0.20 && rightEye < 0.20)) {
-          isPassed = true;
-          // Score: how closed the eyes are (more closed = more confident blink)
-          final closedLeft = 1.0 - leftEye;
-          final closedRight = 1.0 - rightEye;
-          challengeConfidence = ((closedLeft + closedRight) / 2).clamp(
-            0.0,
-            1.0,
-          );
-        } else {
-          detectionStatus = 'Please blink your eyes';
-        }
-        break;
-
-      case 'SMILE':
-        if (smile != null && smile > 0.50) {
-          isPassed = true;
-          challengeConfidence = smile.clamp(0.0, 1.0);
-        } else {
-          detectionStatus = 'Please smile at the camera';
-        }
-        break;
-
-      case 'TURN_LEFT':
-        // Turning to user's LEFT (eulerY > 10 on front camera)
-        if (eulerY > 10) {
-          isPassed = true;
-          // Score: how much they turned (capped at 45°)
-          challengeConfidence = (eulerY / 45.0).clamp(0.0, 1.0);
-        } else {
-          detectionStatus = 'Turn head to the left';
-        }
-        break;
-
-      case 'TURN_RIGHT':
-        // Turning to user's RIGHT (eulerY < -10 on front camera)
-        if (eulerY < -10) {
-          isPassed = true;
-          challengeConfidence = (eulerY.abs() / 45.0).clamp(0.0, 1.0);
-        } else {
-          detectionStatus = 'Turn head to the right';
-        }
-        break;
-
-      case 'NOD':
-        if (eulerX < -10) {
-          isPassed = true;
-          challengeConfidence = (eulerX.abs() / 30.0).clamp(0.0, 1.0);
-        } else {
-          detectionStatus = 'Please nod your head slightly';
-        }
-        break;
-
-      case 'LOOK_STRAIGHT':
-      default:
-        if (eulerY.abs() < 10 && eulerZ.abs() < 10) {
-          isPassed = true;
-          // Score: how straight they are looking (lower angles = higher score)
-          final straightness = 1.0 - ((eulerY.abs() + eulerZ.abs()) / 20.0);
-          challengeConfidence = straightness.clamp(0.0, 1.0);
-        } else {
-          detectionStatus = 'Look straight at the camera';
-        }
-        break;
-    }
-
-    if (isPassed) {
+    if (eval.isPassed) {
       if (action == 'BLINK') {
         _challengeHoldStartTime = null;
         challengeHoldProgress = 1.0;
         remainingHoldSeconds = 0.0;
-        _challengeScores.add(challengeConfidence);
+        _challengeScores.add(eval.confidence);
         _handleChallengePassed(challenge.action);
         return;
       }
@@ -447,7 +332,7 @@ class FaceRegistrationController extends ChangeNotifier {
         _challengeHoldStartTime = null;
         challengeHoldProgress = 1.0;
         remainingHoldSeconds = 0.0;
-        _challengeScores.add(challengeConfidence);
+        _challengeScores.add(eval.confidence);
         _handleChallengePassed(challenge.action);
       } else {
         detectionStatus =
@@ -455,6 +340,9 @@ class FaceRegistrationController extends ChangeNotifier {
         notifyListeners();
       }
     } else {
+      if (eval.promptMessage != null) {
+        detectionStatus = eval.promptMessage!;
+      }
       if (_challengeHoldStartTime != null) {
         _challengeHoldStartTime = null;
         challengeHoldProgress = 0.0;
@@ -505,60 +393,6 @@ class FaceRegistrationController extends ChangeNotifier {
       _isStreaming = false;
     }
   }
-
-  InputImage? _inputImageFromCameraImage(CameraImage image) {
-    if (selectedCamera == null || cameraController == null) return null;
-
-    final sensorOrientation = selectedCamera!.sensorOrientation;
-    InputImageRotation? rotation;
-
-    if (Platform.isAndroid) {
-      var rotationCompensation =
-          _orientations[cameraController!.value.deviceOrientation];
-      if (rotationCompensation == null) return null;
-      if (selectedCamera!.lensDirection == CameraLensDirection.front) {
-        rotationCompensation = (sensorOrientation + rotationCompensation) % 360;
-      } else {
-        rotationCompensation =
-            (sensorOrientation - rotationCompensation + 360) % 360;
-      }
-      rotation = InputImageRotationValue.fromRawValue(rotationCompensation);
-    } else {
-      rotation = InputImageRotationValue.fromRawValue(sensorOrientation);
-    }
-    if (rotation == null) return null;
-
-    final format = InputImageFormatValue.fromRawValue(image.format.raw);
-    if (format == null) return null;
-
-    Uint8List bytes;
-    if (image.planes.length == 1) {
-      bytes = image.planes.first.bytes;
-    } else {
-      final WriteBuffer allBytes = WriteBuffer();
-      for (final Plane plane in image.planes) {
-        allBytes.putUint8List(plane.bytes);
-      }
-      bytes = allBytes.done().buffer.asUint8List();
-    }
-
-    return InputImage.fromBytes(
-      bytes: bytes,
-      metadata: InputImageMetadata(
-        size: Size(image.width.toDouble(), image.height.toDouble()),
-        rotation: rotation,
-        format: format,
-        bytesPerRow: image.planes.first.bytesPerRow,
-      ),
-    );
-  }
-
-  static const Map<DeviceOrientation, int> _orientations = {
-    DeviceOrientation.portraitUp: 0,
-    DeviceOrientation.landscapeLeft: 90,
-    DeviceOrientation.portraitDown: 180,
-    DeviceOrientation.landscapeRight: 270,
-  };
 
   /// Create Real Backend Session
   Future<void> createSession() async {
@@ -706,7 +540,7 @@ class FaceRegistrationController extends ChangeNotifier {
       _service.cancelSession(sessionId!);
     }
     _stopStream();
-    _faceDetector?.close();
+    _faceDetectionService.dispose();
     cameraController?.dispose();
     super.dispose();
   }

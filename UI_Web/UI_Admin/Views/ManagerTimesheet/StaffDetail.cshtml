@@ -329,32 +329,6 @@
                                                     <span>Early @(shift.TotalEarlyLeaveMinutes)m: Excused (Approved)</span>
                                                 </span>
                                             }
-                                            @if (shift.Penalties != null && shift.Penalties.Count > 0)
-                                            {
-                                                @foreach (var p in shift.Penalties)
-                                                {
-                                                    var isApplied = string.Equals(p.Status, "APPLIED", StringComparison.OrdinalIgnoreCase);
-                                                    var vType = p.ViolationType switch {
-                                                        "LATE" => "Late",
-                                                        "EARLY_LEAVE" => "Early",
-                                                        _ => p.ViolationType
-                                                    };
-                                                    if (isApplied)
-                                                    {
-                                                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200" title="Penalty @vType: @CurrencyHelper.FormatVnd(p.PenaltyAmount) (@p.ViolationMinutes mins)">
-                                                            <span class="material-symbols-outlined text-[11px]">gavel</span>
-                                                            <span>@vType @(p.ViolationMinutes)m: -@CurrencyHelper.FormatVnd(p.PenaltyAmount)</span>
-                                                        </span>
-                                                    }
-                                                    else
-                                                    {
-                                                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-400 border border-slate-200 line-through" title="Waived violation @vType (@p.ViolationMinutes mins)">
-                                                            <span>@vType @(p.ViolationMinutes)m: -@CurrencyHelper.FormatVnd(p.PenaltyAmount)</span>
-                                                            <span class="text-[9px] no-underline font-semibold text-slate-500">(Waived)</span>
-                                                        </span>
-                                                    }
-                                                }
-                                            }
                                         </div>
                                     </div>
                                 </td>
