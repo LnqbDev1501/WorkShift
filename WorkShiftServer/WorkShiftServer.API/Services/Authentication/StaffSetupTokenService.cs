@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.WebUtilities;
 
 namespace WorkShiftServer.API.Services;
 
+public readonly record struct StaffSetupTokenPayload(Guid UserId, DateTime IssuedAtUtc);
+
 public sealed class StaffSetupTokenService
 {
     public static readonly TimeSpan TokenLifetime = TimeSpan.FromHours(24);
@@ -15,14 +17,17 @@ public sealed class StaffSetupTokenService
         _protector = provider.CreateProtector("StaffSetup").ToTimeLimitedDataProtector();
     }
 
-    public string CreateToken(Guid userId)
+    public string CreateToken(Guid userId, DateTime? issuedAtUtc = null)
     {
-        var payload = userId.ToString();
+        var issuedTicks = (issuedAtUtc ?? DateTime.UtcNow).ToUniversalTime().Ticks;
+        var payload = $"{userId}|{issuedTicks}";
         var protectedPayload = _protector.Protect(Encoding.UTF8.GetBytes(payload), TokenLifetime);
         return WebEncoders.Base64UrlEncode(protectedPayload);
     }
 
-    public Guid? ReadToken(string? token)
+    public Guid? ReadToken(string? token) => ReadTokenPayload(token)?.UserId;
+
+    public StaffSetupTokenPayload? ReadTokenPayload(string? token)
     {
         if (string.IsNullOrWhiteSpace(token))
             return null;
@@ -30,8 +35,18 @@ public sealed class StaffSetupTokenService
         try
         {
             var payload = Encoding.UTF8.GetString(_protector.Unprotect(WebEncoders.Base64UrlDecode(token)));
-            if (Guid.TryParse(payload, out var userId))
-                return userId;
+            var parts = payload.Split('|');
+            if (parts.Length == 2
+                && Guid.TryParse(parts[0], out var userId)
+                && long.TryParse(parts[1], out var issuedTicks))
+            {
+                return new StaffSetupTokenPayload(userId, new DateTime(issuedTicks, DateTimeKind.Utc));
+            }
+
+            if (parts.Length == 1 && Guid.TryParse(parts[0], out var legacyUserId))
+            {
+                return new StaffSetupTokenPayload(legacyUserId, DateTime.MinValue);
+            }
         }
         catch
         {
