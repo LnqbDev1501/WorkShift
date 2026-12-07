@@ -397,6 +397,17 @@ catch (Exception ex)
     app.Logger.LogError(ex, "Failed to register Hangfire recurring job 'salary-change-activation'.");
 }
 
+try
+{
+    app.Services.GetRequiredService<IRecurringJobManager>()
+        .AddOrUpdate<IScheduleWeekService>("schedule-week-completion",
+            service => service.CompleteExpiredWeeksAsync(CancellationToken.None), "*/5 * * * *");
+}
+catch (Exception ex)
+{
+    app.Logger.LogError(ex, "Failed to register Hangfire recurring job 'schedule-week-completion'.");
+}
+
 foreach (var registerPayrollJob in new Action<IRecurringJobManager>[]
 {
     jobs => jobs.AddOrUpdate<IPayrollFeedbackService>("payroll-preview-expiry", service => service.ExpireDueAsync(CancellationToken.None), "*/5 * * * *"),

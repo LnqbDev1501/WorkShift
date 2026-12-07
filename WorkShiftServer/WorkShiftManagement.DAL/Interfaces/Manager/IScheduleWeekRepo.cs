@@ -15,4 +15,5 @@ public interface IScheduleWeekRepo
     Task DeleteDraftAsync(WorkScheduleWeek scheduleWeek);
     Task<bool> OpenRegistrationAsync(int scheduleWeekId, int branchId, DateTime openedAt, Guid openedBy);
     Task<bool> CloseRegistrationAsync(int scheduleWeekId, int branchId, DateTime closedAt);
+    Task<int> CompleteExpiredWeeksAsync(DateOnly localToday, DateTime now, CancellationToken cancellationToken);
 }
