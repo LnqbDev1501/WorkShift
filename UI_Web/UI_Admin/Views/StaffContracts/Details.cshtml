@@ -105,7 +105,7 @@
             @if (Model.CancelledAt.HasValue)
             {
                 <p class="text-[11px] text-rose-600">
-                    Cancelled at: @Model.CancelledAt.Value.ToString("dd/MM/yyyy HH:mm")
+                    Cancelled at: @Model.CancelledAt.ToVnDateTimeString()
                 </p>
             }
             @if (isAutoCancelled)
@@ -129,7 +129,7 @@
             @if (Model.TerminationEffectiveAt.HasValue)
             {
                 <p class="text-[11px] text-slate-500">
-                    Termination effective date: @Model.TerminationEffectiveAt.Value.ToString("dd/MM/yyyy HH:mm")
+                    Termination effective date: @Model.TerminationEffectiveAt.Value.ToString("dd/MM/yyyy")
                 </p>
             }
             <p class="text-[11px] text-emerald-700 font-medium pt-1">
@@ -146,7 +146,7 @@
                 <p class="text-xs text-indigo-800 mt-0.5 leading-relaxed">
                     @if (Model.StaffAcceptedAt.HasValue)
                     {
-                        <span>You accepted this contract on <strong>@Model.StaffAcceptedAt.Value.ToString("dd/MM/yyyy HH:mm")</strong>. It is now awaiting final approval from your branch manager before becoming ACTIVE or SCHEDULED.</span>
+                        <span>You accepted this contract on <strong>@Model.StaffAcceptedAt.ToVnDateTimeString()</strong>. It is now awaiting final approval from your branch manager before becoming ACTIVE or SCHEDULED.</span>
                     }
                     else
                     {
@@ -163,7 +163,7 @@
             <div>
                 <h2 class="text-sm font-bold text-blue-950">Contract Accepted (SCHEDULED)</h2>
                 <p class="text-xs text-blue-800 mt-0.5 leading-relaxed">
-                    You accepted this contract on <strong>@(Model.StaffAcceptedAt?.ToString("dd/MM/yyyy HH:mm"))</strong>. The contract will automatically transition to <strong>ACTIVE</strong> on the start date: <strong>@Model.StartDate.ToString("dd/MM/yyyy")</strong>.
+                    You accepted this contract on <strong>@Model.StaffAcceptedAt.ToVnDateTimeString()</strong>. The contract will automatically transition to <strong>ACTIVE</strong> on the start date: <strong>@Model.StartDate.ToString("dd/MM/yyyy")</strong>.
                 </p>
             </div>
         </div>
@@ -323,15 +323,15 @@
                 <div class="text-[11px] text-gray-500 border-t border-gray-200/60 pt-2 space-y-1">
                     @if (Model.SentToStaffAt.HasValue)
                     {
-                        <div>Sent to you: <span class="font-medium text-gray-700">@Model.SentToStaffAt.Value.ToString("dd/MM/yyyy HH:mm")</span></div>
+                        <div>Sent to you: <span class="font-medium text-gray-700">@Model.SentToStaffAt.ToVnDateTimeString()</span></div>
                     }
                     @if (Model.StaffAcceptedAt.HasValue)
                     {
-                        <div>Accepted by you: <span class="font-medium text-emerald-700">@Model.StaffAcceptedAt.Value.ToString("dd/MM/yyyy HH:mm")</span></div>
+                        <div>Accepted by you: <span class="font-medium text-emerald-700">@Model.StaffAcceptedAt.ToVnDateTimeString()</span></div>
                     }
                     @if (Model.ApprovedAt.HasValue)
                     {
-                        <div>Approved at: <span class="font-medium text-indigo-700">@Model.ApprovedAt.Value.ToString("dd/MM/yyyy HH:mm")</span></div>
+                        <div>Approved at: <span class="font-medium text-indigo-700">@Model.ApprovedAt.ToVnDateTimeString()</span></div>
                     }
                     @if (!string.IsNullOrEmpty(Model.ApprovedByManagerName))
                     {
@@ -441,7 +441,7 @@
                         <div class="flex items-center justify-between">
                             <div class="flex items-center gap-2">
                                 <span class="font-bold text-gray-900">Request #@cr.ChangeRequestId</span>
-                                <span class="text-[11px] text-gray-400">· @cr.CreatedAt.ToString("dd/MM/yyyy HH:mm")</span>
+                                <span class="text-[11px] text-gray-400">· @cr.CreatedAt.ToVnDateTimeString()</span>
                             </div>
                             <div>
                                 @switch (cr.Status)
@@ -505,7 +505,7 @@
                                 <strong>Manager Feedback:</strong> @cr.ReviewComment
                                 @if (cr.ReviewedAt.HasValue)
                                 {
-                                    <span class="text-blue-500 ml-1">(@cr.ReviewedAt.Value.ToString("dd/MM/yyyy HH:mm"))</span>
+                                    <span class="text-blue-500 ml-1">(@cr.ReviewedAt.ToVnDateTimeString())</span>
                                 }
                             </div>
                         }
