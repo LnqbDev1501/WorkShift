@@ -417,7 +417,7 @@ public class StaffEmployeeRequestRepo : IStaffEmployeeRequestRepo
             var shift = assignment.Shift;
             if (requestedTimeUtc <= shift.ScheduledStartAt || requestedTimeUtc >= shift.ScheduledEndAt)
             {
-                throw new InvalidOperationException($"Requested late arrival time ({requestedTimeUtc:yyyy-MM-dd HH:mm:ss} UTC) must be between shift start ({shift.ScheduledStartAt:yyyy-MM-dd HH:mm:ss} UTC) and shift end ({shift.ScheduledEndAt:yyyy-MM-dd HH:mm:ss} UTC).");
+                throw new InvalidOperationException($"Requested late arrival time ({FormatVnTime(requestedTimeUtc)}) must be between shift start ({FormatVnTime(shift.ScheduledStartAt)}) and shift end ({FormatVnTime(shift.ScheduledEndAt)}).");
             }
 
             // Check conflicting LEAVE
@@ -442,7 +442,7 @@ public class StaffEmployeeRequestRepo : IStaffEmployeeRequestRepo
                 .FirstOrDefaultAsync(t => t.AssignmentId == assignmentId && t.Request.RequestType == "EARLY_LEAVE" && (t.Request.Status == "PENDING" || t.Request.Status == "APPROVED"), cancellationToken);
             if (earlyLeave != null && requestedTimeUtc >= earlyLeave.RequestedTime)
             {
-                throw new InvalidOperationException($"Requested late arrival time ({requestedTimeUtc:yyyy-MM-dd HH:mm:ss} UTC) must be strictly before existing early leave time ({earlyLeave.RequestedTime:yyyy-MM-dd HH:mm:ss} UTC).");
+                throw new InvalidOperationException($"Requested late arrival time ({FormatVnTime(requestedTimeUtc)}) must be strictly before existing early leave time ({FormatVnTime(earlyLeave.RequestedTime)}).");
             }
 
             var employeeRequest = new EmployeeRequest
@@ -566,7 +566,7 @@ public class StaffEmployeeRequestRepo : IStaffEmployeeRequestRepo
             var shift = assignment.Shift;
             if (requestedTimeUtc <= shift.ScheduledStartAt || requestedTimeUtc >= shift.ScheduledEndAt)
             {
-                throw new InvalidOperationException($"Requested early leave time ({requestedTimeUtc:yyyy-MM-dd HH:mm:ss} UTC) must be between shift start ({shift.ScheduledStartAt:yyyy-MM-dd HH:mm:ss} UTC) and shift end ({shift.ScheduledEndAt:yyyy-MM-dd HH:mm:ss} UTC).");
+                throw new InvalidOperationException($"Requested early leave time ({FormatVnTime(requestedTimeUtc)}) must be between shift start ({FormatVnTime(shift.ScheduledStartAt)}) and shift end ({FormatVnTime(shift.ScheduledEndAt)}).");
             }
 
             // Check conflicting LEAVE
@@ -591,7 +591,7 @@ public class StaffEmployeeRequestRepo : IStaffEmployeeRequestRepo
                 .FirstOrDefaultAsync(t => t.AssignmentId == assignmentId && t.Request.RequestType == "LATE_ARRIVAL" && (t.Request.Status == "PENDING" || t.Request.Status == "APPROVED"), cancellationToken);
             if (lateArrival != null && requestedTimeUtc <= lateArrival.RequestedTime)
             {
-                throw new InvalidOperationException($"Requested early leave time ({requestedTimeUtc:yyyy-MM-dd HH:mm:ss} UTC) must be strictly after existing late arrival time ({lateArrival.RequestedTime:yyyy-MM-dd HH:mm:ss} UTC).");
+                throw new InvalidOperationException($"Requested early leave time ({FormatVnTime(requestedTimeUtc)}) must be strictly after existing late arrival time ({FormatVnTime(lateArrival.RequestedTime)}).");
             }
 
             var employeeRequest = new EmployeeRequest
@@ -906,5 +906,11 @@ public class StaffEmployeeRequestRepo : IStaffEmployeeRequestRepo
         await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return request;
+    }
+
+    private static string FormatVnTime(DateTime value)
+    {
+        var utc = value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc);
+        return $"{utc.AddHours(7):dd/MM/yyyy HH:mm:ss} (UTC+7)";
     }
 }

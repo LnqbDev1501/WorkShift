@@ -123,7 +123,7 @@
                                     </div>
                                 </td>
                                 <td class="py-3.5 px-4 text-slate-500 tabular-nums">
-                                    @(cr.SubmittedAt?.ToString("dd/MM/yyyy HH:mm") ?? cr.CreatedAt.ToString("dd/MM/yyyy HH:mm"))
+                                    @((cr.SubmittedAt ?? cr.CreatedAt).ToVnDateTimeString())
                                 </td>
                                 <td class="py-3.5 px-4">
                                     @switch (cr.Status.ToUpperInvariant())

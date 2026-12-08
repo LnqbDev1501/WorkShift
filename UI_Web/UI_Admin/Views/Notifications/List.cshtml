@@ -158,7 +158,7 @@
                                 </span>
                                 <span class="inline-flex items-center gap-1 text-[11px] text-gray-400">
                                     <span class="material-symbols-outlined text-[13px]">schedule</span>
-                                    @item.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+                                    @item.CreatedAt.ToVnDateTimeString()
                                 </span>
                             </div>
 

@@ -97,7 +97,7 @@
                     <span class="material-symbols-outlined text-gray-400 text-[18px]">calendar_today</span>
                     <div>
                         <p class="text-gray-400 text-[10px]">Received At</p>
-                        <p class="font-semibold text-gray-800">@Model.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</p>
+                        <p class="font-semibold text-gray-800">@Model.CreatedAt.ToVnDateTimeString("dd/MM/yyyy HH:mm:ss")</p>
                     </div>
                 </div>
 
@@ -115,7 +115,7 @@
                         <span class="material-symbols-outlined text-emerald-500 text-[18px]">visibility</span>
                         <div>
                             <p class="text-gray-400 text-[10px]">Viewed At</p>
-                            <p class="font-semibold text-emerald-700">@Model.ReadAt.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</p>
+                            <p class="font-semibold text-emerald-700">@Model.ReadAt.ToVnDateTimeString("dd/MM/yyyy HH:mm:ss")</p>
                         </div>
                     </div>
                 }
