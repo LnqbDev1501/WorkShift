@@ -1384,6 +1384,13 @@ public sealed class ManagerTimesheetRepo : IManagerTimesheetRepo
             throw new UnauthorizedAccessException("You are not authorized to modify timesheets outside your branch.");
         }
 
+        if (timesheet.User == null
+            || timesheet.User.DeletedAt != null
+            || !string.Equals(timesheet.User.Status, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Cannot reopen review: Staff account is inactive or deleted.");
+        }
+
         if (string.Equals(timesheet.Status, "REVIEWED", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(timesheet.Status, "LOCKED", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(week.PayrollPeriod?.Status, "SUBMITTED", StringComparison.OrdinalIgnoreCase) ||
