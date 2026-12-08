@@ -623,6 +623,20 @@ public class ManagerStaffService : IManagerStaffService
             return "Cannot deactivate staff with pending salary change proposals. Please resolve the salary change request first.";
         }
 
+        var hasActiveOrScheduledContract = await _context.EmploymentContracts
+            .AnyAsync(c => c.UserId == staffUserId && (c.Status == "ACTIVE" || c.Status == "SCHEDULED"));
+        if (hasActiveOrScheduledContract)
+        {
+            return "Cannot deactivate staff with an active or scheduled employment contract. Please terminate or cancel the contract first.";
+        }
+
+        var hasPendingContract = await _context.EmploymentContracts
+            .AnyAsync(c => c.UserId == staffUserId && (c.Status == "PENDING_STAFF" || c.Status == "PENDING_MANAGER_APPROVAL"));
+        if (hasPendingContract)
+        {
+            return "Cannot deactivate staff with an employment contract pending staff acceptance or manager approval. Please resolve or cancel the contract first.";
+        }
+
         var hasPendingContractChanges = await _context.ContractChangeRequests
             .AnyAsync(ccr => ccr.Contract.UserId == staffUserId && ccr.Status == "SUBMITTED");
         if (hasPendingContractChanges)
