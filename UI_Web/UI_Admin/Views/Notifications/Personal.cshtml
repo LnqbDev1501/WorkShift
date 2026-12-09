@@ -219,7 +219,7 @@
 
                                 <span class="text-[11px] text-gray-400 flex items-center gap-1">
                                     <span class="material-symbols-outlined text-[13px]">schedule</span>
-                                    @item.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")
+                                    @item.CreatedAt.ToVnDateTimeString()
                                 </span>
                             </div>
 
@@ -240,7 +240,7 @@
                                 @if (item.IsRead && item.ReadAt.HasValue)
                                 {
                                     <span class="text-gray-400 italic">
-                                        (Viewed at @item.ReadAt.Value.ToLocalTime().ToString("HH:mm dd/MM"))
+                                        (Viewed at @item.ReadAt.ToVnDateTimeString("HH:mm dd/MM"))
                                     </span>
                                 }
                             </div>

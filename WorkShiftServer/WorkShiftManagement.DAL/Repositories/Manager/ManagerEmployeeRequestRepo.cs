@@ -326,7 +326,7 @@ public class ManagerEmployeeRequestRepo : IManagerEmployeeRequestRepo
                 {
                     if (tard.RequestedTime <= shift.ScheduledStartAt || tard.RequestedTime >= shift.ScheduledEndAt)
                     {
-                        throw new InvalidOperationException($"Requested late arrival time ({tard.RequestedTime:yyyy-MM-dd HH:mm:ss}) must be between shift start ({shift.ScheduledStartAt:yyyy-MM-dd HH:mm:ss}) and shift end ({shift.ScheduledEndAt:yyyy-MM-dd HH:mm:ss}).");
+                        throw new InvalidOperationException($"Requested late arrival time ({FormatVnTime(tard.RequestedTime)}) must be between shift start ({FormatVnTime(shift.ScheduledStartAt)}) and shift end ({FormatVnTime(shift.ScheduledEndAt)}).");
                     }
 
                     var hasConflict = await _context.TimeAdjustmentRequestDetails
@@ -350,14 +350,14 @@ public class ManagerEmployeeRequestRepo : IManagerEmployeeRequestRepo
                                              cancellationToken);
                     if (approvedEarly != null && tard.RequestedTime >= approvedEarly.RequestedTime)
                     {
-                        throw new InvalidOperationException($"Requested late arrival time ({tard.RequestedTime:yyyy-MM-dd HH:mm:ss}) must be strictly before already approved early leave time ({approvedEarly.RequestedTime:yyyy-MM-dd HH:mm:ss}).");
+                        throw new InvalidOperationException($"Requested late arrival time ({FormatVnTime(tard.RequestedTime)}) must be strictly before already approved early leave time ({FormatVnTime(approvedEarly.RequestedTime)}).");
                     }
                 }
                 else if (request.RequestType == "EARLY_LEAVE")
                 {
                     if (tard.RequestedTime <= shift.ScheduledStartAt || tard.RequestedTime >= shift.ScheduledEndAt)
                     {
-                        throw new InvalidOperationException($"Requested early leave time ({tard.RequestedTime:yyyy-MM-dd HH:mm:ss}) must be between shift start ({shift.ScheduledStartAt:yyyy-MM-dd HH:mm:ss}) and shift end ({shift.ScheduledEndAt:yyyy-MM-dd HH:mm:ss}).");
+                        throw new InvalidOperationException($"Requested early leave time ({FormatVnTime(tard.RequestedTime)}) must be between shift start ({FormatVnTime(shift.ScheduledStartAt)}) and shift end ({FormatVnTime(shift.ScheduledEndAt)}).");
                     }
 
                     var hasConflict = await _context.TimeAdjustmentRequestDetails
@@ -381,7 +381,7 @@ public class ManagerEmployeeRequestRepo : IManagerEmployeeRequestRepo
                                              cancellationToken);
                     if (approvedLate != null && tard.RequestedTime <= approvedLate.RequestedTime)
                     {
-                        throw new InvalidOperationException($"Requested early leave time ({tard.RequestedTime:yyyy-MM-dd HH:mm:ss}) must be strictly after already approved late arrival time ({approvedLate.RequestedTime:yyyy-MM-dd HH:mm:ss}).");
+                        throw new InvalidOperationException($"Requested early leave time ({FormatVnTime(tard.RequestedTime)}) must be strictly after already approved late arrival time ({FormatVnTime(approvedLate.RequestedTime)}).");
                     }
                 }
 
@@ -630,5 +630,11 @@ public class ManagerEmployeeRequestRepo : IManagerEmployeeRequestRepo
         await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return request;
+    }
+
+    private static string FormatVnTime(DateTime value)
+    {
+        var utc = value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc);
+        return $"{utc.AddHours(7):dd/MM/yyyy HH:mm:ss} (UTC+7)";
     }
 }

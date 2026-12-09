@@ -12,4 +12,5 @@ public interface IScheduleWeekService
     Task DeleteAsync(Guid managerId, int scheduleWeekId);
     Task<ScheduleWeekDetailResponse> OpenRegistrationAsync(Guid managerId, int scheduleWeekId);
     Task<ScheduleWeekDetailResponse> CloseRegistrationAsync(Guid managerId, int scheduleWeekId);
+    Task<int> CompleteExpiredWeeksAsync(CancellationToken cancellationToken);
 }

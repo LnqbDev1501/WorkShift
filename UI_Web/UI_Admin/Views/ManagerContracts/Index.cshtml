@@ -127,7 +127,7 @@
                                             <span class="material-symbols-outlined text-[15px] align-middle">content_copy</span>
                                         </button>
                                     </div>
-                                    <span class="text-[11px] text-slate-400 block whitespace-nowrap mt-0.5">Created: @contract.CreatedAt.ToString("dd/MM/yyyy")</span>
+                                    <span class="text-[11px] text-slate-400 block whitespace-nowrap mt-0.5">Created: @contract.CreatedAt.ToVnDateString()</span>
                                 </td>
                                 <!-- Employee -->
                                 <td class="px-4 py-3.5 whitespace-nowrap align-middle">
@@ -330,7 +330,7 @@
                 <input type="date"
                        id="terminate-effective-date"
                        name="terminationEffectiveDate"
-                       value="@DateTime.Now.ToString("yyyy-MM-dd")"
+                       value="@DateTimeHelper.TodayVn.ToString("yyyy-MM-dd")"
                        required
                        class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500" />
                 <p id="terminate-date-help" class="text-[11px] text-slate-500 mt-1">Default is today.</p>

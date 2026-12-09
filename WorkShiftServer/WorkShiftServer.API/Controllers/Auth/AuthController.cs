@@ -133,20 +133,20 @@ public class AuthController : ControllerBase
             return BadRequest(new { message = "Token is required." });
         }
 
-        var userId = _tokenService.ReadToken(request.Token);
-        if (userId == null)
+        var tokenPayload = _tokenService.ReadTokenPayload(request.Token);
+        if (tokenPayload == null)
         {
             return BadRequest(new { message = "The setup link is invalid or has expired." });
         }
 
-        // Verify user exists and is active or pending
-        var user = await _authService.GetStaffSetupUserAsync(userId.Value);
-        if (user == null)
+        // Verify user exists, is still eligible, and token was not superseded by a Manager edit
+        var (user, errorResult) = await ValidateSetupTokenFreshnessAsync(tokenPayload.Value);
+        if (errorResult != null)
         {
-            return BadRequest(new { message = "The associated account is no longer available." });
+            return errorResult;
         }
 
-        return Ok(new { userId = user.UserId, email = user.Email, fullName = user.FullName });
+        return Ok(new { userId = user!.UserId, email = user.Email, fullName = user.FullName });
     }
 
     [HttpPost("staff-setup/set-password")]
@@ -162,15 +162,21 @@ public class AuthController : ControllerBase
             return BadRequest(new { message = "Token is required." });
         }
 
-        var userId = _tokenService.ReadToken(request.Token);
-        if (userId == null)
+        var tokenPayload = _tokenService.ReadTokenPayload(request.Token);
+        if (tokenPayload == null)
         {
             return BadRequest(new { message = "The setup link is invalid or has expired." });
         }
 
+        var (_, errorResult) = await ValidateSetupTokenFreshnessAsync(tokenPayload.Value);
+        if (errorResult != null)
+        {
+            return errorResult;
+        }
+
         try
         {
-            await _authService.SetStaffPasswordAndActivateAsync(userId.Value, request.Password);
+            await _authService.SetStaffPasswordAndActivateAsync(tokenPayload.Value.UserId, request.Password);
             return NoContent();
         }
         catch (HttpRequestException exception)
@@ -192,6 +198,27 @@ public class AuthController : ControllerBase
             return StatusCode(StatusCodes.Status502BadGateway,
                 new { message = "Authentication service is temporarily unavailable." });
         }
+    }
+
+    private async Task<(WorkShiftManagement.DAL.Entities.User? User, IActionResult? ErrorResult)> ValidateSetupTokenFreshnessAsync(
+        StaffSetupTokenPayload payload)
+    {
+        var user = await _authService.GetStaffSetupUserAsync(payload.UserId);
+        if (user == null)
+        {
+            return (null, BadRequest(new { message = "The associated account is no longer available." }));
+        }
+
+        if (payload.IssuedAtUtc != DateTime.MinValue
+            && user.UpdatedAt.ToUniversalTime() > payload.IssuedAtUtc.AddMilliseconds(5))
+        {
+            return (null, Conflict(new
+            {
+                message = "Your account information was updated by your Manager. Please use the latest setup link sent to your email to review your updated details and set up your password."
+            }));
+        }
+
+        return (user, null);
     }
 
     public sealed record ValidateStaffSetupTokenRequest(string Token);

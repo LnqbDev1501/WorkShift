@@ -131,20 +131,7 @@ public sealed class ManagerStaffController : ControllerBase
             // Send setup email with 3-minute token
             try
             {
-                var token = _tokenService.CreateToken(result.UserId);
-                var setupBaseUrl = _configuration["AdminUi:StaffSetupUrl"]
-                    ?? throw new InvalidOperationException("Missing AdminUi:StaffSetupUrl configuration.");
-                var setupLink = $"{setupBaseUrl.TrimEnd('/')}?token={Uri.EscapeDataString(token)}";
-
-                await _emailSender.SendAsync(new StaffSetupEmailInfo(
-                    result.Email,
-                    result.FullName,
-                    result.IdentityNo,
-                    result.DateOfBirth,
-                    result.Phone,
-                    result.Gender,
-                    result.Address ?? string.Empty,
-                    setupLink));
+                await SendSetupEmailAsync(result);
             }
             catch (Exception exception)
             {
@@ -198,6 +185,7 @@ public sealed class ManagerStaffController : ControllerBase
         }
     }
 
+/* Hidden: Edit Staff Account for Manager
 /// <summary>
     /// Updates a staff account's personal information.
     /// </summary>
@@ -227,6 +215,20 @@ public sealed class ManagerStaffController : ControllerBase
                     Detail = "Staff account not found."
                 });
             }
+
+            // Automatically resend setup email with updated account info when staff is still PENDING
+            if (result.Status.Equals("PENDING", StringComparison.OrdinalIgnoreCase) && !result.HasPassword)
+            {
+                try
+                {
+                    await SendSetupEmailAsync(result);
+                }
+                catch (Exception exception)
+                {
+                    _logger.LogError(exception, "Failed to auto-resend staff setup email after updating pending user {UserId}", result.UserId);
+                }
+            }
+
             return Ok(result);
         }
         catch (ArgumentException exception)
@@ -252,6 +254,7 @@ public sealed class ManagerStaffController : ControllerBase
             });
         }
     }
+    */
 
     /// <summary>
     /// Deactivates a staff account (soft delete).
@@ -407,20 +410,7 @@ public sealed class ManagerStaffController : ControllerBase
             }
 
             // Generate new token and send email
-            var token = _tokenService.CreateToken(staff.UserId);
-            var setupBaseUrl = _configuration["AdminUi:StaffSetupUrl"]
-                ?? throw new InvalidOperationException("Missing AdminUi:StaffSetupUrl configuration.");
-            var setupLink = $"{setupBaseUrl.TrimEnd('/')}?token={Uri.EscapeDataString(token)}";
-
-            await _emailSender.SendAsync(new StaffSetupEmailInfo(
-                staff.Email,
-                staff.FullName,
-                staff.IdentityNo,
-                staff.DateOfBirth,
-                staff.Phone,
-                staff.Gender,
-                staff.Address ?? string.Empty,
-                setupLink));
+            await SendSetupEmailAsync(staff);
 
             return Ok(new { message = "Setup email resent successfully." });
         }
@@ -466,6 +456,24 @@ public sealed class ManagerStaffController : ControllerBase
                 Detail = "Setup email could not be sent. Please try again later."
             });
         }
+    }
+
+    private async Task SendSetupEmailAsync(StaffAccountDetailResponse staff)
+    {
+        var token = _tokenService.CreateToken(staff.UserId);
+        var setupBaseUrl = _configuration["AdminUi:StaffSetupUrl"]
+            ?? throw new InvalidOperationException("Missing AdminUi:StaffSetupUrl configuration.");
+        var setupLink = $"{setupBaseUrl.TrimEnd('/')}?token={Uri.EscapeDataString(token)}";
+
+        await _emailSender.SendAsync(new StaffSetupEmailInfo(
+            staff.Email,
+            staff.FullName,
+            staff.IdentityNo,
+            staff.DateOfBirth,
+            staff.Phone,
+            staff.Gender,
+            staff.Address ?? string.Empty,
+            setupLink));
     }
 
     private Guid? GetActorId()

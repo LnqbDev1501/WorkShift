@@ -283,7 +283,7 @@ public class OrderService : IOrderService
 
                 page.Header().Column(col =>
                 {
-                    col.Item().Text("CUSTOMER ORDER INVOICE").Bold().FontSize(18).FontColor(Colors.Indigo.Darken3).AlignCenter();
+                    col.Item().Text("ORDER PAYMENT RECEIPT").Bold().FontSize(18).FontColor(Colors.Indigo.Darken3).AlignCenter();
                     col.Item().Text($"Order #: {order.OrderNumber}").FontSize(9).FontColor(Colors.Grey.Darken1).AlignCenter();
                     col.Item().PaddingTop(6).LineHorizontal(1).LineColor(Colors.Grey.Medium);
                 });

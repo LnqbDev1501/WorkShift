@@ -7,6 +7,7 @@ using WorkShiftManagement.BLL.DTOs.Admin.Response;
 using WorkShiftManagement.BLL.DTOs.Manager.Request;
 using WorkShiftManagement.BLL.DTOs.Manager.Response;
 using WorkShiftManagement.BLL.DTOs.Staff.Response;
+using WorkShiftManagement.BLL.Helpers;
 using WorkShiftManagement.BLL.Interfaces.Admin;
 using WorkShiftManagement.BLL.Interfaces.Manager;
 using WorkShiftManagement.BLL.Interfaces.Realtime;
@@ -198,6 +199,7 @@ public class ManagerContractAddendumService(
         decimal? oldRate = null;
         decimal? newRate = null;
         decimal? minSnapshot = null;
+        string? resolvedTerms = string.IsNullOrWhiteSpace(request.Terms) ? null : request.Terms.Trim();
 
         if (normalizedType == "MINIMUM_WAGE_ADJUSTMENT")
         {
@@ -212,6 +214,16 @@ public class ManagerContractAddendumService(
             oldRate = evaluation.EffectiveContractualRate;
             newRate = evaluation.SuggestedNewRate;
             minSnapshot = wage.MinimumHourlyRate;
+
+            if (resolvedTerms == null)
+            {
+                resolvedTerms = ContractAddendumTermsHelper.BuildDefaultMinimumWageTermsVi(
+                    contract.ContractNumber,
+                    oldRate.Value,
+                    newRate.Value,
+                    request.EffectiveFrom,
+                    wage.WageName);
+            }
         }
         else
         {
@@ -235,7 +247,7 @@ public class ManagerContractAddendumService(
             MinimumHourlyRateSnapshot = minSnapshot,
             EffectiveFrom = request.EffectiveFrom,
             Reason = request.Reason.Trim(),
-            Terms = string.IsNullOrWhiteSpace(request.Terms) ? null : request.Terms.Trim(),
+            Terms = resolvedTerms,
             Status = "DRAFT",
             CreatedBy = managerId,
             CreatedAt = now,
@@ -283,6 +295,7 @@ public class ManagerContractAddendumService(
         decimal? oldRate = null;
         decimal? newRate = null;
         decimal? minSnapshot = null;
+        string? resolvedTerms = string.IsNullOrWhiteSpace(request.Terms) ? null : request.Terms.Trim();
 
         if (string.Equals(existing.AddendumType, "MINIMUM_WAGE_ADJUSTMENT", StringComparison.OrdinalIgnoreCase))
         {
@@ -298,6 +311,16 @@ public class ManagerContractAddendumService(
             oldRate = evaluation.EffectiveContractualRate;
             newRate = evaluation.SuggestedNewRate;
             minSnapshot = wage.MinimumHourlyRate;
+
+            if (resolvedTerms == null)
+            {
+                resolvedTerms = ContractAddendumTermsHelper.BuildDefaultMinimumWageTermsVi(
+                    existing.Contract.ContractNumber,
+                    oldRate.Value,
+                    newRate.Value,
+                    request.EffectiveFrom,
+                    wage.WageName);
+            }
         }
         else
         {
@@ -314,7 +337,7 @@ public class ManagerContractAddendumService(
         existing.MinimumHourlyRateSnapshot = minSnapshot;
         existing.EffectiveFrom = request.EffectiveFrom;
         existing.Reason = request.Reason.Trim();
-        existing.Terms = string.IsNullOrWhiteSpace(request.Terms) ? null : request.Terms.Trim();
+        existing.Terms = resolvedTerms;
 
         await repository.UpdateDraftAsync(existing, managerId, oldSnapshot, cancellationToken);
         return await GetByIdAsync(managerId, addendumId, cancellationToken);

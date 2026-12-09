@@ -415,9 +415,27 @@
                           placeholder="Statutory regional minimum wage adjustment..."></textarea>
             </div>
             <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1.5">Terms (optional)</label>
-                <textarea name="terms" rows="2"
-                          class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-indigo-500"></textarea>
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                    <label class="block text-xs font-semibold text-slate-700">Terms (optional — auto-generated if blank)</label>
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="btnFillBulkTermsVi"
+                                class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                                title="Fill standard legal addendum terms (Vietnamese)">
+                            <span class="material-symbols-outlined text-[15px]">auto_fix_high</span>
+                            <span>Vietnamese Template</span>
+                        </button>
+                        <span class="text-slate-300">|</span>
+                        <button type="button" id="btnFillBulkTermsEn"
+                                class="text-xs text-slate-500 hover:text-slate-800 font-semibold cursor-pointer transition-colors"
+                                title="Fill standard addendum terms (English)">
+                            <span>English Template</span>
+                        </button>
+                    </div>
+                </div>
+                <textarea id="bulkCreateTerms" name="terms" rows="5"
+                          class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-indigo-500 focus:ring-indigo-500 leading-relaxed"
+                          placeholder="Leave blank to auto-generate standard legal addendum terms per employee contract number and hourly rates..."></textarea>
+                <p class="mt-1 text-[11px] text-slate-500">If left blank, the system automatically populates the Legal Basis and Articles 1–3 with each employee's contract number, old hourly rate, and new hourly rate upon creation.</p>
             </div>
             <div class="flex justify-end gap-2.5 pt-2 border-t border-slate-100">
                 <button type="button" class="px-4 h-9 text-xs font-semibold rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors modal-close cursor-pointer" data-modal="bulkCreateModal">Cancel</button>
@@ -711,6 +729,56 @@
     lockSubmit('bulkCreateForm', 'btnConfirmBulkCreate', 'Creating...');
     lockSubmit('bulkSendForm', 'btnConfirmBulkSend', 'Sending...');
     lockSubmit('bulkApproveForm', 'btnConfirmBulkApprove', 'Approving...');
+
+    function fillBulkTerms(lang) {
+        const el = document.getElementById('bulkCreateTerms');
+        if (!el) return;
+        const wageName = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.WageName ?? ""));
+        const effDate = '@(Model.EffectiveFrom?.ToString("dd/MM/yyyy") ?? DateTime.UtcNow.AddHours(7).ToString("dd/MM/yyyy"))';
+        const oldMinRate = '@(Model.PreviousMinimumHourlyRate.HasValue ? Model.PreviousMinimumHourlyRate.Value.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN")) : "...")';
+        const newMinRate = '@Model.NewMinimumHourlyRate.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("vi-VN"))';
+
+        if (lang === 'en') {
+            el.value = `LEGAL BASIS
+Pursuant to Articles 22, 33, 90, and 91 of the Labor Code No. 45/2019/QH14 and the prevailing regional minimum wage regulations effective at the time of adjustment.
+
+Article 1. Adjusted Content
+The hourly wage term of the original employment contract is adjusted as follows:
+- Prior minimum reference rate: ${oldMinRate} VND/hour.
+- Adjusted rate: ${newMinRate} VND/hour (or individual eligible rate).
+- Effective date: ${effDate}.
+- Basis for adjustment: ${wageName}.
+The adjusted hourly wage shall not be lower than the statutory minimum hourly wage applicable at the workplace region.
+
+Article 2. Scope of Adjustment
+This addendum forms an integral part of the original employment contract.
+This adjustment does not alter the duration of the employment contract. All other terms and conditions not amended or supplemented by this addendum remain in full force and effect.
+
+Article 3. Effective Date & Wage Preservation
+The new hourly rate takes effect from the effective date stated above. Historical salary data prior to the effective date is preserved for reconciliation and audit traceability without affecting the Employee's lawful wage entitlements.`;
+        } else {
+            el.value = `CĂN CỨ PHÁP LÝ
+Căn cứ Điều 22, Điều 33, Điều 90 và Điều 91 Bộ luật Lao động số 45/2019/QH14 và quy định về mức lương tối thiểu vùng có hiệu lực tại thời điểm điều chỉnh.
+
+Điều 1. Nội dung điều chỉnh
+Điều chỉnh điều khoản về mức lương theo giờ của hợp đồng lao động gốc như sau:
+- Mức lương tối thiểu vùng trước điều chỉnh: ${oldMinRate} VNĐ/giờ.
+- Mức lương sau điều chỉnh: tối thiểu ${newMinRate} VNĐ/giờ (áp dụng theo mức cụ thể của từng nhân viên).
+- Ngày có hiệu lực: ${effDate}.
+- Căn cứ điều chỉnh: ${wageName}.
+Mức lương sau điều chỉnh không được thấp hơn mức lương tối thiểu theo giờ áp dụng tại địa bàn làm việc.
+
+Điều 2. Phạm vi điều chỉnh
+Phụ lục là bộ phận không tách rời của hợp đồng lao động gốc.
+Việc điều chỉnh không làm thay đổi thời hạn của hợp đồng lao động. Các điều khoản khác không được sửa đổi, bổ sung bởi phụ lục này vẫn giữ nguyên hiệu lực.
+
+Điều 3. Hiệu lực áp dụng
+Mức lương mới được áp dụng kể từ ngày có hiệu lực. Dữ liệu tiền lương trước ngày hiệu lực được bảo toàn để phục vụ việc đối chiếu và truy xuất lịch sử, không làm ảnh hưởng đến quyền lợi tiền lương hợp pháp của người lao động.`;
+        }
+    }
+
+    document.getElementById('btnFillBulkTermsVi')?.addEventListener('click', () => fillBulkTerms('vi'));
+    document.getElementById('btnFillBulkTermsEn')?.addEventListener('click', () => fillBulkTerms('en'));
 })();
 </script>
 }

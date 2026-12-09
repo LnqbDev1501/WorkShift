@@ -207,6 +207,13 @@ public class ManagerStaffService : IManagerStaffService
             throw new InvalidOperationException("Deactivated staff cannot be edited. Restore the account first.");
         }
 
+        var expectedPending = string.Equals(request.ExpectedStatus?.Trim(), "PENDING", StringComparison.OrdinalIgnoreCase);
+        var isActuallyPending = staff.Status.Equals("PENDING", StringComparison.OrdinalIgnoreCase) && !staff.HasPassword;
+        if (expectedPending && !isActuallyPending)
+        {
+            throw new InvalidOperationException("This staff account has already completed password setup and is now active. Your edit was rejected.");
+        }
+
         await ValidateUpdateFieldsAsync(phone, branchId, staff.UserId);
 
         string? emailToUpdate = null;
@@ -614,6 +621,20 @@ public class ManagerStaffService : IManagerStaffService
         if (hasPendingSalaryChanges)
         {
             return "Cannot deactivate staff with pending salary change proposals. Please resolve the salary change request first.";
+        }
+
+        var hasActiveOrScheduledContract = await _context.EmploymentContracts
+            .AnyAsync(c => c.UserId == staffUserId && (c.Status == "ACTIVE" || c.Status == "SCHEDULED"));
+        if (hasActiveOrScheduledContract)
+        {
+            return "Cannot deactivate staff with an active or scheduled employment contract. Please terminate or cancel the contract first.";
+        }
+
+        var hasPendingContract = await _context.EmploymentContracts
+            .AnyAsync(c => c.UserId == staffUserId && (c.Status == "PENDING_STAFF" || c.Status == "PENDING_MANAGER_APPROVAL"));
+        if (hasPendingContract)
+        {
+            return "Cannot deactivate staff with an employment contract pending staff acceptance or manager approval. Please resolve or cancel the contract first.";
         }
 
         var hasPendingContractChanges = await _context.ContractChangeRequests

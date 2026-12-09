@@ -1,13 +1,13 @@
 @model UI_Admin.Models.Accountant.AccountantOrderDetailViewModel
 @{
     Layout = User.IsInRole("ADMIN") ? "_AdminLayout" : "_AccountantLayout";
-    ViewData["Title"] = "Order Invoice";
+    ViewData["Title"] = "Order Payment Receipt";
 }
 
 <div class="flex flex-col gap-6 max-w-3xl mx-auto w-full px-7 py-4 print:p-0">
     <div class="flex items-center justify-between print:hidden">
         <div>
-            <h1 class="text-2xl font-bold text-slate-900">Invoice</h1>
+            <h1 class="text-2xl font-bold text-slate-900">Payment Receipt</h1>
             <p class="text-slate-500 text-sm mt-0.5 break-words break-all">@Model.OrderNumber</p>
         </div>
         <div class="flex items-center gap-2">
@@ -31,7 +31,7 @@
 
     <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
         <div class="text-center border-b border-slate-200 pb-5">
-            <h2 class="text-xl font-bold text-slate-900 tracking-wide">PAYMENT INVOICE</h2>
+            <h2 class="text-xl font-bold text-slate-900 tracking-wide">ORDER PAYMENT RECEIPT</h2>
             <p class="text-slate-500 text-sm mt-1 break-words break-all">Order number: @Model.OrderNumber</p>
         </div>
 

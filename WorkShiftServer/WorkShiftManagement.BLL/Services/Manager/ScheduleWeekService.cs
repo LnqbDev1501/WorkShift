@@ -42,11 +42,7 @@ public sealed class ScheduleWeekService(IScheduleWeekRepo scheduleWeekRepo) : IS
             query.ToDate,
             status);
 
-        var now = DateTime.UtcNow;
-        return weeks
-            .Select(week => MapSummary(week, now))
-            .Where(week => status == null || week.Status == status)
-            .ToList();
+        return weeks.Select(MapSummary).ToList();
     }
 
     public async Task<ScheduleWeekDetailResponse> GetByIdAsync(Guid managerId, int scheduleWeekId)
@@ -202,6 +198,13 @@ public sealed class ScheduleWeekService(IScheduleWeekRepo scheduleWeekRepo) : IS
         return await GetCreatedOrUpdatedWeekAsync(scheduleWeekId, branchId);
     }
 
+    public Task<int> CompleteExpiredWeeksAsync(CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        var localToday = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(now, BusinessTimeZone));
+        return scheduleWeekRepo.CompleteExpiredWeeksAsync(localToday, now, cancellationToken);
+    }
+
     private async Task<User> GetManagerAsync(Guid managerId)
     {
         if (managerId == Guid.Empty)
@@ -283,17 +286,9 @@ public sealed class ScheduleWeekService(IScheduleWeekRepo scheduleWeekRepo) : IS
             throw new InvalidOperationException(message);
     }
 
-    private static ScheduleWeekSummaryResponse MapSummary(WorkScheduleWeek week, DateTime now)
+    private static ScheduleWeekSummaryResponse MapSummary(WorkScheduleWeek week)
     {
         var shifts = week.WorkShifts.Where(shift => shift.Status != "CANCELLED").ToList();
-        var status = week.Status;
-        if (status == "REGISTRATION_CLOSED" &&
-            week.WeekEndDate < DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(now, BusinessTimeZone)) &&
-            shifts.All(shift => AsUtc(shift.ScheduledEndAt) <= now))
-        {
-            status = "COMPLETED";
-        }
-
         return new ScheduleWeekSummaryResponse
         {
             ScheduleWeekId = week.ScheduleWeekId,
@@ -301,7 +296,7 @@ public sealed class ScheduleWeekService(IScheduleWeekRepo scheduleWeekRepo) : IS
             WeekStartDate = week.WeekStartDate,
             WeekEndDate = week.WeekEndDate,
             RegistrationDeadline = week.RegistrationDeadline,
-            Status = status,
+            Status = week.Status,
             OpenedAt = week.OpenedAt,
             RegistrationClosedAt = week.RegistrationClosedAt,
             TotalShifts = shifts.Count,
@@ -314,7 +309,7 @@ public sealed class ScheduleWeekService(IScheduleWeekRepo scheduleWeekRepo) : IS
 
     private static ScheduleWeekDetailResponse MapDetail(WorkScheduleWeek week)
     {
-        var summary = MapSummary(week, DateTime.UtcNow);
+        var summary = MapSummary(week);
         return new ScheduleWeekDetailResponse
         {
             ScheduleWeekId = summary.ScheduleWeekId,

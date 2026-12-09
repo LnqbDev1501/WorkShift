@@ -364,6 +364,7 @@ builder.Services.AddScoped<IFaceRegistrationService, FaceRegistrationService>();
 builder.Services.AddScoped<WorkShiftManagement.DAL.Interfaces.Staff.IAttendanceRepo, WorkShiftManagement.DAL.Repositories.Staff.AttendanceRepo>();
 builder.Services.AddScoped<WorkShiftManagement.BLL.Interfaces.Staff.IAttendanceService, WorkShiftManagement.BLL.Services.Staff.AttendanceService>();
 builder.Services.AddSingleton<IFaceBiometricService, FaceBiometricService>();
+builder.Services.AddHostedService<FaceBiometricWarmUpHostedService>();
 builder.Services.AddSingleton<INotificationRealtimePublisher, SignalRNotificationRealtimePublisher>();
 builder.Services.AddSingleton<IAdminRealtimePublisher, SignalRAdminRealtimePublisher>();
 
@@ -392,6 +393,17 @@ try
 catch (Exception ex)
 {
     app.Logger.LogError(ex, "Failed to register Hangfire recurring job 'salary-change-activation'.");
+}
+
+try
+{
+    app.Services.GetRequiredService<IRecurringJobManager>()
+        .AddOrUpdate<IScheduleWeekService>("schedule-week-completion",
+            service => service.CompleteExpiredWeeksAsync(CancellationToken.None), "*/5 * * * *");
+}
+catch (Exception ex)
+{
+    app.Logger.LogError(ex, "Failed to register Hangfire recurring job 'schedule-week-completion'.");
 }
 
 foreach (var registerPayrollJob in new Action<IRecurringJobManager>[]

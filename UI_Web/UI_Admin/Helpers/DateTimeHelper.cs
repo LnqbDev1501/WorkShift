@@ -9,9 +9,16 @@ public static class DateTimeHelper
     /// </summary>
     public static DateTime ToVietnamTime(this DateTime utcDateTime)
     {
-        var utc = DateTime.SpecifyKind(utcDateTime, DateTimeKind.Utc);
+        var utc = utcDateTime.Kind == DateTimeKind.Local
+            ? utcDateTime.ToUniversalTime()
+            : DateTime.SpecifyKind(utcDateTime, DateTimeKind.Utc);
         return utc.AddHours(7);
     }
+
+    /// <summary>
+    /// Current calendar date in Vietnam (UTC+7).
+    /// </summary>
+    public static DateOnly TodayVn => DateOnly.FromDateTime(DateTime.UtcNow.ToVietnamTime());
 
     /// <summary>
     /// Formats a UTC DateTime to Vietnam date time string (dd/MM/yyyy HH:mm).
