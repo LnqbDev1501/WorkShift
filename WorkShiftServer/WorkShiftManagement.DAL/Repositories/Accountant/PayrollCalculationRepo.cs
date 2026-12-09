@@ -65,7 +65,7 @@ public sealed class PayrollCalculationRepo(AppDbContext db) : IPayrollCalculatio
             Holidays = await db.PublicHolidayConfigs.AsNoTracking().Where(h => h.IsActive
                 && h.HolidayDate >= period.StartDate && h.HolidayDate <= period.EndDate).ToListAsync(ct),
             HolidayRules = await db.HolidayPayRules.AsNoTracking().Where(r => r.EffectiveFrom <= period.EndDate
-                && (r.EffectiveTo == null || r.EffectiveTo > period.StartDate)).ToListAsync(ct),
+                && (r.EffectiveTo == null || r.EffectiveTo >= period.StartDate)).ToListAsync(ct),
             CarryForwards = await db.PayrollCarryForwardDeductions.AsNoTracking().Include(c => c.SourcePayroll).ThenInclude(p => p.PayrollPeriod)
                 .Include(c => c.SourcePayrollDetail).Where(c => ids.Contains(c.UserId)
                     && (c.Status == "OPEN" || c.Status == "PARTIALLY_APPLIED") && c.RemainingAmount > 0)

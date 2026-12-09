@@ -11,7 +11,7 @@ public static class HolidayPayrollPolicy
             .Where(r => r.Status is "ACTIVE" or "INACTIVE" or "PUBLISH"
                 && r.EffectiveFrom.HasValue
                 && r.EffectiveFrom.Value <= workDate
-                && (r.EffectiveTo == null || workDate < r.EffectiveTo.Value))
+                && (r.EffectiveTo == null || workDate <= r.EffectiveTo.Value))
             .ToList();
 
         // If the activation worker has not run yet, an earlier ACTIVE rule still has EffectiveTo == null

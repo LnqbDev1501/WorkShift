@@ -177,7 +177,10 @@ public sealed class HolidayPayRuleService(IHolidayPayRuleRepo repo, IAdminRealti
             foreach (var old in active)
             {
                 var before = Snapshot(old);
-                old.EffectiveTo = rule.EffectiveFrom;
+                if (rule.EffectiveFrom.HasValue)
+                {
+                    old.EffectiveTo = rule.EffectiveFrom.Value.AddDays(-1);
+                }
                 old.Status = "INACTIVE";
                 repo.WriteAudit(null, "DEACTIVATE_HOLIDAY_PAY_RULE", old.HolidayPayRuleId, before, Snapshot(old));
             }
