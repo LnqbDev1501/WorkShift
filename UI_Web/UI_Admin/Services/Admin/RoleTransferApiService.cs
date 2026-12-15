@@ -83,6 +83,33 @@ public sealed class RoleTransferApiService
         return $"Transferred {result.FullName} from {result.PreviousRoleName} to {result.NewRoleName} (Status: {result.NewStatus}).";
     }
 
+    public async Task<string> TransferStaffBranchAsync(
+        ExecuteBranchTransferFormModel model,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await _httpClient.PostAsJsonAsync(
+            $"{_apiBaseUrl}/api/admin/role-transfers/{model.UserId}/transfer-branch",
+            new
+            {
+                targetBranchId = model.TargetBranchId,
+                employeeTypeId = model.EmployeeTypeId
+            },
+            cancellationToken);
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            var errorMessage = TryExtractMessage(body) ?? $"Staff branch transfer failed ({(int)response.StatusCode}).";
+            throw new HttpRequestException(errorMessage, null, response.StatusCode);
+        }
+
+        var result = await response.Content.ReadFromJsonAsync<TransferResultApiResponse>(cancellationToken);
+        if (result is null)
+            return "Staff transferred to new branch successfully.";
+
+        return $"Transferred Staff {result.FullName} to new branch (Status: {result.NewStatus}).";
+    }
+
     private static string? TryExtractMessage(string? body)
     {
         if (string.IsNullOrWhiteSpace(body))

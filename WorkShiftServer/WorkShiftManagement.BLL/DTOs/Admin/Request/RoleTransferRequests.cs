@@ -20,3 +20,11 @@ public class ExecuteRoleTransferRequest
 
     public int? EmployeeTypeId { get; set; }
 }
+
+public class ExecuteBranchTransferRequest
+{
+    [Required]
+    public int TargetBranchId { get; set; }
+
+    public int? EmployeeTypeId { get; set; }
+}

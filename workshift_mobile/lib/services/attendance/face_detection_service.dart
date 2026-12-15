@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math' as math;
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -73,9 +72,9 @@ class FaceDetectionService {
     _faceDetector?.close();
     _faceDetector = FaceDetector(
       options: FaceDetectorOptions(
-        enableClassification: true, // Necessary for blink and smile detection
+        enableClassification: true,
         enableLandmarks: true,
-        enableTracking: true, // Assigns unique trackingId to continuous face
+        enableTracking: true,
         minFaceSize: 0.1,
         performanceMode: FaceDetectorMode.accurate,
       ),
@@ -233,7 +232,6 @@ class FaceDetectionService {
     required String action,
     bool requireEyesOpenBeforeBlink = false,
     bool hasSeenEyesOpen = false,
-    bool useDetailedConfidenceScoring = false,
   }) {
     final normalizedAction = action.toUpperCase();
     final smile = face.smilingProbability;
@@ -244,7 +242,7 @@ class FaceDetectionService {
     final eulerZ = face.headEulerAngleZ ?? 0.0;
 
     bool isPassed = false;
-    double score = useDetailedConfidenceScoring ? 0.0 : 0.95;
+    double score = 0.0;
     String? prompt;
     bool nextHasSeenEyesOpen = hasSeenEyesOpen;
 
@@ -279,23 +277,16 @@ class FaceDetectionService {
           }
         }
         if (isPassed) {
-          if (useDetailedConfidenceScoring) {
-            final closedLeft = 1.0 - (leftEye ?? 0.0);
-            final closedRight = 1.0 - (rightEye ?? 0.0);
-            score = ((closedLeft + closedRight) / 2).clamp(0.0, 1.0);
-          } else {
-            final eyeVal = math.min(leftEye ?? 0.0, rightEye ?? 0.0);
-            score = (1.0 - eyeVal).clamp(0.65, 1.0);
-          }
+          final closedLeft = 1.0 - (leftEye ?? 0.0);
+          final closedRight = 1.0 - (rightEye ?? 0.0);
+          score = ((closedLeft + closedRight) / 2).clamp(0.0, 1.0);
         }
         break;
 
       case 'SMILE':
         if (smile != null && smile > 0.50) {
           isPassed = true;
-          score = useDetailedConfidenceScoring
-              ? smile.clamp(0.0, 1.0)
-              : smile.clamp(0.60, 1.0);
+          score = smile.clamp(0.0, 1.0);
         } else {
           prompt = 'Please smile at the camera';
         }
@@ -304,9 +295,7 @@ class FaceDetectionService {
       case 'TURN_LEFT':
         if (eulerY > 10) {
           isPassed = true;
-          if (useDetailedConfidenceScoring) {
-            score = (eulerY / 45.0).clamp(0.0, 1.0);
-          }
+          score = (eulerY / 45.0).clamp(0.0, 1.0);
         } else {
           prompt = 'Turn head to the left';
         }
@@ -315,9 +304,7 @@ class FaceDetectionService {
       case 'TURN_RIGHT':
         if (eulerY < -10) {
           isPassed = true;
-          if (useDetailedConfidenceScoring) {
-            score = (eulerY.abs() / 45.0).clamp(0.0, 1.0);
-          }
+          score = (eulerY.abs() / 45.0).clamp(0.0, 1.0);
         } else {
           prompt = 'Turn head to the right';
         }
@@ -326,9 +313,7 @@ class FaceDetectionService {
       case 'NOD':
         if (eulerX < -10) {
           isPassed = true;
-          if (useDetailedConfidenceScoring) {
-            score = (eulerX.abs() / 30.0).clamp(0.0, 1.0);
-          }
+          score = (eulerX.abs() / 30.0).clamp(0.0, 1.0);
         } else {
           prompt = 'Please nod your head slightly';
         }
@@ -338,10 +323,8 @@ class FaceDetectionService {
       default:
         if (eulerY.abs() < 10 && eulerZ.abs() < 10) {
           isPassed = true;
-          if (useDetailedConfidenceScoring) {
-            final straightness = 1.0 - ((eulerY.abs() + eulerZ.abs()) / 20.0);
-            score = straightness.clamp(0.0, 1.0);
-          }
+          final straightness = 1.0 - ((eulerY.abs() + eulerZ.abs()) / 20.0);
+          score = straightness.clamp(0.0, 1.0);
         } else {
           prompt = 'Look straight at the camera';
         }
@@ -354,6 +337,13 @@ class FaceDetectionService {
       promptMessage: prompt,
       hasSeenEyesOpen: nextHasSeenEyesOpen,
     );
+  }
+
+  /// Computes the average liveness score across completed challenges (0.0 – 1.0).
+  static double calculateLivenessScore(List<double> scores) {
+    if (scores.isEmpty) return 0.0;
+    final avg = scores.reduce((a, b) => a + b) / scores.length;
+    return double.parse(avg.toStringAsFixed(4));
   }
 
   Future<void> dispose() async {

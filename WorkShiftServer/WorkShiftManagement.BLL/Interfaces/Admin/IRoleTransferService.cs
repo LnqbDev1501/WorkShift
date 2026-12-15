@@ -16,4 +16,10 @@ public interface IRoleTransferService
         ExecuteRoleTransferRequest request,
         Guid adminUserId,
         CancellationToken cancellationToken = default);
+
+    Task<ExecuteRoleTransferResponse> TransferStaffBranchAsync(
+        Guid userId,
+        ExecuteBranchTransferRequest request,
+        Guid adminUserId,
+        CancellationToken cancellationToken = default);
 }

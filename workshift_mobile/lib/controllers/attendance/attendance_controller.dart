@@ -9,6 +9,7 @@ import '../../models/attendance/attendance_model.dart';
 import '../../models/attendance/attendance_shift_model.dart';
 import '../../services/attendance/attendance_service.dart';
 import '../../services/attendance/face_detection_service.dart';
+import '../../services/attendance/location_service.dart';
 import '../../utils/test_face_helper.dart';
 
 class AttendanceController extends ChangeNotifier {
@@ -81,12 +82,6 @@ class AttendanceController extends ChangeNotifier {
   final List<double> _challengeScores = [];
   double _computedLivenessScore = 0.0;
   double get computedLivenessScore => _computedLivenessScore;
-
-  double _calculateLivenessScore(List<double> scores) {
-    if (scores.isEmpty) return 0.0;
-    final avg = scores.reduce((a, b) => a + b) / scores.length;
-    return double.parse(avg.toStringAsFixed(4));
-  }
 
   // Results
   CheckInResponse? checkInResult;
@@ -406,7 +401,6 @@ class AttendanceController extends ChangeNotifier {
       action: action,
       requireEyesOpenBeforeBlink: true,
       hasSeenEyesOpen: _hasSeenEyesOpen,
-      useDetailedConfidenceScoring: false,
     );
     _hasSeenEyesOpen = eval.hasSeenEyesOpen;
 
@@ -504,7 +498,9 @@ class AttendanceController extends ChangeNotifier {
         notifyListeners();
       } else {
         // Hoàn thành xong bước 3 (nhìn thẳng 2s)! Chụp ngay khoảnh khắc chính diện và nộp!
-        _computedLivenessScore = _calculateLivenessScore(_challengeScores);
+        _computedLivenessScore = FaceDetectionService.calculateLivenessScore(
+          _challengeScores,
+        );
         isDetecting = false;
         _faceLostTimer?.cancel();
         _faceLostTimer = null;
@@ -811,7 +807,7 @@ class AttendanceController extends ChangeNotifier {
         currentLng != null &&
         shift.branchLatitude != null &&
         shift.branchLongitude != null) {
-      distanceMeters = calculateHaversineDistance(
+      distanceMeters = LocationService.calculateHaversineDistance(
         currentLat!,
         currentLng!,
         shift.branchLatitude!,
@@ -820,28 +816,6 @@ class AttendanceController extends ChangeNotifier {
     } else {
       distanceMeters = 0.0;
     }
-  }
-
-  static double calculateHaversineDistance(
-    double lat1,
-    double lon1,
-    double lat2,
-    double lon2,
-  ) {
-    const earthRadius = 6371000.0;
-    final dLat = (lat2 - lat1) * (math.pi / 180.0);
-    final dLon = (lon2 - lon1) * (math.pi / 180.0);
-    final rLat1 = lat1 * (math.pi / 180.0);
-    final rLat2 = lat2 * (math.pi / 180.0);
-
-    final a =
-        math.sin(dLat / 2) * math.sin(dLat / 2) +
-        math.cos(rLat1) *
-            math.cos(rLat2) *
-            math.sin(dLon / 2) *
-            math.sin(dLon / 2);
-    final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
-    return double.parse((earthRadius * c).toStringAsFixed(1));
   }
 
   /// Complete verification: Snap from Camera & Submit to Backend

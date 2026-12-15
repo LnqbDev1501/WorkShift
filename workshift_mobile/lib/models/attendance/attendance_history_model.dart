@@ -115,6 +115,8 @@ class StaffAttendanceDetailModel {
   final double? checkInAccuracyMeters;
   final bool? checkInFaceVerified;
   final double? checkInFaceConfidence;
+  final double? checkInFaceMatchScore;
+  final double? checkInLivenessScore;
 
   final DateTime? checkOutTime;
   final double? checkOutLatitude;
@@ -123,6 +125,8 @@ class StaffAttendanceDetailModel {
   final double? checkOutAccuracyMeters;
   final bool? checkOutFaceVerified;
   final double? checkOutFaceConfidence;
+  final double? checkOutFaceMatchScore;
+  final double? checkOutLivenessScore;
 
   final int actualWorkingMinutes;
   final int totalLateMinutes;
@@ -163,6 +167,8 @@ class StaffAttendanceDetailModel {
     this.checkInAccuracyMeters,
     this.checkInFaceVerified,
     this.checkInFaceConfidence,
+    this.checkInFaceMatchScore,
+    this.checkInLivenessScore,
     this.checkOutTime,
     this.checkOutLatitude,
     this.checkOutLongitude,
@@ -170,6 +176,8 @@ class StaffAttendanceDetailModel {
     this.checkOutAccuracyMeters,
     this.checkOutFaceVerified,
     this.checkOutFaceConfidence,
+    this.checkOutFaceMatchScore,
+    this.checkOutLivenessScore,
     required this.actualWorkingMinutes,
     required this.totalLateMinutes,
     required this.excusedLateMinutes,
@@ -232,6 +240,8 @@ class StaffAttendanceDetailModel {
       checkInAccuracyMeters: parseDouble(json['checkInAccuracyMeters']),
       checkInFaceVerified: json['checkInFaceVerified'] as bool?,
       checkInFaceConfidence: parseDouble(json['checkInFaceConfidence']),
+      checkInFaceMatchScore: parseDouble(json['checkInFaceMatchScore']),
+      checkInLivenessScore: parseDouble(json['checkInLivenessScore']),
       checkOutTime: parseNullableDateTime(json['checkOutTime']),
       checkOutLatitude: parseDouble(json['checkOutLatitude']),
       checkOutLongitude: parseDouble(json['checkOutLongitude']),
@@ -239,6 +249,8 @@ class StaffAttendanceDetailModel {
       checkOutAccuracyMeters: parseDouble(json['checkOutAccuracyMeters']),
       checkOutFaceVerified: json['checkOutFaceVerified'] as bool?,
       checkOutFaceConfidence: parseDouble(json['checkOutFaceConfidence']),
+      checkOutFaceMatchScore: parseDouble(json['checkOutFaceMatchScore']),
+      checkOutLivenessScore: parseDouble(json['checkOutLivenessScore']),
       actualWorkingMinutes: json['actualWorkingMinutes'] as int? ?? 0,
       totalLateMinutes: json['totalLateMinutes'] as int? ?? 0,
       excusedLateMinutes: json['excusedLateMinutes'] as int? ?? 0,

@@ -28,6 +28,7 @@ public class AttendanceService : IAttendanceService
     private const string ActionTypeCheckIn = "CHECK_IN";
     private const string ActionTypeCheckOut = "CHECK_OUT";
     private const int MaxImageSizeBytes = 10 * 1024 * 1024; // 10MB
+    private const decimal MinLivenessRequired = 0.50m;
 
     private static readonly TimeSpan VietnamTimeOffset = TimeSpan.FromHours(7);
 
@@ -954,6 +955,8 @@ public class AttendanceService : IAttendanceService
             CheckInAccuracyMeters = att?.CheckInAccuracyMeters,
             CheckInFaceVerified = att?.CheckInFaceVerified,
             CheckInFaceConfidence = att?.CheckInFaceConfidence,
+            CheckInFaceMatchScore = att?.CheckInFaceSession?.FaceMatchScore,
+            CheckInLivenessScore = att?.CheckInFaceSession?.LivenessScore,
             CheckOutTime = att?.CheckOutTime,
             CheckOutLatitude = att?.CheckOutLatitude,
             CheckOutLongitude = att?.CheckOutLongitude,
@@ -961,6 +964,8 @@ public class AttendanceService : IAttendanceService
             CheckOutAccuracyMeters = att?.CheckOutAccuracyMeters,
             CheckOutFaceVerified = att?.CheckOutFaceVerified,
             CheckOutFaceConfidence = att?.CheckOutFaceConfidence,
+            CheckOutFaceMatchScore = att?.CheckOutFaceSession?.FaceMatchScore,
+            CheckOutLivenessScore = att?.CheckOutFaceSession?.LivenessScore,
             ActualWorkingMinutes = isAbsentStatus ? 0 : (att?.ActualWorkingMinutes ?? 0),
             TotalLateMinutes = isAbsentStatus ? 0 : (att?.TotalLateMinutes ?? 0),
             ExcusedLateMinutes = isAbsentStatus ? 0 : (att?.ExcusedLateMinutes ?? 0),
@@ -1329,9 +1334,7 @@ public class AttendanceService : IAttendanceService
         }
 
         decimal qualityScore = Math.Round((decimal)faceConfidence, 4);
-        decimal livenessScore = request.LivenessScore.HasValue
-            ? Math.Round(request.LivenessScore.Value, 4)
-            : 1.0000m;
+        decimal livenessScore = ValidateAndNormalizeLivenessScore(request.LivenessScore);
 
         // 7. Serialize Rule Snapshot JSON
         string ruleSnapshotJson = BuildRuleSnapshotJson(rule, DateTime.UtcNow);
@@ -1714,9 +1717,7 @@ public class AttendanceService : IAttendanceService
         }
 
         decimal qualityScore = Math.Round((decimal)faceConfidence, 4);
-        decimal livenessScore = request.LivenessScore.HasValue
-            ? Math.Round(request.LivenessScore.Value, 4)
-            : 1.0000m;
+        decimal livenessScore = ValidateAndNormalizeLivenessScore(request.LivenessScore);
 
         // 6. Calculate Actual Working Time (Capped by scheduled shift boundary)
         var effectiveStart = attendance.CheckInTime.Value > assignment.Shift.ScheduledStartAt
@@ -1986,5 +1987,21 @@ public class AttendanceService : IAttendanceService
         using var sha256 = SHA256.Create();
         var bytes = sha256.ComputeHash(Encoding.UTF8.GetBytes(raw));
         return Convert.ToHexString(bytes).ToLowerInvariant();
+    }
+
+    private static decimal ValidateAndNormalizeLivenessScore(decimal? rawLivenessScore)
+    {
+        decimal livenessScore = rawLivenessScore.HasValue
+            ? Math.Round(rawLivenessScore.Value, 4)
+            : 1.0000m;
+
+        if (livenessScore < MinLivenessRequired)
+        {
+            throw new InvalidOperationException(
+                $"Liveness verification failed (score: {livenessScore:P0} < {MinLivenessRequired:P0}). " +
+                "Please complete all face challenges clearly and try again.");
+        }
+
+        return livenessScore;
     }
 }

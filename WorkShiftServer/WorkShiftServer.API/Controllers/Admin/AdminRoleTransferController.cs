@@ -90,4 +90,40 @@ public class AdminRoleTransferController : ControllerBase
             return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Role transfer failed. Please try again later." });
         }
     }
+
+    [HttpPost("{userId:guid}/transfer-branch")]
+    [ProducesResponseType(typeof(ExecuteRoleTransferResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(object), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(object), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(object), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ExecuteRoleTransferResponse>> TransferStaffBranch(
+        Guid userId,
+        [FromBody] ExecuteBranchTransferRequest request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var adminIdStr = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
+            Guid.TryParse(adminIdStr, out var adminUserId);
+
+            return Ok(await _roleTransferService.TransferStaffBranchAsync(userId, request, adminUserId, cancellationToken));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unexpected error transferring branch for staff {UserId}.", userId);
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Staff branch transfer failed. Please try again later." });
+        }
+    }
 }

@@ -73,14 +73,6 @@ class FaceRegistrationController extends ChangeNotifier {
 
   String? get sessionId => registrationSession?.sessionId;
 
-  /// Compute liveness score from accumulated ML Kit challenge scores.
-  /// Returns a value between 0.0 and 1.0.
-  double _calculateLivenessScore(List<double> scores) {
-    if (scores.isEmpty) return 0.0;
-    final avg = scores.reduce((a, b) => a + b) / scores.length;
-    return double.parse(avg.toStringAsFixed(4));
-  }
-
   /// Initialize Face Registration flow
   Future<void> initialize() async {
     errorMessage = null;
@@ -304,7 +296,6 @@ class FaceRegistrationController extends ChangeNotifier {
       face: face,
       action: action,
       requireEyesOpenBeforeBlink: false,
-      useDetailedConfidenceScoring: true,
     );
 
     if (eval.isPassed) {
@@ -471,7 +462,9 @@ class FaceRegistrationController extends ChangeNotifier {
       }
 
       // Compute liveness score from all completed ML Kit challenge results
-      _computedLivenessScore = _calculateLivenessScore(_challengeScores);
+      _computedLivenessScore = FaceDetectionService.calculateLivenessScore(
+        _challengeScores,
+      );
 
       verifyResult = await _service.verifyAndRegister(
         sessionId: sessionId!,

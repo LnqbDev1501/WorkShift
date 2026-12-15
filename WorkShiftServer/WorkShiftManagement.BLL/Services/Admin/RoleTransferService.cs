@@ -362,4 +362,213 @@ public class RoleTransferService : IRoleTransferService
             throw;
         }
     }
+
+    public async Task<ExecuteRoleTransferResponse> TransferStaffBranchAsync(
+        Guid userId,
+        ExecuteBranchTransferRequest request,
+        Guid adminUserId,
+        CancellationToken cancellationToken = default)
+    {
+        if (userId == Guid.Empty)
+            throw new ArgumentException("UserId is required.");
+        ArgumentNullException.ThrowIfNull(request);
+        if (request.TargetBranchId <= 0)
+            throw new ArgumentException("TargetBranchId is required.");
+
+        var user = await _repo.GetUserForTransferAsync(userId, cancellationToken)
+            ?? throw new KeyNotFoundException("User not found.");
+
+        if (!user.Status.Equals(InactiveStatus, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Only INACTIVE Staff accounts can be transferred to another branch.");
+
+        var currentRoleName = user.Role.RoleName.Trim().ToUpperInvariant();
+        if (currentRoleName != StaffRole)
+            throw new InvalidOperationException("Branch transfer is only available for Staff accounts.");
+
+        if (user.BranchId == request.TargetBranchId)
+            throw new ArgumentException("Target branch must be different from the current branch.");
+
+        if (!await _repo.ActiveBranchExistsAsync(request.TargetBranchId, cancellationToken))
+            throw new ArgumentException("Target branch does not exist or is inactive.");
+
+        int? targetEmployeeTypeId = request.EmployeeTypeId is > 0
+            ? request.EmployeeTypeId.Value
+            : user.EmployeeTypeId;
+
+        if (!targetEmployeeTypeId.HasValue || targetEmployeeTypeId.Value <= 0)
+            throw new ArgumentException("EmployeeTypeId is required for Staff branch transfer.");
+
+        if (!await _repo.ActiveEmployeeTypeExistsAsync(targetEmployeeTypeId.Value, cancellationToken))
+            throw new ArgumentException("Selected Employee Type does not exist or is inactive.");
+
+        if (await _repo.HasOpenStaffContractsAsync(userId, cancellationToken))
+            throw new InvalidOperationException("Cannot transfer this Staff account while open employment contracts (DRAFT, PENDING, SCHEDULED, or ACTIVE) still exist.");
+
+        if (await _repo.HasUpcomingStaffShiftsAsync(userId, DateTime.UtcNow, cancellationToken))
+            throw new InvalidOperationException("Cannot transfer this Staff account while upcoming scheduled shifts remain active.");
+
+        if (await _repo.HasPendingStaffRequestsAsync(userId, cancellationToken))
+            throw new InvalidOperationException("Cannot transfer this Staff account while pending employee or shift swap requests still exist.");
+
+        var prevStatus = user.PreviousStatus?.Trim().ToUpperInvariant();
+        var nextStatus = prevStatus == PendingStatus ? PendingStatus : ActiveStatus;
+
+        var oldBranchId = user.BranchId;
+        var now = DateTime.UtcNow;
+
+        using var transaction = await _repo.BeginTransactionAsync(cancellationToken);
+
+        var unbannedOnSupabase = false;
+        try
+        {
+            await _authService.UnbanUserAsync(userId);
+            unbannedOnSupabase = true;
+
+            user.PreviousBranchId = oldBranchId;
+            user.BranchId = request.TargetBranchId;
+            user.EmployeeTypeId = targetEmployeeTypeId;
+            user.Status = nextStatus;
+            user.PreviousStatus = null;
+            user.DeletedAt = null;
+            user.UpdatedAt = now;
+
+            var userNotification = new NotificationEntity
+            {
+                Title = "Branch Transferred",
+                Content = $"Your Staff account has been transferred to a new branch and set to {nextStatus}.",
+                NotificationType = "SYSTEM",
+                CreatedBy = adminUserId != Guid.Empty ? adminUserId : userId,
+                CreatedAt = now,
+                UpdatedAt = now,
+                IsDeleted = false,
+                TargetType = "Custom",
+                TargetBranchId = null,
+                Channels = new List<string> { "InApp" },
+                TargetRoles = new List<string> { StaffRole }
+            };
+            userNotification.UserNotifications.Add(new UserNotification
+            {
+                UserId = userId,
+                IsRead = false,
+                IsDeleted = false,
+                CreatedAt = now
+            });
+            _repo.AddNotification(userNotification);
+
+            var notifiedManagers = new List<(Guid ManagerId, NotificationEntity Entity)>();
+            var managerIds = await _repo.GetActiveBranchManagerIdsAsync(request.TargetBranchId, cancellationToken);
+            if (managerIds.Count > 0)
+            {
+                var mgrNotif = new NotificationEntity
+                {
+                    Title = "New Staff Transferred to Branch",
+                    Content = $"{user.FullName} has been transferred to Staff in your branch and is ready for contract assignment.",
+                    NotificationType = "SYSTEM",
+                    CreatedBy = adminUserId != Guid.Empty ? adminUserId : userId,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                    IsDeleted = false,
+                    TargetType = "Custom",
+                    TargetBranchId = request.TargetBranchId,
+                    Channels = new List<string> { "InApp" },
+                    TargetRoles = new List<string> { ManagerRole }
+                };
+                foreach (var mgrId in managerIds)
+                {
+                    mgrNotif.UserNotifications.Add(new UserNotification
+                    {
+                        UserId = mgrId,
+                        IsRead = false,
+                        IsDeleted = false,
+                        CreatedAt = now
+                    });
+                    notifiedManagers.Add((mgrId, mgrNotif));
+                }
+                _repo.AddNotification(mgrNotif);
+            }
+
+            await _repo.SaveChangesAsync(cancellationToken);
+
+            if (_auditLogHelper is not null)
+            {
+                await _auditLogHelper.LogAsync(
+                    action: "TRANSFER_STAFF_BRANCH",
+                    tableName: "users",
+                    recordId: userId.ToString(),
+                    oldValue: new { Role = currentRoleName, BranchId = oldBranchId, Status = InactiveStatus },
+                    newValue: new { Role = currentRoleName, BranchId = request.TargetBranchId, EmployeeTypeId = user.EmployeeTypeId, Status = nextStatus });
+            }
+
+            await transaction.CommitAsync(cancellationToken);
+
+            _memoryCache?.Remove(WorkShiftCacheKeys.UserRole(userId));
+
+            if (_sessionRevoker is not null)
+            {
+                await _sessionRevoker.RevokeAsync(userId, "STAFF_BRANCH_TRANSFERRED");
+            }
+
+            try
+            {
+                await _notificationRealtimePublisher.PublishAsync(userId, new RealtimeNotificationResponse
+                {
+                    NotificationId = userNotification.NotificationId,
+                    Title = userNotification.Title,
+                    Message = userNotification.Content,
+                    CreatedAt = userNotification.CreatedAt
+                });
+                foreach (var (mgrId, mgrNotif) in notifiedManagers)
+                {
+                    await _notificationRealtimePublisher.PublishAsync(mgrId, new RealtimeNotificationResponse
+                    {
+                        NotificationId = mgrNotif.NotificationId,
+                        Title = mgrNotif.Title,
+                        Message = mgrNotif.Content,
+                        CreatedAt = mgrNotif.CreatedAt
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to publish realtime notification for branch transfer of staff {UserId}", userId);
+            }
+
+            try
+            {
+                await _adminRealtimePublisher.PublishDataChangedAsync(AdminRealtimeEvents.DataChanged, new { action = "STAFF_BRANCH_TRANSFERRED", userId });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to publish admin data changed event for branch transfer of staff {UserId}", userId);
+            }
+
+            return new ExecuteRoleTransferResponse
+            {
+                UserId = user.UserId,
+                FullName = user.FullName,
+                PreviousRoleName = currentRoleName,
+                NewRoleName = user.Role.RoleName,
+                PreviousBranchId = oldBranchId,
+                NewBranchId = request.TargetBranchId,
+                NewStatus = nextStatus,
+                TransferredAt = now
+            };
+        }
+        catch (Exception)
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            if (unbannedOnSupabase)
+            {
+                try
+                {
+                    await _authService.BanUserAsync(userId);
+                }
+                catch (Exception rebanEx)
+                {
+                    _logger.LogError(rebanEx, "Failed to re-ban Supabase user {UserId} after branch transfer failure", userId);
+                }
+            }
+            throw;
+        }
+    }
 }

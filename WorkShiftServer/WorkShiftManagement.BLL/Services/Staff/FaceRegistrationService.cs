@@ -20,6 +20,7 @@ public class FaceRegistrationService : IFaceRegistrationService
     private const string EmbeddingVersionStandard = "ArcFace-512";
     private const decimal MinFaceQualityThreshold = 0.8500m;
     private const decimal MinLivenessThreshold = 0.8500m;
+    private const float DuplicateFaceSimilarityThreshold = 0.60f;
 
     private static readonly (string Action, string Instruction)[] PossibleChallenges =
     {
@@ -317,13 +318,12 @@ public class FaceRegistrationService : IFaceRegistrationService
         }
         else
         {
-            var (isDuplicate, matchedUserName, similarity) = await _faceRegistrationRepo.FindDuplicateFaceProfileAsync(
+            var (matchedUserName, similarity) = await _faceRegistrationRepo.FindDuplicateFaceProfileAsync(
                 userId,
                 faceEmbedding,
-                threshold: 0.60f,
                 cancellationToken);
 
-            if (isDuplicate)
+            if (similarity >= DuplicateFaceSimilarityThreshold)
             {
                 _logger.LogWarning("Duplicate face registration detected for user {UserId}. Matches active user '{MatchedUser}' with similarity {Similarity:P1} >= 60.0%",
                     userId, matchedUserName, similarity);

@@ -344,6 +344,24 @@
                                 </span>
                             </div>
                         }
+                        @if (Model.CheckInFaceMatchScore.HasValue)
+                        {
+                            <div class="flex items-center justify-between pt-1 text-[11px] text-slate-600">
+                                <span>Face Match Score:</span>
+                                <span class="font-mono font-bold text-slate-800">
+                                    @((Model.CheckInFaceMatchScore.Value * 100).ToString("0.0"))%
+                                </span>
+                            </div>
+                        }
+                        @if (Model.CheckInLivenessScore.HasValue)
+                        {
+                            <div class="flex items-center justify-between pt-1 text-[11px] text-slate-600">
+                                <span>Liveness Score:</span>
+                                <span class="font-mono font-bold text-slate-800">
+                                    @((Model.CheckInLivenessScore.Value * 100).ToString("0.0"))%
+                                </span>
+                            </div>
+                        }
                     </div>
 
                     <!-- GPS Location -->
@@ -479,6 +497,24 @@
                                 <span>Confidence Score:</span>
                                 <span class="font-mono font-bold text-slate-800">
                                     @((Model.CheckOutFaceConfidence.Value * 100).ToString("0.0"))%
+                                </span>
+                            </div>
+                        }
+                        @if (Model.CheckOutFaceMatchScore.HasValue)
+                        {
+                            <div class="flex items-center justify-between pt-1 text-[11px] text-slate-600">
+                                <span>Face Match Score:</span>
+                                <span class="font-mono font-bold text-slate-800">
+                                    @((Model.CheckOutFaceMatchScore.Value * 100).ToString("0.0"))%
+                                </span>
+                            </div>
+                        }
+                        @if (Model.CheckOutLivenessScore.HasValue)
+                        {
+                            <div class="flex items-center justify-between pt-1 text-[11px] text-slate-600">
+                                <span>Liveness Score:</span>
+                                <span class="font-mono font-bold text-slate-800">
+                                    @((Model.CheckOutLivenessScore.Value * 100).ToString("0.0"))%
                                 </span>
                             </div>
                         }

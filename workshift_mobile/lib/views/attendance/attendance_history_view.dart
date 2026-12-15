@@ -134,11 +134,7 @@ class _AttendanceHistoryViewState extends State<AttendanceHistoryView> {
             .length;
       case 'ABSENT':
         return _history
-            .where(
-              (s) =>
-                  s.status.toUpperCase() == 'ABSENT' ||
-                  s.status.toUpperCase() == 'ON_LEAVE',
-            )
+            .where((s) => s.status.toUpperCase() == 'ABSENT')
             .length;
       case 'ALL':
       default:
@@ -166,9 +162,7 @@ class _AttendanceHistoryViewState extends State<AttendanceHistoryView> {
               item.status.toUpperCase() == 'INCOMPLETE';
           break;
         case 'ABSENT':
-          matchesCategory =
-              item.status.toUpperCase() == 'ABSENT' ||
-              item.status.toUpperCase() == 'ON_LEAVE';
+          matchesCategory = item.status.toUpperCase() == 'ABSENT';
           break;
         case 'ALL':
         default:
@@ -493,9 +487,9 @@ class _AttendanceHistoryViewState extends State<AttendanceHistoryView> {
                 const SizedBox(width: 8),
                 _buildFilterChip(id: 'COMPLETED', label: 'Completed'),
                 const SizedBox(width: 8),
-                _buildFilterChip(id: 'VIOLATION', label: 'Violations'),
+                _buildFilterChip(id: 'VIOLATION', label: 'Late / Early'),
                 const SizedBox(width: 8),
-                _buildFilterChip(id: 'ABSENT', label: 'Absent / Leave'),
+                _buildFilterChip(id: 'ABSENT', label: 'Absent'),
               ],
             ),
           ),

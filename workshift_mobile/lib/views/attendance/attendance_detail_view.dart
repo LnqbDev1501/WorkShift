@@ -471,6 +471,8 @@ class _AttendanceDetailViewState extends State<AttendanceDetailView> {
           accuracyMeters: detail.checkInAccuracyMeters,
           isFaceVerified: detail.checkInFaceVerified,
           faceConfidence: detail.checkInFaceConfidence,
+          faceMatchScore: detail.checkInFaceMatchScore,
+          livenessScore: detail.checkInLivenessScore,
           violationMinutes: detail.totalLateMinutes,
           violationType: 'Late Arrival',
           excusedMinutes: detail.excusedLateMinutes,
@@ -490,6 +492,8 @@ class _AttendanceDetailViewState extends State<AttendanceDetailView> {
           accuracyMeters: detail.checkOutAccuracyMeters,
           isFaceVerified: detail.checkOutFaceVerified,
           faceConfidence: detail.checkOutFaceConfidence,
+          faceMatchScore: detail.checkOutFaceMatchScore,
+          livenessScore: detail.checkOutLivenessScore,
           violationMinutes: detail.totalEarlyLeaveMinutes,
           violationType: 'Early Leave',
           excusedMinutes: detail.excusedEarlyLeaveMinutes,
@@ -826,6 +830,8 @@ class _AttendanceDetailViewState extends State<AttendanceDetailView> {
     double? accuracyMeters,
     required bool? isFaceVerified,
     required double? faceConfidence,
+    double? faceMatchScore,
+    double? livenessScore,
     required int violationMinutes,
     required String violationType,
     required int excusedMinutes,
@@ -983,14 +989,39 @@ class _AttendanceDetailViewState extends State<AttendanceDetailView> {
                 ),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text(
-                    isFaceVerified == true
-                        ? 'Facial Recognition: Verified ${faceConfidence != null ? '(${(faceConfidence <= 1.0 ? faceConfidence * 100 : faceConfidence).toStringAsFixed(1)}%)' : ''}'
-                        : 'Facial Recognition: Not Verified',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textSecondary,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isFaceVerified == true
+                            ? 'Facial Recognition: Verified ${faceConfidence != null ? '(${(faceConfidence <= 1.0 ? faceConfidence * 100 : faceConfidence).toStringAsFixed(1)}%)' : ''}'
+                            : 'Facial Recognition: Not Verified',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      if (faceMatchScore != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'Face Match Score: ${(faceMatchScore <= 1.0 ? faceMatchScore * 100 : faceMatchScore).toStringAsFixed(1)}%',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                      if (livenessScore != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          'Liveness Score: ${(livenessScore <= 1.0 ? livenessScore * 100 : livenessScore).toStringAsFixed(1)}%',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ],

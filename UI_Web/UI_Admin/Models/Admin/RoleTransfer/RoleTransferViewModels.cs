@@ -61,3 +61,15 @@ public class ExecuteRoleTransferFormModel
 
     public int? EmployeeTypeId { get; set; }
 }
+
+public class ExecuteBranchTransferFormModel
+{
+    [Required]
+    public Guid UserId { get; set; }
+
+    [Required]
+    public int TargetBranchId { get; set; }
+
+    [Required]
+    public int EmployeeTypeId { get; set; }
+}

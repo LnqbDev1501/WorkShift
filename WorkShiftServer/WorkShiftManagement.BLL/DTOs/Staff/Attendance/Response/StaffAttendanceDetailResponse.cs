@@ -26,6 +26,8 @@ public sealed class StaffAttendanceDetailResponse
     public decimal? CheckInAccuracyMeters { get; set; }
     public bool? CheckInFaceVerified { get; set; }
     public decimal? CheckInFaceConfidence { get; set; }
+    public decimal? CheckInFaceMatchScore { get; set; }
+    public decimal? CheckInLivenessScore { get; set; }
 
     public DateTime? CheckOutTime { get; set; }
     public decimal? CheckOutLatitude { get; set; }
@@ -34,6 +36,8 @@ public sealed class StaffAttendanceDetailResponse
     public decimal? CheckOutAccuracyMeters { get; set; }
     public bool? CheckOutFaceVerified { get; set; }
     public decimal? CheckOutFaceConfidence { get; set; }
+    public decimal? CheckOutFaceMatchScore { get; set; }
+    public decimal? CheckOutLivenessScore { get; set; }
 
     public int ActualWorkingMinutes { get; set; }
     public int TotalLateMinutes { get; set; }

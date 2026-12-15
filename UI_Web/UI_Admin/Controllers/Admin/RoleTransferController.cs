@@ -63,4 +63,29 @@ public class RoleTransferController : Controller
 
         return RedirectToAction(nameof(Index));
     }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> TransferBranch(
+        ExecuteBranchTransferFormModel form,
+        CancellationToken cancellationToken = default)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["RoleTransferError"] = "Please select valid Target Branch and Employee Type.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        try
+        {
+            var message = await _roleTransferApiService.TransferStaffBranchAsync(form, cancellationToken);
+            TempData["RoleTransferSuccess"] = message;
+        }
+        catch (HttpRequestException ex)
+        {
+            TempData["RoleTransferError"] = ex.Message;
+        }
+
+        return RedirectToAction(nameof(Index));
+    }
 }

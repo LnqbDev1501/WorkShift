@@ -151,10 +151,9 @@ public class FaceRegistrationRepo : IFaceRegistrationRepo
         }
     }
 
-    public async Task<(bool IsDuplicate, string? MatchedUserName, float Similarity)> FindDuplicateFaceProfileAsync(
+    public async Task<(string? MatchedUserName, float Similarity)> FindDuplicateFaceProfileAsync(
         Guid currentUserId,
         float[] embedding,
-        float threshold = 0.60f,
         CancellationToken cancellationToken = default)
     {
         var connection = _context.Database.GetDbConnection();
@@ -201,14 +200,11 @@ public class FaceRegistrationRepo : IFaceRegistrationRepo
             if (await reader.ReadAsync(cancellationToken))
             {
                 var similarity = Convert.ToSingle(reader["similarity"]);
-                if (similarity >= threshold)
-                {
-                    var matchedName = reader["full_name"]?.ToString();
-                    return (true, matchedName, similarity);
-                }
+                var matchedName = reader["full_name"]?.ToString();
+                return (matchedName, similarity);
             }
 
-            return (false, null, 0f);
+            return (null, 0f);
         }
         finally
         {
