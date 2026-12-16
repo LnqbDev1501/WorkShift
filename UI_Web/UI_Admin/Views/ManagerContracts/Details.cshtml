@@ -235,7 +235,7 @@
                     <div>
                         <span class="text-rose-600/80 font-medium block">Cancelled At:</span>
                         <span class="font-semibold text-rose-900 tabular-nums">
-                            @(Model.CancelledAt.HasValue ? Model.CancelledAt.Value.ToString("dd/MM/yyyy HH:mm:ss") : "—")
+                            @Model.CancelledAt.ToVnDateTimeString("dd/MM/yyyy HH:mm:ss")
                         </span>
                     </div>
                     <div>
@@ -283,7 +283,7 @@
                     </span>
                 </div>
                 <p class="text-xs text-blue-800">
-                    The employee accepted this contract on @(Model.StaffAcceptedAt.HasValue ? Model.StaffAcceptedAt.Value.ToString("dd/MM/yyyy HH:mm") : "—"). It is scheduled to automatically activate on <strong>@Model.StartDate.ToString("dd/MM/yyyy")</strong>.
+                    The employee accepted this contract on @Model.StaffAcceptedAt.ToVnDateTimeString(). It is scheduled to automatically activate on <strong>@Model.StartDate.ToString("dd/MM/yyyy")</strong>.
                     @if (isCancellable)
                     {
                         <span class="block mt-1 text-slate-600">You can cancel this contract before the start date if circumstances change.</span>
@@ -323,7 +323,7 @@
                     <div>
                         <span class="text-rose-600/80 font-medium block">Action Timestamp:</span>
                         <span class="font-semibold text-rose-900 tabular-nums">
-                            @(Model.TerminatedAt.HasValue ? Model.TerminatedAt.Value.ToString("dd/MM/yyyy HH:mm:ss") : "—")
+                            @Model.TerminatedAt.ToVnDateTimeString("dd/MM/yyyy HH:mm:ss")
                         </span>
                     </div>
                 </div>
@@ -360,7 +360,7 @@
                         </span>
                     </div>
                     <p class="text-xs @(Model.CanApprove ? "text-emerald-700" : "text-amber-700") mt-1">
-                        The employee accepted this contract on <strong>@Model.StaffAcceptedAt!.Value.ToString("dd/MM/yyyy HH:mm")</strong>.
+                        The employee accepted this contract on <strong>@Model.StaffAcceptedAt.ToVnDateTimeString()</strong>.
                         @if (Model.CanApprove)
                         {
                             <span>Approve the contract to finalize it and activate the initial salary history.</span>
@@ -492,7 +492,7 @@
                     {
                         <p class="text-xs font-bold text-slate-900 truncate" title="@w1.Title">@w1.Title</p>
                         <p class="text-[11px] text-slate-600 line-clamp-2 mt-1" title="@w1.Content">@w1.Content</p>
-                        <p class="text-[10px] text-slate-400 mt-2 font-mono">@w1.SentAt.ToString("dd/MM/yyyy HH:mm")</p>
+                        <p class="text-[10px] text-slate-400 mt-2 font-mono">@w1.SentAt.ToVnDateTimeString()</p>
                     }
                     else
                     {
@@ -519,7 +519,7 @@
                     {
                         <p class="text-xs font-bold text-slate-900 truncate" title="@w2.Title">@w2.Title</p>
                         <p class="text-[11px] text-slate-600 line-clamp-2 mt-1" title="@w2.Content">@w2.Content</p>
-                        <p class="text-[10px] text-slate-400 mt-2 font-mono">@w2.SentAt.ToString("dd/MM/yyyy HH:mm")</p>
+                        <p class="text-[10px] text-slate-400 mt-2 font-mono">@w2.SentAt.ToVnDateTimeString()</p>
                     }
                     else
                     {
@@ -546,7 +546,7 @@
                     {
                         <p class="text-xs font-bold text-slate-900 truncate" title="@w3.Title">@w3.Title</p>
                         <p class="text-[11px] text-slate-600 line-clamp-2 mt-1" title="@w3.Content">@w3.Content</p>
-                        <p class="text-[10px] text-slate-400 mt-2 font-mono">@w3.SentAt.ToString("dd/MM/yyyy HH:mm")</p>
+                        <p class="text-[10px] text-slate-400 mt-2 font-mono">@w3.SentAt.ToVnDateTimeString()</p>
                     }
                     else
                     {
@@ -698,7 +698,7 @@
                         <li class="ml-4">
                             <div class="absolute w-2.5 h-2.5 rounded-full bg-indigo-500 -left-[5px] mt-1"></div>
                             <p class="text-xs font-semibold text-slate-900">Created</p>
-                            <p class="text-[11px] text-slate-500 tabular-nums">@Model.CreatedAt.ToString("dd/MM/yyyy HH:mm")</p>
+                            <p class="text-[11px] text-slate-500 tabular-nums">@Model.CreatedAt.ToVnDateTimeString()</p>
                             <p class="text-[11px] text-slate-400 font-mono">
                                 by @(string.IsNullOrWhiteSpace(Model.CreatedByManagerName) ? Model.CreatedBy.ToString()[..8] + "…" : Model.CreatedByManagerName)
                             </p>
@@ -710,7 +710,7 @@
                             <li class="ml-4">
                                 <div class="absolute w-2.5 h-2.5 rounded-full bg-blue-500 -left-[5px] mt-1"></div>
                                 <p class="text-xs font-semibold text-slate-900">Sent to Staff</p>
-                                <p class="text-[11px] text-slate-500 tabular-nums">@Model.SentToStaffAt.Value.ToString("dd/MM/yyyy HH:mm")</p>
+                                <p class="text-[11px] text-slate-500 tabular-nums">@Model.SentToStaffAt.ToVnDateTimeString()</p>
                             </li>
                         }
 
@@ -720,7 +720,7 @@
                             <li class="ml-4">
                                 <div class="absolute w-2.5 h-2.5 rounded-full bg-emerald-500 -left-[5px] mt-1"></div>
                                 <p class="text-xs font-semibold text-emerald-700">Staff Accepted</p>
-                                <p class="text-[11px] text-slate-500 tabular-nums">@Model.StaffAcceptedAt.Value.ToString("dd/MM/yyyy HH:mm")</p>
+                                <p class="text-[11px] text-slate-500 tabular-nums">@Model.StaffAcceptedAt.ToVnDateTimeString()</p>
                             </li>
                         }
 
@@ -730,7 +730,7 @@
                             <li class="ml-4">
                                 <div class="absolute w-2.5 h-2.5 rounded-full bg-indigo-600 -left-[5px] mt-1"></div>
                                 <p class="text-xs font-semibold text-indigo-700">Manager Approved</p>
-                                <p class="text-[11px] text-slate-500 tabular-nums">@Model.ApprovedAt.Value.ToString("dd/MM/yyyy HH:mm")</p>
+                                <p class="text-[11px] text-slate-500 tabular-nums">@Model.ApprovedAt.ToVnDateTimeString()</p>
                                 @if (!string.IsNullOrWhiteSpace(Model.ApprovedByManagerName))
                                 {
                                     <p class="text-[11px] text-slate-400 font-mono">by @Model.ApprovedByManagerName</p>
@@ -756,7 +756,7 @@
                                 <p class="text-xs font-semibold text-rose-700">Cancelled</p>
                                 @if (Model.CancelledAt.HasValue)
                                 {
-                                    <p class="text-[11px] text-slate-500 tabular-nums">@Model.CancelledAt.Value.ToString("dd/MM/yyyy HH:mm")</p>
+                                    <p class="text-[11px] text-slate-500 tabular-nums">@Model.CancelledAt.ToVnDateTimeString()</p>
                                 }
                                 <p class="text-[11px] text-slate-400 font-mono">
                                     by @(Model.CancelledBy.HasValue ? Model.CancelledBy.Value.ToString()[..8] + "…" : "System")
@@ -779,7 +779,7 @@
                                 <p class="text-xs font-semibold text-slate-700">Terminated</p>
                                 @if (Model.TerminatedAt.HasValue)
                                 {
-                                    <p class="text-[11px] text-slate-500 tabular-nums">@Model.TerminatedAt.Value.ToString("dd/MM/yyyy HH:mm")</p>
+                                    <p class="text-[11px] text-slate-500 tabular-nums">@Model.TerminatedAt.ToVnDateTimeString()</p>
                                 }
                                 @if (!string.IsNullOrWhiteSpace(Model.TerminationReason))
                                 {
@@ -792,7 +792,7 @@
                         <li class="ml-4">
                             <div class="absolute w-2.5 h-2.5 rounded-full bg-slate-400 -left-[5px] mt-1"></div>
                             <p class="text-xs font-semibold text-slate-700">Last Updated</p>
-                            <p class="text-[11px] text-slate-500 tabular-nums">@Model.UpdatedAt.ToString("dd/MM/yyyy HH:mm")</p>
+                            <p class="text-[11px] text-slate-500 tabular-nums">@Model.UpdatedAt.ToVnDateTimeString()</p>
                         </li>
                     </ol>
                 </div>
@@ -887,7 +887,7 @@
                                     <td class="py-3 px-3">
                                         <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold @addBadgeClass">@add.Status</span>
                                     </td>
-                                    <td class="py-3 px-3 tabular-nums text-slate-500">@add.CreatedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                                    <td class="py-3 px-3 tabular-nums text-slate-500">@add.CreatedAt.ToVnDateTimeString()</td>
                                     <td class="py-3 px-3 text-right">
                                         <div class="inline-flex flex-wrap items-center justify-end gap-1.5">
                                             <a asp-action="AddendumPdf" asp-route-addendumId="@add.AddendumId" asp-route-contractId="@Model.ContractId" target="_blank"
@@ -1035,7 +1035,7 @@
                                         }
                                     </div>
                                     <span class="text-xs text-slate-500 tabular-nums font-medium shrink-0">
-                                        @entry.Timestamp.ToString("dd/MM/yyyy HH:mm:ss")
+                                        @entry.Timestamp.ToVnDateTimeString("dd/MM/yyyy HH:mm:ss")
                                     </span>
                                 </div>
 
@@ -1587,7 +1587,7 @@
                     <input type="date"
                            id="termination-effective-date"
                            name="terminationEffectiveDate"
-                           value="@DateTime.Now.ToString("yyyy-MM-dd")"
+                           value="@todayVn.ToString("yyyy-MM-dd")"
                            min="@Model.StartDate.ToString("yyyy-MM-dd")"
                            required
                            class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500" />

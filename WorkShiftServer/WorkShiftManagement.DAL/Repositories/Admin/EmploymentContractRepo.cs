@@ -2436,7 +2436,7 @@ public class EmploymentContractRepo : IEmploymentContractRepo
     public async Task<decimal?> GetRegionalMinimumWageAsync(int regionId, DateOnly? effectiveDate = null, CancellationToken cancellationToken = default)
     {
         if (regionId <= 0) return null;
-        var targetDate = effectiveDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var targetDate = effectiveDate ?? GetVietnamDate();
 
         var region = await _context.Regions
             .AsNoTracking()
@@ -2473,7 +2473,7 @@ public class EmploymentContractRepo : IEmploymentContractRepo
     public async Task<decimal?> GetBranchRegionalMinimumWageAsync(int branchId, DateOnly? effectiveDate = null, CancellationToken cancellationToken = default)
     {
         if (branchId <= 0) return null;
-        var targetDate = effectiveDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
+        var targetDate = effectiveDate ?? GetVietnamDate();
 
         var branch = await _context.Branches
             .AsNoTracking()

@@ -78,7 +78,7 @@ public sealed class PublicHolidayService : IPublicHolidayService
 
     private async Task<PublicHolidayResponse> Map(PublicHolidayConfig e, CancellationToken ct = default)
     {
-        var rule = await _config.Rules.AsNoTracking().Where(r => (r.Status == "ACTIVE" || r.Status == "INACTIVE" || r.Status == "PUBLISH") && r.EffectiveFrom <= e.HolidayDate && (r.EffectiveTo == null || e.HolidayDate < r.EffectiveTo)).OrderByDescending(r => r.EffectiveFrom).FirstOrDefaultAsync(ct);
+        var rule = await _config.Rules.AsNoTracking().Where(r => (r.Status == "ACTIVE" || r.Status == "INACTIVE" || r.Status == "PUBLISH") && r.EffectiveFrom <= e.HolidayDate && (r.EffectiveTo == null || e.HolidayDate <= r.EffectiveTo)).OrderByDescending(r => r.EffectiveFrom).FirstOrDefaultAsync(ct);
         return new()
         {
             PublicHolidayId = e.PublicHolidayId,

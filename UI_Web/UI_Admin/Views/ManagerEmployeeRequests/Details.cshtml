@@ -294,7 +294,7 @@
                             }
                             else
                             {
-                                <span>@Model.CreatedAt.ToString("dddd, MMM dd, yyyy")</span>
+                                <span>@Model.CreatedAt.ToVietnamTime().ToString("dddd, MMM dd, yyyy")</span>
                             }
                         </div>
                     </div>
@@ -462,13 +462,13 @@
                             <tr class="hover:bg-purple-50/40 transition-colors">
                                 <td class="px-4 py-3 font-mono font-bold text-purple-700">REQ-@Model.RequestId</td>
                                 <td class="px-4 py-3 font-medium text-on-surface">@reqTypeDisplay</td>
-                                <td class="px-4 py-3 text-secondary">@(minDate?.ToString("MMM dd, yyyy") ?? Model.CreatedAt.ToString("MMM dd, yyyy"))</td>
+                                <td class="px-4 py-3 text-secondary">@(minDate?.ToString("MMM dd, yyyy") ?? Model.CreatedAt.ToVietnamTime().ToString("MMM dd, yyyy"))</td>
                                 <td class="px-4 py-3">
                                     <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
                                         @Model.Status
                                     </span>
                                 </td>
-                                <td class="px-4 py-3 text-secondary">@Model.CreatedAt.ToString("MMM dd, yyyy")</td>
+                                <td class="px-4 py-3 text-secondary">@Model.CreatedAt.ToVietnamTime().ToString("MMM dd, yyyy")</td>
                             </tr>
                         </tbody>
                     </table>

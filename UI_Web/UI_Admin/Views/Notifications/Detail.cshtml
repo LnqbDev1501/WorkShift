@@ -43,7 +43,7 @@
                     <span class="material-symbols-outlined text-gray-400 text-[18px]">calendar_today</span>
                     <div>
                         <p class="text-gray-400 text-[10px]">Sent At</p>
-                        <p class="font-semibold text-gray-800">@Model.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</p>
+                        <p class="font-semibold text-gray-800">@Model.CreatedAt.ToVnDateTimeString("dd/MM/yyyy HH:mm:ss")</p>
                     </div>
                 </div>
 

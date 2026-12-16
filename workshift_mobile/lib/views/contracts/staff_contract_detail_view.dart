@@ -1252,7 +1252,7 @@ class _StaffContractDetailViewState extends State<StaffContractDetailView> {
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  'Termination effective date: ${_formatDateTime(contract.terminationEffectiveAt)}',
+                  'Termination effective date: ${_formatDate(contract.terminationEffectiveAt)}',
                   style: const TextStyle(
                     fontSize: 11,
                     color: Color(0xFF64748B),

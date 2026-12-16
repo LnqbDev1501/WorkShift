@@ -160,7 +160,7 @@
                 <div class="flex justify-between">
                     <span class="text-slate-400">Submission Timestamp:</span>
                     <span class="font-medium text-slate-700 tabular-nums">
-                        @(Model.SubmittedAt?.ToString("dd/MM/yyyy HH:mm") ?? Model.CreatedAt.ToString("dd/MM/yyyy HH:mm"))
+                        @((Model.SubmittedAt ?? Model.CreatedAt).ToVnDateTimeString())
                     </span>
                 </div>
                 <div class="flex justify-between">
@@ -189,7 +189,7 @@
                     @(isApproved ? "This change request has been approved" : "This change request was rejected")
                 </div>
                 <div>
-                    <span>Processed At: <strong>@(Model.ReviewedAt?.ToString("dd/MM/yyyy HH:mm") ?? "N/A")</strong></span>
+                    <span>Processed At: <strong>@Model.ReviewedAt.ToVnDateTimeString(fallback: "N/A")</strong></span>
                     @if (!string.IsNullOrEmpty(Model.ReviewedByName))
                     {
                         <span class="ml-2">· Processed By: <strong>@Model.ReviewedByName</strong></span>

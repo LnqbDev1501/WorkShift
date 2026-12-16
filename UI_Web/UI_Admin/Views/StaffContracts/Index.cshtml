@@ -119,7 +119,7 @@
                             <tr class="hover:bg-gray-50/50 transition-colors">
                                 <td class="py-4 px-5">
                                     <div class="font-bold text-gray-900">@c.ContractNumber</div>
-                                    <div class="text-[11px] text-gray-400 mt-0.5">Created: @c.CreatedAt.ToString("dd/MM/yyyy")</div>
+                                    <div class="text-[11px] text-gray-400 mt-0.5">Created: @c.CreatedAt.ToVnDateString()</div>
                                 </td>
                                 <td class="py-4 px-4">
                                     <div class="font-semibold text-gray-800">@c.EmployeePosition</div>

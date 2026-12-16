@@ -102,6 +102,7 @@ public class ManagerStaffController : Controller
         return View(model);
     }
 
+    /* Hidden: Edit Staff Account for Manager
     [HttpGet]
     public async Task<IActionResult> Edit(Guid id, CancellationToken cancellationToken = default)
     {
@@ -208,6 +209,7 @@ public class ManagerStaffController : Controller
         ModelState.AddModelError(string.Empty, errorMessage ?? "Failed to update staff account.");
         return View(model);
     }
+    */
 
     [HttpPost]
     [ValidateAntiForgeryToken]

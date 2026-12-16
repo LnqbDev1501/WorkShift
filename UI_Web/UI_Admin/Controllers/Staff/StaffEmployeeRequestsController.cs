@@ -191,7 +191,7 @@ public class StaffEmployeeRequestsController : Controller
             return RedirectToAction(nameof(Create), new { type = "LATE_ARRIVAL" });
         }
 
-        var dto = new DateTimeOffset(DateTime.SpecifyKind(requestedTime, DateTimeKind.Local));
+        var dto = new DateTimeOffset(DateTime.SpecifyKind(requestedTime, DateTimeKind.Unspecified), TimeSpan.FromHours(7));
         var (success, errorMsg) = await _api.SubmitLateArrivalAsync(assignmentId, dto, reason, ct);
         if (success)
         {
@@ -219,7 +219,7 @@ public class StaffEmployeeRequestsController : Controller
             return RedirectToAction(nameof(Create), new { type = "EARLY_LEAVE" });
         }
 
-        var dto = new DateTimeOffset(DateTime.SpecifyKind(requestedTime, DateTimeKind.Local));
+        var dto = new DateTimeOffset(DateTime.SpecifyKind(requestedTime, DateTimeKind.Unspecified), TimeSpan.FromHours(7));
         var (success, errorMsg) = await _api.SubmitEarlyLeaveAsync(assignmentId, dto, reason, ct);
         if (success)
         {

@@ -140,7 +140,7 @@
                                 <span class="font-bold text-amber-900 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
                                     Internal Warning #@w.WarningNo
                                 </span>
-                                <span class="text-slate-400 font-mono text-[11px]">@w.SentAt.ToString("dd/MM/yyyy HH:mm")</span>
+                                <span class="text-slate-400 font-mono text-[11px]">@w.SentAt.ToVnDateTimeString()</span>
                             </div>
                             <p class="font-semibold text-slate-800 mt-1">@w.Title</p>
                             <p class="text-slate-600 mt-0.5 text-[11px] leading-relaxed">@w.Content</p>
@@ -303,7 +303,7 @@
                 <input type="date"
                        id="termination-effective-date"
                        name="terminationEffectiveDate"
-                       value="@DateTime.Now.ToString("yyyy-MM-dd")"
+                       value="@DateTimeHelper.TodayVn.ToString("yyyy-MM-dd")"
                        min="@Model.StartDate.ToString("yyyy-MM-dd")"
                        required
                        class="w-full h-11 px-3.5 rounded-xl border border-slate-300 text-slate-900 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500 focus:border-rose-500" />

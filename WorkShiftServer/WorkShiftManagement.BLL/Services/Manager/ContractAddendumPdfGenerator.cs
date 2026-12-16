@@ -248,7 +248,7 @@ public class ContractAddendumPdfGenerator : IContractAddendumPdfGenerator
                         empCol.Item().PaddingTop(6);
                         if (addendum.StaffAcceptedAt.HasValue)
                         {
-                            var acceptTime = addendum.StaffAcceptedAt.Value.AddHours(7);
+                            var acceptTime = ToVietnamTime(addendum.StaffAcceptedAt.Value);
                             empCol.Item().Border(1.25f).BorderColor(Colors.Blue.Darken2).Background(Colors.Blue.Lighten5).Padding(8).Column(box =>
                             {
                                 box.Item().Text(isVietnamese ? "✓ ĐÃ XÁC NHẬN BỞI NGƯỜI LAO ĐỘNG" : "CONFIRMED BY STAFF")
@@ -286,7 +286,7 @@ public class ContractAddendumPdfGenerator : IContractAddendumPdfGenerator
                         mgrCol.Item().PaddingTop(6);
                         if (addendum.ApprovedAt.HasValue)
                         {
-                            var approveTime = addendum.ApprovedAt.Value.AddHours(7);
+                            var approveTime = ToVietnamTime(addendum.ApprovedAt.Value);
                             var mgrName = !string.IsNullOrWhiteSpace(addendum.ApprovedByNavigation?.FullName)
                                 ? addendum.ApprovedByNavigation.FullName
                                 : (addendum.CreatedByNavigation?.FullName ?? "Manager");
@@ -395,6 +395,9 @@ public class ContractAddendumPdfGenerator : IContractAddendumPdfGenerator
 
         return false;
     }
+
+    private static DateTime ToVietnamTime(DateTime value)
+        => (value.Kind == DateTimeKind.Local ? value.ToUniversalTime() : DateTime.SpecifyKind(value, DateTimeKind.Utc)).AddHours(7);
 
     private static string SafeValue(string? value)
         => string.IsNullOrWhiteSpace(value) ? "—" : value;

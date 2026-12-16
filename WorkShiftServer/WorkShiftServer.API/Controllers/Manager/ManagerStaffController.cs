@@ -185,6 +185,7 @@ public sealed class ManagerStaffController : ControllerBase
         }
     }
 
+/* Hidden: Edit Staff Account for Manager
 /// <summary>
     /// Updates a staff account's personal information.
     /// </summary>
@@ -253,6 +254,7 @@ public sealed class ManagerStaffController : ControllerBase
             });
         }
     }
+    */
 
     /// <summary>
     /// Deactivates a staff account (soft delete).
