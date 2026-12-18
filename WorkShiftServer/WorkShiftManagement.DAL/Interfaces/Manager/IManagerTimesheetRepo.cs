@@ -22,11 +22,15 @@ public interface IManagerTimesheetRepo
 
     Task<List<WorkScheduleWeek>> GetAvailableWeeksForBranchAsync(int branchId, CancellationToken cancellationToken = default);
     Task<WorkScheduleWeek?> GetWeeklyTimesheetDetailAsync(int scheduleWeekId, int branchId, CancellationToken cancellationToken = default);
-    Task<(WorkScheduleWeek Week, List<Timesheet> Timesheets, List<Guid> StaffUserIds, int NotificationId, string NotificationContent)> GenerateWeeklyTimesheetAsync(
+    Task<WorkScheduleWeek?> GetScheduleWeekForGenerationAsync(
         int scheduleWeekId,
         int branchId,
-        Guid managerId,
-        DateTime? reviewDeadline = null,
+        CancellationToken cancellationToken = default);
+
+    Task GenerateWeeklyTimesheetAsync(
+        IEnumerable<Attendance> newAttendances,
+        IEnumerable<Timesheet> newTimesheets,
+        WorkShiftManagement.DAL.Entities.Notification? notification,
         CancellationToken cancellationToken = default);
 
     Task<(WorkScheduleWeek Week, List<Timesheet> LockedTimesheets, List<Guid> StaffUserIds, List<Guid> AccountantUserIds, int NotificationId, int AccountantNotificationId, string NotificationContent, string AccountantNotificationContent)> LockWeeklyTimesheetAsync(
@@ -50,25 +54,43 @@ public interface IManagerTimesheetRepo
         int branchId,
         CancellationToken cancellationToken = default);
 
-    Task<TimesheetAdjustmentRequest> ApproveAdjustmentRequestAsync(
+    Task<TimesheetAdjustmentRequest?> GetAdjustmentRequestForResolutionAsync(
         int adjustmentRequestId,
         int branchId,
-        Guid managerId,
         CancellationToken cancellationToken = default);
 
-    Task<TimesheetAdjustmentRequest> RejectAdjustmentRequestAsync(
-        int adjustmentRequestId,
-        int branchId,
-        Guid managerId,
-        string managerNote,
+    Task<TimeAdjustmentRequestDetail?> GetApprovedTimeAdjustmentDetailAsync(
+        int assignmentId,
+        string requestType,
+        CancellationToken cancellationToken = default);
+
+    Task<List<ShiftAssignment>> GetActiveAssignmentsForWeekUserAsync(
+        int scheduleWeekId,
+        Guid userId,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> HasOtherPendingAdjustmentsAsync(
+        int timesheetId,
+        int excludeAdjustmentRequestId,
+        CancellationToken cancellationToken = default);
+
+    Task ApproveAdjustmentRequestAsync(
+        AttendanceAdjustmentHistory? historyRecord,
+        WorkShiftManagement.DAL.Entities.Notification notification,
+        CancellationToken cancellationToken = default);
+
+    Task RejectAdjustmentRequestAsync(
+        WorkShiftManagement.DAL.Entities.Notification notification,
         CancellationToken cancellationToken = default);
 
     Task<List<(WorkScheduleWeek Week, List<Timesheet> LockedTimesheets, List<Guid> StaffUserIds, int NotificationId, string NotificationContent)>> AutoLockExpiredTimesheetsAsync(CancellationToken cancellationToken = default);
 
-    Task<(Timesheet Timesheet, int ScheduleWeekId, Guid StaffUserId, int NotificationId, string NotificationContent)> ReopenStaffTimesheetAsync(
+    Task<Timesheet?> GetTimesheetForReopenAsync(
         int timesheetId,
-        int branchId,
-        Guid managerId,
+        CancellationToken cancellationToken = default);
+
+    Task ReopenStaffTimesheetAsync(
+        WorkShiftManagement.DAL.Entities.Notification notification,
         CancellationToken cancellationToken = default);
 
     Task<AttendanceRule?> GetActiveAttendanceRuleAsync(CancellationToken cancellationToken = default);
