@@ -32,10 +32,13 @@ public class EmploymentContractsController : Controller
         int? regionId,
         string? startDateFrom,
         string? startDateTo,
-        int page = 1,
+        int? pageNumber = null,
+        int? page = null,
+        int pageSize = DefaultPageSize,
         CancellationToken cancellationToken = default)
     {
-        page = Math.Max(1, page);
+        var currentPage = Math.Max(1, pageNumber ?? page ?? 1);
+        var currentPageSize = Math.Clamp(pageSize <= 0 ? DefaultPageSize : pageSize, 1, 100);
 
         if (TempData["SuccessMessage"] is string success)
             ViewBag.SuccessMessage = success;
@@ -46,8 +49,8 @@ public class EmploymentContractsController : Controller
         var paged = await _apiService.GetPagedAsync(
             search, status, branchId, regionId,
             startDateFrom, startDateTo,
-            pageNumber: page,
-            pageSize: DefaultPageSize,
+            pageNumber: currentPage,
+            pageSize: currentPageSize,
             cancellationToken: cancellationToken);
 
         var viewModel = new EmploymentContractListViewModel
