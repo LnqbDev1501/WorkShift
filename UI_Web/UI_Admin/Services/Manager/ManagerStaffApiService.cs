@@ -159,7 +159,19 @@ public sealed class ManagerStaffApiService
         return (false, await ApiErrorReader.ReadErrorMessageAsync(response, cancellationToken));
     }
 
-public async Task<(bool Success, string? ErrorMessage)> RestoreStaffAsync(Guid staffId, CancellationToken cancellationToken = default)
+    public async Task<(bool Success, string? ErrorMessage)> RemovePendingStaffAsync(Guid staffId, CancellationToken cancellationToken = default)
+    {
+        using var response = await _httpClient.DeleteAsync(
+            $"{_apiBaseUrl}/api/manager/staff/{staffId}/remove",
+            cancellationToken);
+
+        if (response.IsSuccessStatusCode)
+            return (true, null);
+
+        return (false, await ApiErrorReader.ReadErrorMessageAsync(response, cancellationToken));
+    }
+
+    public async Task<(bool Success, string? ErrorMessage)> RestoreStaffAsync(Guid staffId, CancellationToken cancellationToken = default)
     {
         using var response = await _httpClient.PostAsync(
             $"{_apiBaseUrl}/api/manager/staff/{staffId}/restore",

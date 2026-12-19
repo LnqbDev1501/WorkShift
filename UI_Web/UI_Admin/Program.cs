@@ -39,11 +39,12 @@ builder.Services.AddAuthorization(options =>
         .RequireAuthenticatedUser()
         .Build();
 });
+builder.Services.AddTransient<ApiConnectivityHandler>();
 builder.Services.AddTransient<ApiBearerTokenHandler>();
 builder.Services.AddHttpClient<SalaryChangeApiService>(client => client.Timeout = TimeSpan.FromSeconds(30)).AddHttpMessageHandler<ApiBearerTokenHandler>();
 builder.Services.AddHttpClient<EmployeeAdjustmentApiService>(client => client.Timeout = TimeSpan.FromSeconds(15)).AddHttpMessageHandler<ApiBearerTokenHandler>();
 
-builder.Services.AddHttpClient<AuthApiService>();
+builder.Services.AddHttpClient<AuthApiService>().AddHttpMessageHandler<ApiConnectivityHandler>();
 builder.Services.AddHttpClient<PayrollApiService>(client => client.Timeout = TimeSpan.FromSeconds(15))
     .AddHttpMessageHandler<ApiBearerTokenHandler>();
 builder.Services.AddHttpClient<WorkingTimeRuleApiService>(client => client.Timeout = TimeSpan.FromSeconds(30)).AddHttpMessageHandler<ApiBearerTokenHandler>();
@@ -97,6 +98,19 @@ app.UseHttpsRedirection();
 app.UseStaticFiles();
 
 app.UseRouting();
+
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next();
+    }
+    catch (ApiUnavailableException) when (!context.Response.HasStarted)
+    {
+        context.Response.Clear();
+        context.Response.Redirect("/Error/ServiceUnavailable");
+    }
+});
 
 app.UseAuthentication();
 app.UseAuthorization();

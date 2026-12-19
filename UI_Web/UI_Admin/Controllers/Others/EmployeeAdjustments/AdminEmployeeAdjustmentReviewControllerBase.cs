@@ -18,7 +18,7 @@ public abstract class AdminEmployeeAdjustmentReviewControllerBase(EmployeeAdjust
 
         EmployeeAdjustmentItem item;
         try { item = await Api.DetailAsync(AdjustmentType, id, ct); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { return Failure(ex); }
+        catch (Exception ex) when (ex is not OperationCanceledException and not UI_Admin.Services.ApiUnavailableException) { return Failure(ex); }
 
         if (approve && !item.CanApprove) ModelState.AddModelError("", $"This {EntityLabel.ToLowerInvariant()} can no longer be approved.");
         if (!approve && !item.CanReject) ModelState.AddModelError("", $"This {EntityLabel.ToLowerInvariant()} can no longer be rejected.");
@@ -38,7 +38,7 @@ public abstract class AdminEmployeeAdjustmentReviewControllerBase(EmployeeAdjust
                 return RedirectToAction(nameof(Details), new { id });
             }
             catch (EmployeeAdjustmentApiException ex) when (ex.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound) { return Failure(ex); }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException and not UI_Admin.Services.ApiUnavailableException)
             {
                 Logger.LogError(ex, "Employee {Label} review failed for {Id}.", EntityLabel, id);
                 // Reload after a conflict/timeout, since the operation may already have committed.

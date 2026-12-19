@@ -56,7 +56,7 @@ public class AccountantReportsController(AccountantOrderApiService api, BranchAp
         {
             return Json(new { success = false, message = ex.Message });
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not ApiUnavailableException)
         {
             return Json(new { success = false, message = ex.Message });
         }
@@ -74,7 +74,7 @@ public class AccountantReportsController(AccountantOrderApiService api, BranchAp
         {
             return Json(new { success = false, message = ex.Message });
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not ApiUnavailableException)
         {
             return Json(new { success = false, message = ex.Message });
         }

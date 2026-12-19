@@ -224,6 +224,17 @@ public class ManagerStaffController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Remove(Guid id, CancellationToken cancellationToken = default)
+    {
+        var (success, errorMessage) = await _managerStaffApiService.RemovePendingStaffAsync(id, cancellationToken);
+        TempData[success ? "SuccessMessage" : "ErrorMessage"] =
+            success ? "Pending staff account removed successfully. You can now recreate it with corrected information." : (errorMessage ?? "Failed to remove pending staff account.");
+
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> Restore(Guid id, CancellationToken cancellationToken = default)
     {
         var (success, errorMessage) = await _managerStaffApiService.RestoreStaffAsync(id, cancellationToken);

@@ -171,7 +171,18 @@
                     </button>
                 </form>
             }
-            @if (isActive || isPending)
+            @if (isPending)
+            {
+                <form asp-controller="ManagerStaff" asp-action="Remove" method="post" onsubmit="return confirm('Permanently remove this pending staff account? You can recreate it with corrected information afterward.');">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.UserId" />
+                    <button type="submit" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-medium transition-colors shadow-sm cursor-pointer">
+                        <span class="material-symbols-outlined text-[18px]">delete_forever</span>
+                        <span>Remove Account</span>
+                    </button>
+                </form>
+            }
+            else if (isActive)
             {
                 @* Hidden: Edit Staff Account for Manager
                 <a asp-controller="ManagerStaff" asp-action="Edit" asp-route-id="@Model.UserId" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors shadow-sm cursor-pointer">
