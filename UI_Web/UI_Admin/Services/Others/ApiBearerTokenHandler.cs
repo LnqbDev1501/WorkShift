@@ -17,11 +17,13 @@ public sealed class ApiBearerTokenHandler(
     {
         var context = httpContextAccessor.HttpContext;
         if (context is null)
-            return await base.SendAsync(request, cancellationToken);
+            return await ApiConnectivityHandler.SendWithConnectivityCheckAsync(
+                () => base.SendAsync(request, cancellationToken), cancellationToken);
 
         var path = request.RequestUri?.AbsolutePath ?? string.Empty;
         if (path.Contains("/api/auth/", StringComparison.OrdinalIgnoreCase))
-            return await base.SendAsync(request, cancellationToken);
+            return await ApiConnectivityHandler.SendWithConnectivityCheckAsync(
+                () => base.SendAsync(request, cancellationToken), cancellationToken);
 
         var accessToken = await context.GetTokenAsync("access_token");
         var expiresAt = await context.GetTokenAsync("access_token_expires_at");
@@ -84,6 +86,7 @@ public sealed class ApiBearerTokenHandler(
         if (!string.IsNullOrWhiteSpace(accessToken))
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
 
-        return await base.SendAsync(request, cancellationToken);
+        return await ApiConnectivityHandler.SendWithConnectivityCheckAsync(
+            () => base.SendAsync(request, cancellationToken), cancellationToken);
     }
 }

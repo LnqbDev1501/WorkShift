@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using UI_Admin.Services;
 using UI_Admin.Services.Manager;
 
 namespace UI_Admin.Controllers;
@@ -38,7 +39,7 @@ public class ManagerReportsController(ManagerReportApiService api) : Controller
         {
             return Json(new { success = false, message = ex.Message });
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not ApiUnavailableException)
         {
             return Json(new { success = false, message = ex.Message });
         }
@@ -56,7 +57,7 @@ public class ManagerReportsController(ManagerReportApiService api) : Controller
         {
             return Json(new { success = false, message = ex.Message });
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not ApiUnavailableException)
         {
             return Json(new { success = false, message = ex.Message });
         }

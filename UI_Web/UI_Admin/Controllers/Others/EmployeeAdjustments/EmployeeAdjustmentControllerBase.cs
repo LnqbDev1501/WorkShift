@@ -47,7 +47,7 @@ public abstract class EmployeeAdjustmentControllerBase(EmployeeAdjustmentApiServ
         if (!ModelState.IsValid) return View(ViewRoot + "Index.cshtml", model);
         try { model = await Api.ListAsync(AdjustmentType, query, ct); }
         catch (EmployeeAdjustmentApiException ex) when (ex.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) { return Failure(ex); }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException and not UI_Admin.Services.ApiUnavailableException)
         {
             Logger.LogError(ex, "Employee adjustment list failed.");
             model.ErrorMessage = Error(ex);
@@ -66,6 +66,6 @@ public abstract class EmployeeAdjustmentControllerBase(EmployeeAdjustmentApiServ
                 Item = await Api.DetailAsync(AdjustmentType, id, ct)
             });
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { return Failure(ex); }
+        catch (Exception ex) when (ex is not OperationCanceledException and not UI_Admin.Services.ApiUnavailableException) { return Failure(ex); }
     }
 }

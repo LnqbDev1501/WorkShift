@@ -310,6 +310,46 @@ public class ManagerStaffService : IManagerStaffService
         return deactivated;
     }
 
+    public async Task<bool> RemovePendingStaffAsync(Guid staffId, Guid managerId)
+    {
+        var (_, branchId) = await GetManagerAsync(managerId);
+
+        var staff = await _staffRepo.GetStaffByIdAsync(staffId, branchId);
+        if (staff == null)
+        {
+            return false;
+        }
+
+        if (staff.DeletedAt != null || !staff.Status.Equals("PENDING", StringComparison.OrdinalIgnoreCase) || staff.HasPassword)
+        {
+            throw new InvalidOperationException("Only pending staff accounts that have not set up a password can be removed.");
+        }
+
+        var blockingReason = await GetDeactivationBlockingReasonAsync(staff.UserId, branchId);
+        if (blockingReason != null)
+        {
+            throw new InvalidOperationException(blockingReason);
+        }
+
+        var hasAnyContract = await _context.EmploymentContracts.AnyAsync(c => c.UserId == staff.UserId);
+        if (hasAnyContract)
+        {
+            throw new InvalidOperationException("Cannot remove a pending staff account that already has associated employment contracts.");
+        }
+
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        var removed = await _staffRepo.HardDeletePendingStaffAsync(staffId, branchId);
+        if (!removed)
+        {
+            return false;
+        }
+
+        await _authService.DeleteUserAsync(staffId);
+        await transaction.CommitAsync();
+        _memoryCache?.Remove(WorkShiftCacheKeys.UserRole(staffId));
+        return true;
+    }
+
     public async Task<bool> RestoreStaffAsync(Guid staffId, Guid managerId, int? branchId)
     {
         var (_, managerBranchId) = await GetManagerAsync(managerId);

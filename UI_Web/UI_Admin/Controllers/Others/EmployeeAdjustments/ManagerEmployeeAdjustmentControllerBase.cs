@@ -71,7 +71,7 @@ public abstract class ManagerEmployeeAdjustmentControllerBase(EmployeeAdjustment
             SubmissionToken = Guid.NewGuid().ToString("N")
         };
         try { await LoadOptions(model, ct); }
-        catch (Exception ex) when (ex is not OperationCanceledException) { return Failure(ex); }
+        catch (Exception ex) when (ex is not OperationCanceledException and not UI_Admin.Services.ApiUnavailableException) { return Failure(ex); }
         return View(ViewRoot + "Create.cshtml", model);
     }
 
@@ -93,7 +93,7 @@ public abstract class ManagerEmployeeAdjustmentControllerBase(EmployeeAdjustment
             }
         }
         catch (EmployeeAdjustmentApiException ex) when (ex.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) { return Failure(ex); }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException and not UI_Admin.Services.ApiUnavailableException)
         {
             Logger.LogError(ex, "Employee {Label} creation failed.", EntityLabel);
             ModelState.AddModelError("", Error(ex));
@@ -126,7 +126,7 @@ public abstract class ManagerEmployeeAdjustmentControllerBase(EmployeeAdjustment
             await LoadOptions(model, ct);
             return View(ViewRoot + "Edit.cshtml", model);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException) { return Failure(ex); }
+        catch (Exception ex) when (ex is not OperationCanceledException and not UI_Admin.Services.ApiUnavailableException) { return Failure(ex); }
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -146,7 +146,7 @@ public abstract class ManagerEmployeeAdjustmentControllerBase(EmployeeAdjustment
             }
         }
         catch (EmployeeAdjustmentApiException ex) when (ex.Status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound) { return Failure(ex); }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException and not UI_Admin.Services.ApiUnavailableException)
         {
             Logger.LogError(ex, "Employee {Label} update failed for {Id}.", EntityLabel, id);
             ModelState.AddModelError("", Error(ex));
@@ -163,7 +163,7 @@ public abstract class ManagerEmployeeAdjustmentControllerBase(EmployeeAdjustment
             await Api.DeleteAsync(AdjustmentType, id, ct);
             TempData["EmployeeAdjustmentSuccess"] = $"{EntityLabel} deleted.";
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException and not UI_Admin.Services.ApiUnavailableException)
         {
             TempData["EmployeeAdjustmentError"] = Error(ex);
         }

@@ -36,5 +36,7 @@ public interface IManagerStaffRepo
 
     Task<bool> SoftDeleteStaffAsync(Guid staffId, int managerBranchId);
 
+    Task<bool> HardDeletePendingStaffAsync(Guid staffId, int managerBranchId);
+
     Task<bool> RestoreStaffAsync(Guid staffId, int managerBranchId, int? branchId);
 }

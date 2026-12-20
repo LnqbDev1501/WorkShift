@@ -53,7 +53,7 @@ public sealed class NotificationsController : Controller
 
             return RedirectToAction("Index", "AccountantPayrollFeedback");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not ApiUnavailableException)
         {
             _logger.LogError(ex, "Error routing CorrectionAction for Notification {Id}", id);
             return RedirectToAction("Index", "AccountantPayrollFeedback");
@@ -100,7 +100,7 @@ public sealed class NotificationsController : Controller
 
             return View(result);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not ApiUnavailableException)
         {
             _logger.LogError(exception, "Unable to retrieve personal notifications");
             query.ErrorMessage = "Personal notifications are temporarily unavailable.";
@@ -138,7 +138,7 @@ public sealed class NotificationsController : Controller
         {
             return NotFound("Notification not found.");
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not ApiUnavailableException)
         {
             _logger.LogError(exception, "Unable to retrieve personal notification {NotificationId}", id);
             return Problem(detail: $"Personal notification detail is temporarily unavailable. [DIAG {exception.GetType().Name}: {exception.Message}]");
@@ -168,7 +168,7 @@ public sealed class NotificationsController : Controller
 
             return RedirectToAction(nameof(Personal));
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not ApiUnavailableException)
         {
             _logger.LogError(exception, "Unable to mark notification {NotificationId} as read", id);
             return Problem("Unable to mark notification as read.");
@@ -196,7 +196,7 @@ public sealed class NotificationsController : Controller
 
             return RedirectToAction(nameof(Personal));
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not ApiUnavailableException)
         {
             _logger.LogError(exception, "Unable to mark all notifications as read");
             return Problem("Unable to mark all notifications as read.");
@@ -219,7 +219,7 @@ public sealed class NotificationsController : Controller
             result.SortOrder = query.SortOrder;
             return View("BroadcastHistory", result);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not ApiUnavailableException)
         {
             _logger.LogError(exception, "Unable to retrieve broadcast history");
             query.ErrorMessage = !string.IsNullOrWhiteSpace(exception.Message)
@@ -252,7 +252,7 @@ public sealed class NotificationsController : Controller
             var notification = await _notificationApiService.GetByIdAsync(id, cancellationToken);
             return notification == null ? NotFound() : View(notification);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not ApiUnavailableException)
         {
             _logger.LogError(exception, "Unable to retrieve notification {NotificationId}", id);
             return Problem("Notification detail is temporarily unavailable.");
@@ -286,7 +286,7 @@ public sealed class NotificationsController : Controller
                 $"Notification #{result.NotificationId} sent to {result.RecipientCount} recipient(s).";
             return RedirectToAction(nameof(BroadcastHistory));
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not ApiUnavailableException)
         {
             _logger.LogError(exception, "Unable to broadcast notification");
             request.ErrorMessage = !string.IsNullOrWhiteSpace(exception.Message)
@@ -305,7 +305,7 @@ public sealed class NotificationsController : Controller
             model.Regions = options.Regions;
             model.Branches = options.Branches;
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is not ApiUnavailableException)
         {
             _logger.LogError(exception, "Unable to retrieve notification audience options");
             model.ErrorMessage ??= "Audience options are temporarily unavailable.";

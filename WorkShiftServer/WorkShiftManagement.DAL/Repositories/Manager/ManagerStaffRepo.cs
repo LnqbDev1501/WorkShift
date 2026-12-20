@@ -235,6 +235,25 @@ public class ManagerStaffRepo : IManagerStaffRepo
         return true;
     }
 
+    public async Task<bool> HardDeletePendingStaffAsync(Guid staffId, int managerBranchId)
+    {
+        var staff = await _context.Users
+            .FirstOrDefaultAsync(u =>
+                u.UserId == staffId &&
+                u.BranchId == managerBranchId &&
+                u.Role.RoleName == "STAFF" &&
+                u.Status == "PENDING" &&
+                !u.HasPassword &&
+                u.DeletedAt == null);
+
+        if (staff == null)
+            return false;
+
+        _context.Users.Remove(staff);
+        await _context.SaveChangesAsync();
+        return true;
+    }
+
     public async Task<bool> RestoreStaffAsync(Guid staffId, int managerBranchId, int? branchId)
     {
         var staff = await _context.Users

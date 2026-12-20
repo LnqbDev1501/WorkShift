@@ -128,7 +128,14 @@ new("Inactive Staff", Model.Items.Count(x => x.Status == "INACTIVE").ToString("N
                                             </form>
                                         }
                                         <a asp-controller="ManagerStaff" asp-action="Details" asp-route-id="@item.UserId" class="ws-icon-action" title="View details" aria-label="View details"><span class="material-symbols-outlined" aria-hidden="true">visibility</span></a>
-                                        @if (isActive || isPending)
+                                        @if (isPending)
+                                        {
+                                            <button type="button"
+                                                    data-id="@item.UserId"
+                                                    data-name="@item.FullName"
+                                                    onclick="openStaffModal('remove-staff-modal','remove-target-name','remove-staff-id',this)" class="ws-icon-action danger open-remove-btn" title="Remove Account" aria-label="Remove Account"><span class="material-symbols-outlined" aria-hidden="true">delete_forever</span></button>
+                                        }
+                                        else if (isActive)
                                         {
                                             @* Hidden: Edit Staff Account for Manager
                                             <a asp-controller="ManagerStaff" asp-action="Edit" asp-route-id="@item.UserId" class="ws-icon-action" title="Edit staff account" aria-label="Edit staff account"><span class="material-symbols-outlined" aria-hidden="true">edit</span></a>
@@ -187,6 +194,34 @@ new("Inactive Staff", Model.Items.Count(x => x.Status == "INACTIVE").ToString("N
                 <input type="hidden" name="id" id="deactivate-staff-id" value="0" />
                 <button class="h-[40px] px-unit-4 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface font-body-md-medium text-body-md-medium transition-colors cursor-pointer" id="cancel-deactivate-modal" type="button" onclick="closeStaffModal('deactivate-staff-modal')">Cancel</button>
                 <button class="h-[40px] px-unit-4 rounded-xl bg-error hover:bg-error-container hover:text-on-error-container text-white font-body-md-medium text-body-md-medium transition-colors shadow-sm cursor-pointer" id="confirm-deactivate-btn" type="submit">Deactivate Staff</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Remove Pending Staff Modal Dialog -->
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-inverse-surface/50 backdrop-blur-xs transition-opacity duration-200 hidden" id="remove-staff-modal">
+        <div class="relative w-full max-w-lg bg-surface-container-lowest rounded-xl shadow-xl overflow-hidden p-unit-6 flex flex-col gap-unit-4">
+            <div class="flex items-start gap-unit-3">
+                <div class="w-10 h-10 rounded-full bg-error-container text-error flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-[24px]">delete_forever</span>
+                </div>
+                <div class="flex-1">
+                    <h2 class="font-title-lg text-title-lg text-on-surface">Remove Pending Account</h2>
+                    <p class="font-body-sm text-body-sm text-secondary mt-1">Are you sure you want to permanently remove <strong class="text-on-surface break-words break-all" id="remove-target-name">this staff</strong>?</p>
+                </div>
+                <button class="text-secondary hover:text-on-surface p-1 rounded-lg hover:bg-surface-container transition-colors" id="close-remove-modal" type="button" onclick="closeStaffModal('remove-staff-modal')">
+                    <span class="material-symbols-outlined text-[20px]">close</span>
+                </button>
+            </div>
+            <div class="p-unit-3 bg-surface-container-low rounded-lg text-body-sm text-secondary space-y-1">
+                <p>This will permanently delete the unactivated pending account from both WorkShift and authentication.</p>
+                <p>You can immediately recreate the account with corrected email or identity information.</p>
+            </div>
+            <form method="post" asp-controller="ManagerStaff" asp-action="Remove" id="remove-form" class="flex items-center justify-end gap-unit-3 pt-unit-2">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" id="remove-staff-id" value="0" />
+                <button class="h-[40px] px-unit-4 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface font-body-md-medium text-body-md-medium transition-colors cursor-pointer" id="cancel-remove-modal" type="button" onclick="closeStaffModal('remove-staff-modal')">Cancel</button>
+                <button class="h-[40px] px-unit-4 rounded-xl bg-error hover:bg-error-container hover:text-on-error-container text-white font-body-md-medium text-body-md-medium transition-colors shadow-sm cursor-pointer" id="confirm-remove-btn" type="submit">Remove Account</button>
             </form>
         </div>
     </div>
