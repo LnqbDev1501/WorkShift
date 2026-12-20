@@ -19,7 +19,8 @@ public interface IAttendanceRepo
     Task<List<ShiftAssignment>> GetShiftAssignmentsByDateRangeAsync(Guid userId, DateOnly fromDate, DateOnly toDate, CancellationToken cancellationToken = default);
     Task<List<ShiftAssignment>> GetExpiredAssignmentsPendingFinalizationAsync(DateTime nowUtc, CancellationToken cancellationToken = default);
     Task<HashSet<int>> GetReviewedOrLockedScheduleWeekIdsForUserAsync(Guid userId, IEnumerable<int> scheduleWeekIds, CancellationToken cancellationToken = default);
-    Task RecalculateGeneratedTimesheetsAsync(IEnumerable<(int ScheduleWeekId, Guid UserId)> targetKeys, DateTime nowUtc, CancellationToken cancellationToken = default);
+    Task<List<Timesheet>> GetGeneratedTimesheetsByWeeksAndUsersAsync(IEnumerable<int> scheduleWeekIds, IEnumerable<Guid> userIds, CancellationToken cancellationToken = default);
+    Task<List<ShiftAssignment>> GetActiveAssignmentsWithAttendanceForWeeksAndUsersAsync(IEnumerable<int> scheduleWeekIds, IEnumerable<Guid> userIds, CancellationToken cancellationToken = default);
     void ClearTrackedChanges();
     Task<ShiftAssignment?> GetAssignmentWithDetailsAsync(int assignmentId, CancellationToken cancellationToken = default);
     Task<ShiftAssignment?> GetStaffAssignmentAttendanceDetailAsync(int assignmentId, Guid userId, CancellationToken cancellationToken = default);

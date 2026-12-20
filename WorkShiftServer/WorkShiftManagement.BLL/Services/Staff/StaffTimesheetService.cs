@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
+using WorkShiftManagement.DAL.Entities;
 using WorkShiftManagement.DAL.Models;
 using WorkShiftManagement.DAL.ReadModels.Staff;
 using WorkShiftManagement.BLL.DTOs.Staff.Timesheet;
@@ -349,7 +350,7 @@ public sealed class StaffTimesheetService : IStaffTimesheetService
             timesheet.StaffReviewNote
         };
 
-        await _repo.ConfirmTimesheetAsync(timesheet.TimesheetId, staffId, note, cancellationToken);
+        await ConfirmTimesheetCoreAsync(timesheet.TimesheetId, staff, note, cancellationToken);
 
         if (_auditLogHelper != null)
         {
@@ -371,6 +372,92 @@ public sealed class StaffTimesheetService : IStaffTimesheetService
 
         var updated = await GetMyWeeklyTimesheetAsync(staffId, scheduleWeekId, cancellationToken);
         return updated ?? throw new InvalidOperationException("Failed to retrieve timesheet after confirmation.");
+    }
+
+    private async Task ConfirmTimesheetCoreAsync(
+        int timesheetId,
+        User staff,
+        string? note,
+        CancellationToken cancellationToken)
+    {
+        var timesheet = await _repo.GetTimesheetForConfirmationAsync(timesheetId, staff.UserId, cancellationToken);
+        if (timesheet == null)
+        {
+            return;
+        }
+
+        if (string.Equals(timesheet.Status, "LOCKED", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(timesheet.Status, "REVIEWED", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Cannot confirm: Timesheet is already reviewed or locked.");
+        }
+
+        if (string.Equals(timesheet.StaffReviewStatus, "CONFIRMED", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("This timesheet has already been confirmed.");
+        }
+
+        if (string.Equals(timesheet.StaffReviewStatus, "ADJUSTMENT_PENDING", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Cannot confirm: You have pending adjustment requests under review by your manager.");
+        }
+
+        if (string.Equals(timesheet.StaffReviewStatus, "NO_RESPONSE", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Cannot confirm: The review deadline has expired and this timesheet is marked as NO_RESPONSE.");
+        }
+
+        var now = DateTime.UtcNow;
+        var reviewDeadlineUtc = timesheet.ReviewDeadline ?? (timesheet.GeneratedAt ?? timesheet.CreatedAt).AddHours(24);
+        if (now >= reviewDeadlineUtc)
+        {
+            timesheet.StaffReviewStatus = "NO_RESPONSE";
+            timesheet.UpdatedAt = now;
+            await _repo.SaveChangesAsync(cancellationToken);
+            throw new InvalidOperationException("Cannot confirm: The review deadline has expired and this timesheet is marked as NO_RESPONSE.");
+        }
+
+        timesheet.StaffReviewStatus = "CONFIRMED";
+        timesheet.StaffReviewedAt = now;
+        timesheet.StaffReviewNote = note;
+        timesheet.UpdatedAt = now;
+
+        var week = timesheet.PayrollPeriod?.ScheduleWeek;
+        if (week != null)
+        {
+            var managerIds = await _repo.GetActiveManagerIdsByBranchAsync(week.BranchId, cancellationToken);
+            if (managerIds.Count > 0)
+            {
+                var staffName = staff.FullName ?? "Staff member";
+                var notif = new WorkShiftManagement.DAL.Entities.Notification
+                {
+                    Title = "Timesheet Confirmed by Staff",
+                    Content = $"{staffName} has confirmed their timesheet for week {week.WeekStartDate:dd/MM/yyyy} – {week.WeekEndDate:dd/MM/yyyy}.",
+                    NotificationType = "TIMESHEET",
+                    CreatedBy = staff.UserId,
+                    CreatedAt = now,
+                    UpdatedAt = now,
+                    IsDeleted = false,
+                    TargetType = "Custom",
+                    Channels = new List<string> { "InApp" },
+                    TargetRoles = new List<string> { "MANAGER" }
+                };
+
+                foreach (var mId in managerIds)
+                {
+                    notif.UserNotifications.Add(new UserNotification
+                    {
+                        UserId = mId,
+                        IsRead = false,
+                        CreatedAt = now
+                    });
+                }
+
+                _repo.AddNotification(notif);
+            }
+        }
+
+        await _repo.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<StaffWeeklyTimesheetResponse> SubmitAdjustmentRequestsAsync(
@@ -428,11 +515,190 @@ public sealed class StaffTimesheetService : IStaffTimesheetService
             throw new ArgumentException("Valid adjustment request ID is required.");
         }
 
-        var (_, scheduleWeekId) =
-            await _repo.CancelAdjustmentRequestAsync(adjustmentRequestId, staffId, cancellationToken);
+        var request = await _repo.GetAdjustmentRequestForCancellationAsync(adjustmentRequestId, staffId, cancellationToken);
+        if (request == null)
+        {
+            throw new KeyNotFoundException($"Timesheet adjustment request #{adjustmentRequestId} was not found or does not belong to you.");
+        }
+
+        if (!string.Equals(request.Status, "PENDING", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException($"Only PENDING adjustment requests can be cancelled. Current status is '{request.Status}'.");
+        }
+
+        var timesheet = request.Timesheet;
+        var week = timesheet?.PayrollPeriod?.ScheduleWeek;
+        var now = DateTime.UtcNow;
+
+        if (timesheet != null)
+        {
+            var reviewDeadlineUtc = timesheet.ReviewDeadline ?? (timesheet.GeneratedAt ?? timesheet.CreatedAt).AddHours(24);
+            if (now >= reviewDeadlineUtc)
+            {
+                throw new InvalidOperationException("The review deadline has expired. You can no longer cancel this adjustment request.");
+            }
+
+            if (string.Equals(timesheet.Status, "REVIEWED", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(timesheet.Status, "LOCKED", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("This timesheet has already been reviewed or locked.");
+            }
+        }
+
+        request.Status = "CANCELLED";
+        request.UpdatedAt = now;
+
+        bool attNormalized = false;
+        if (request.Attendance != null &&
+            (!request.Attendance.CheckInTime.HasValue ||
+             !request.Attendance.CheckOutTime.HasValue ||
+             string.Equals(request.Attendance.Status, "INCOMPLETE", StringComparison.OrdinalIgnoreCase)))
+        {
+            attNormalized = ApplyAbsentState(request.Attendance, now);
+        }
+
+        if (timesheet != null)
+        {
+            if ((attNormalized || timesheet.IncompleteShiftCount != 0) && week != null)
+            {
+                var assignments = await _repo.GetActiveAssignmentsForWeekUserAsync(week.ScheduleWeekId, staffId, cancellationToken);
+                RecalculateTimesheetAggregates(timesheet, assignments, now);
+            }
+
+            bool hasOtherPending = await _repo.HasOtherPendingAdjustmentsAsync(timesheet.TimesheetId, adjustmentRequestId, cancellationToken);
+            if (!hasOtherPending)
+            {
+                timesheet.StaffReviewStatus = "PENDING";
+                timesheet.UpdatedAt = now;
+            }
+        }
+
+        var staffName = request.User?.FullName ?? "Staff member";
+        var shiftName = request.Attendance?.Assignment?.Shift?.ShiftNameSnapshot ?? "Shift";
+        var shiftDate = request.Attendance?.ShiftStartAtSnapshot ?? DateTime.UtcNow;
+        var scheduleWeekId = week?.ScheduleWeekId ?? 0;
+        var branchId = week?.BranchId ?? request.User?.BranchId ?? 0;
+
+        var managerIds = await _repo.GetActiveManagerIdsByBranchAsync(branchId, cancellationToken);
+        string notificationContent = $"Staff {staffName} has cancelled their adjustment request for shift '{shiftName}' on {shiftDate:dd/MM/yyyy}.";
+
+        if (managerIds.Count > 0)
+        {
+            var notif = new WorkShiftManagement.DAL.Entities.Notification
+            {
+                Title = "Adjustment Request Cancelled",
+                Content = notificationContent,
+                NotificationType = "TIMESHEET",
+                CreatedBy = staffId,
+                CreatedAt = now,
+                UpdatedAt = now,
+                IsDeleted = false,
+                TargetType = "Custom",
+                Channels = new List<string> { "InApp" },
+                TargetRoles = new List<string> { "MANAGER" }
+            };
+
+            foreach (var mId in managerIds)
+            {
+                notif.UserNotifications.Add(new UserNotification
+                {
+                    UserId = mId,
+                    IsRead = false,
+                    CreatedAt = now
+                });
+            }
+
+            _repo.AddNotification(notif);
+        }
+
+        await _repo.SaveChangesAsync(cancellationToken);
 
         var updated = await GetMyWeeklyTimesheetAsync(staffId, scheduleWeekId, cancellationToken);
         return updated ?? throw new InvalidOperationException("Failed to retrieve updated timesheet after cancelling adjustment.");
+    }
+
+    private static bool ApplyAbsentState(Attendance attendance, DateTime nowUtc)
+    {
+        bool changed = false;
+
+        if (!string.Equals(attendance.Status, "ABSENT", StringComparison.Ordinal))
+        {
+            attendance.Status = "ABSENT";
+            changed = true;
+        }
+        if (attendance.ActualWorkingMinutes != 0) { attendance.ActualWorkingMinutes = 0; changed = true; }
+        if (attendance.TotalLateMinutes != 0) { attendance.TotalLateMinutes = 0; changed = true; }
+        if (attendance.ExcusedLateMinutes != 0) { attendance.ExcusedLateMinutes = 0; changed = true; }
+        if (attendance.ChargeableLateMinutes != 0) { attendance.ChargeableLateMinutes = 0; changed = true; }
+        if (attendance.TotalEarlyLeaveMinutes != 0) { attendance.TotalEarlyLeaveMinutes = 0; changed = true; }
+        if (attendance.ExcusedEarlyLeaveMinutes != 0) { attendance.ExcusedEarlyLeaveMinutes = 0; changed = true; }
+        if (attendance.ChargeableEarlyLeaveMinutes != 0) { attendance.ChargeableEarlyLeaveMinutes = 0; changed = true; }
+        if (attendance.CompletedAt.HasValue) { attendance.CompletedAt = null; changed = true; }
+
+        if (changed)
+        {
+            attendance.UpdatedAt = nowUtc;
+        }
+
+        return changed;
+    }
+
+    private static void RecalculateTimesheetAggregates(
+        Timesheet timesheet,
+        List<ShiftAssignment> assignments,
+        DateTime now)
+    {
+        int completedCount = 0;
+        int absentCount = 0;
+        int totalWorkMinutes = 0;
+        int totalLateMinutes = 0;
+        int excusedLateMinutes = 0;
+        int chargeableLateMinutes = 0;
+        int totalEarlyLeaveMinutes = 0;
+        int excusedEarlyLeaveMinutes = 0;
+        int chargeableEarlyLeaveMinutes = 0;
+
+        foreach (var assign in assignments)
+        {
+            var att = assign.Attendance;
+            if (att == null || !att.CheckInTime.HasValue || !att.CheckOutTime.HasValue)
+            {
+                absentCount++;
+                continue;
+            }
+
+            var status = att.Status?.ToUpperInvariant();
+            if (status is "COMPLETED" or "PRESENT" or "LATE" or "EARLY_LEAVE" or "LATE_AND_EARLY_LEAVE")
+            {
+                completedCount++;
+            }
+            else
+            {
+                absentCount++;
+                continue;
+            }
+
+            totalWorkMinutes += att.ActualWorkingMinutes;
+            totalLateMinutes += att.TotalLateMinutes;
+            excusedLateMinutes += att.ExcusedLateMinutes;
+            chargeableLateMinutes += att.ChargeableLateMinutes;
+            totalEarlyLeaveMinutes += att.TotalEarlyLeaveMinutes;
+            excusedEarlyLeaveMinutes += att.ExcusedEarlyLeaveMinutes;
+            chargeableEarlyLeaveMinutes += att.ChargeableEarlyLeaveMinutes;
+        }
+
+        timesheet.TotalAssignedShifts = assignments.Count;
+        timesheet.CompletedShiftCount = completedCount;
+        timesheet.AbsentShiftCount = absentCount;
+        timesheet.IncompleteShiftCount = 0;
+        timesheet.TotalWorkMinutes = totalWorkMinutes;
+        timesheet.TotalLateMinutes = totalLateMinutes;
+        timesheet.ExcusedLateMinutes = excusedLateMinutes;
+        timesheet.ChargeableLateMinutes = chargeableLateMinutes;
+        timesheet.TotalEarlyLeaveMinutes = totalEarlyLeaveMinutes;
+        timesheet.ExcusedEarlyLeaveMinutes = excusedEarlyLeaveMinutes;
+        timesheet.ChargeableEarlyLeaveMinutes = chargeableEarlyLeaveMinutes;
+        timesheet.UpdatedAt = now;
     }
 
     private static int GetCheckOutAfterMinutes(string? ruleSnapshotJson, int fallbackMinutes)

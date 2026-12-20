@@ -235,121 +235,42 @@ public class AttendanceRepo : IAttendanceRepo
         return lockedWeekIds.ToHashSet();
     }
 
-    public async Task RecalculateGeneratedTimesheetsAsync(IEnumerable<(int ScheduleWeekId, Guid UserId)> targetKeys, DateTime nowUtc, CancellationToken cancellationToken = default)
+    public Task<List<Timesheet>> GetGeneratedTimesheetsByWeeksAndUsersAsync(
+        IEnumerable<int> scheduleWeekIds,
+        IEnumerable<Guid> userIds,
+        CancellationToken cancellationToken = default)
     {
-        var distinctKeys = targetKeys.Distinct().ToList();
-        if (distinctKeys.Count == 0)
-        {
-            return;
-        }
+        var weekIdList = scheduleWeekIds.Distinct().ToList();
+        var userIdList = userIds.Distinct().ToList();
 
-        var weekIds = distinctKeys.Select(k => k.ScheduleWeekId).Distinct().ToList();
-        var userIds = distinctKeys.Select(k => k.UserId).Distinct().ToList();
-
-        var timesheets = await _context.Timesheets
+        return _context.Timesheets
             .Include(t => t.PayrollPeriod)
             .Where(t =>
                 t.Status == "GENERATED" &&
                 t.PayrollPeriod.ScheduleWeekId.HasValue &&
-                weekIds.Contains(t.PayrollPeriod.ScheduleWeekId.Value) &&
-                userIds.Contains(t.UserId))
+                weekIdList.Contains(t.PayrollPeriod.ScheduleWeekId.Value) &&
+                userIdList.Contains(t.UserId))
             .ToListAsync(cancellationToken);
+    }
 
-        if (timesheets.Count == 0)
-        {
-            return;
-        }
+    public Task<List<ShiftAssignment>> GetActiveAssignmentsWithAttendanceForWeeksAndUsersAsync(
+        IEnumerable<int> scheduleWeekIds,
+        IEnumerable<Guid> userIds,
+        CancellationToken cancellationToken = default)
+    {
+        var weekIdList = scheduleWeekIds.Distinct().ToList();
+        var userIdList = userIds.Distinct().ToList();
 
-        var activeWeekIds = timesheets
-            .Where(t => t.PayrollPeriod.ScheduleWeekId.HasValue)
-            .Select(t => t.PayrollPeriod.ScheduleWeekId!.Value)
-            .Distinct()
-            .ToList();
-
-        var activeUserIds = timesheets.Select(t => t.UserId).Distinct().ToList();
-
-        var allAssignments = await _context.ShiftAssignments
+        return _context.ShiftAssignments
             .AsNoTracking()
             .Include(sa => sa.Shift)
             .Include(sa => sa.Attendance)
             .Where(sa =>
-                activeWeekIds.Contains(sa.Shift.ScheduleWeekId) &&
-                activeUserIds.Contains(sa.UserId) &&
+                weekIdList.Contains(sa.Shift.ScheduleWeekId) &&
+                userIdList.Contains(sa.UserId) &&
                 sa.Status != "CANCELLED" &&
                 sa.Shift.Status != "CANCELLED")
             .ToListAsync(cancellationToken);
-
-        bool changed = false;
-        foreach (var sheet in timesheets)
-        {
-            var weekId = sheet.PayrollPeriod.ScheduleWeekId;
-            if (!weekId.HasValue || !distinctKeys.Contains((weekId.Value, sheet.UserId)))
-            {
-                continue;
-            }
-
-            var userAssignments = allAssignments
-                .Where(sa => sa.Shift.ScheduleWeekId == weekId.Value && sa.UserId == sheet.UserId)
-                .ToList();
-
-            int completedCount = 0;
-            int absentCount = 0;
-            int totalWorkMinutes = 0;
-            int totalLateMinutes = 0;
-            int excusedLateMinutes = 0;
-            int chargeableLateMinutes = 0;
-            int totalEarlyLeaveMinutes = 0;
-            int excusedEarlyLeaveMinutes = 0;
-            int chargeableEarlyLeaveMinutes = 0;
-
-            foreach (var assign in userAssignments)
-            {
-                var att = assign.Attendance;
-                if (att == null || !att.CheckInTime.HasValue || !att.CheckOutTime.HasValue)
-                {
-                    absentCount++;
-                    continue;
-                }
-
-                var status = att.Status?.ToUpperInvariant();
-                if (status is "COMPLETED" or "PRESENT" or "LATE" or "EARLY_LEAVE" or "LATE_AND_EARLY_LEAVE")
-                {
-                    completedCount++;
-                }
-                else
-                {
-                    absentCount++;
-                    continue;
-                }
-
-                totalWorkMinutes += att.ActualWorkingMinutes;
-                totalLateMinutes += att.TotalLateMinutes;
-                excusedLateMinutes += att.ExcusedLateMinutes;
-                chargeableLateMinutes += att.ChargeableLateMinutes;
-                totalEarlyLeaveMinutes += att.TotalEarlyLeaveMinutes;
-                excusedEarlyLeaveMinutes += att.ExcusedEarlyLeaveMinutes;
-                chargeableEarlyLeaveMinutes += att.ChargeableEarlyLeaveMinutes;
-            }
-
-            sheet.TotalAssignedShifts = userAssignments.Count;
-            sheet.CompletedShiftCount = completedCount;
-            sheet.AbsentShiftCount = absentCount;
-            sheet.IncompleteShiftCount = 0;
-            sheet.TotalWorkMinutes = totalWorkMinutes;
-            sheet.TotalLateMinutes = totalLateMinutes;
-            sheet.ExcusedLateMinutes = excusedLateMinutes;
-            sheet.ChargeableLateMinutes = chargeableLateMinutes;
-            sheet.TotalEarlyLeaveMinutes = totalEarlyLeaveMinutes;
-            sheet.ExcusedEarlyLeaveMinutes = excusedEarlyLeaveMinutes;
-            sheet.ChargeableEarlyLeaveMinutes = chargeableEarlyLeaveMinutes;
-            sheet.UpdatedAt = nowUtc;
-            changed = true;
-        }
-
-        if (changed)
-        {
-            await _context.SaveChangesAsync(cancellationToken);
-        }
     }
 
     public void ClearTrackedChanges()

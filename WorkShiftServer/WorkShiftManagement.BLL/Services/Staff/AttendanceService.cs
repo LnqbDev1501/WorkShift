@@ -340,7 +340,7 @@ public class AttendanceService : IAttendanceService
 
             if (affectedSheetKeys.Count > 0)
             {
-                await _attendanceRepo.RecalculateGeneratedTimesheetsAsync(affectedSheetKeys, nowUtc, cancellationToken);
+                await RecalculateGeneratedTimesheetsAsync(affectedSheetKeys, nowUtc, cancellationToken);
             }
         }
 
@@ -562,7 +562,7 @@ public class AttendanceService : IAttendanceService
             bool saved = await _attendanceRepo.SaveChangesIgnoreDuplicateAttendanceAsync(cancellationToken);
             if (saved && affectedSheetKeys.Count > 0)
             {
-                await _attendanceRepo.RecalculateGeneratedTimesheetsAsync(affectedSheetKeys, nowUtc, cancellationToken);
+                await RecalculateGeneratedTimesheetsAsync(affectedSheetKeys, nowUtc, cancellationToken);
             }
         }
 
@@ -797,12 +797,114 @@ public class AttendanceService : IAttendanceService
 
                 if (affectedSheetKeys.Count > 0)
                 {
-                    await _attendanceRepo.RecalculateGeneratedTimesheetsAsync(affectedSheetKeys, nowUtc, cancellationToken);
+                    await RecalculateGeneratedTimesheetsAsync(affectedSheetKeys, nowUtc, cancellationToken);
                 }
             }
         }
 
         return results;
+    }
+
+    private async Task RecalculateGeneratedTimesheetsAsync(
+        IEnumerable<(int ScheduleWeekId, Guid UserId)> targetKeys,
+        DateTime nowUtc,
+        CancellationToken cancellationToken = default)
+    {
+        var distinctKeys = targetKeys.Distinct().ToList();
+        if (distinctKeys.Count == 0)
+        {
+            return;
+        }
+
+        var weekIds = distinctKeys.Select(k => k.ScheduleWeekId).Distinct().ToList();
+        var userIds = distinctKeys.Select(k => k.UserId).Distinct().ToList();
+
+        var timesheets = await _attendanceRepo.GetGeneratedTimesheetsByWeeksAndUsersAsync(weekIds, userIds, cancellationToken);
+        if (timesheets.Count == 0)
+        {
+            return;
+        }
+
+        var activeWeekIds = timesheets
+            .Where(t => t.PayrollPeriod.ScheduleWeekId.HasValue)
+            .Select(t => t.PayrollPeriod.ScheduleWeekId!.Value)
+            .Distinct()
+            .ToList();
+
+        var activeUserIds = timesheets.Select(t => t.UserId).Distinct().ToList();
+        var allAssignments = await _attendanceRepo.GetActiveAssignmentsWithAttendanceForWeeksAndUsersAsync(activeWeekIds, activeUserIds, cancellationToken);
+
+        bool changed = false;
+        foreach (var sheet in timesheets)
+        {
+            var weekId = sheet.PayrollPeriod.ScheduleWeekId;
+            if (!weekId.HasValue || !distinctKeys.Contains((weekId.Value, sheet.UserId)))
+            {
+                continue;
+            }
+
+            var userAssignments = allAssignments
+                .Where(sa => sa.Shift.ScheduleWeekId == weekId.Value && sa.UserId == sheet.UserId)
+                .ToList();
+
+            int completedCount = 0;
+            int absentCount = 0;
+            int totalWorkMinutes = 0;
+            int totalLateMinutes = 0;
+            int excusedLateMinutes = 0;
+            int chargeableLateMinutes = 0;
+            int totalEarlyLeaveMinutes = 0;
+            int excusedEarlyLeaveMinutes = 0;
+            int chargeableEarlyLeaveMinutes = 0;
+
+            foreach (var assign in userAssignments)
+            {
+                var att = assign.Attendance;
+                if (att == null || !att.CheckInTime.HasValue || !att.CheckOutTime.HasValue)
+                {
+                    absentCount++;
+                    continue;
+                }
+
+                var status = att.Status?.ToUpperInvariant();
+                if (status is "COMPLETED" or "PRESENT" or "LATE" or "EARLY_LEAVE" or "LATE_AND_EARLY_LEAVE")
+                {
+                    completedCount++;
+                }
+                else
+                {
+                    absentCount++;
+                    continue;
+                }
+
+                totalWorkMinutes += att.ActualWorkingMinutes;
+                totalLateMinutes += att.TotalLateMinutes;
+                excusedLateMinutes += att.ExcusedLateMinutes;
+                chargeableLateMinutes += att.ChargeableLateMinutes;
+                totalEarlyLeaveMinutes += att.TotalEarlyLeaveMinutes;
+                excusedEarlyLeaveMinutes += att.ExcusedEarlyLeaveMinutes;
+                chargeableEarlyLeaveMinutes += att.ChargeableEarlyLeaveMinutes;
+            }
+
+            sheet.TotalAssignedShifts = userAssignments.Count;
+            sheet.CompletedShiftCount = completedCount;
+            sheet.AbsentShiftCount = absentCount;
+            sheet.IncompleteShiftCount = 0;
+            sheet.TotalWorkMinutes = totalWorkMinutes;
+            sheet.TotalLateMinutes = totalLateMinutes;
+            sheet.ExcusedLateMinutes = excusedLateMinutes;
+            sheet.ChargeableLateMinutes = chargeableLateMinutes;
+            sheet.TotalEarlyLeaveMinutes = totalEarlyLeaveMinutes;
+            sheet.ExcusedEarlyLeaveMinutes = excusedEarlyLeaveMinutes;
+            sheet.ChargeableEarlyLeaveMinutes = chargeableEarlyLeaveMinutes;
+            sheet.UpdatedAt = nowUtc;
+            changed = true;
+        }
+
+        if (changed)
+        {
+            await _attendanceRepo.SaveChangesAsync(cancellationToken);
+        }
     }
 
     public async Task<StaffAttendanceDetailResponse?> GetStaffAttendanceDetailAsync(

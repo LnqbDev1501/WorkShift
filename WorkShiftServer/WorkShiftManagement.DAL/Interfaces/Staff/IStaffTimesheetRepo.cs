@@ -17,7 +17,7 @@ public interface IStaffTimesheetRepo
 
     Task<Timesheet?> GetStaffTimesheetForWeekAsync(int scheduleWeekId, Guid staffId, CancellationToken cancellationToken = default);
 
-    Task<bool> ConfirmTimesheetAsync(int timesheetId, Guid staffId, string? note, CancellationToken cancellationToken = default);
+    Task<Timesheet?> GetTimesheetForConfirmationAsync(int timesheetId, Guid staffId, CancellationToken cancellationToken = default);
 
     Task<bool> SubmitAdjustmentRequestsAsync(
         int scheduleWeekId,
@@ -25,10 +25,28 @@ public interface IStaffTimesheetRepo
         List<StaffAdjustmentSubmissionItem> items,
         CancellationToken cancellationToken = default);
 
-    Task<(TimesheetAdjustmentRequest Request, int ScheduleWeekId)> CancelAdjustmentRequestAsync(
+    Task<TimesheetAdjustmentRequest?> GetAdjustmentRequestForCancellationAsync(
         int adjustmentRequestId,
         Guid staffId,
         CancellationToken cancellationToken = default);
+
+    Task<List<ShiftAssignment>> GetActiveAssignmentsForWeekUserAsync(
+        int scheduleWeekId,
+        Guid staffId,
+        CancellationToken cancellationToken = default);
+
+    Task<bool> HasOtherPendingAdjustmentsAsync(
+        int timesheetId,
+        int excludeAdjustmentRequestId,
+        CancellationToken cancellationToken = default);
+
+    Task<List<Guid>> GetActiveManagerIdsByBranchAsync(
+        int branchId,
+        CancellationToken cancellationToken = default);
+
+    void AddNotification(WorkShiftManagement.DAL.Entities.Notification notification);
+
+    Task SaveChangesAsync(CancellationToken cancellationToken = default);
 
     Task<AttendanceRule?> GetActiveAttendanceRuleAsync(CancellationToken cancellationToken = default);
 }

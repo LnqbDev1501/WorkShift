@@ -176,90 +176,15 @@ public sealed class StaffTimesheetRepo : IStaffTimesheetRepo
         return timesheet;
     }
 
-    public async Task<bool> ConfirmTimesheetAsync(
+    public async Task<Timesheet?> GetTimesheetForConfirmationAsync(
         int timesheetId,
         Guid staffId,
-        string? note,
         CancellationToken cancellationToken = default)
     {
-        var timesheet = await _context.Timesheets
+        return await _context.Timesheets
             .Include(t => t.PayrollPeriod)
                 .ThenInclude(p => p.ScheduleWeek)
             .FirstOrDefaultAsync(t => t.TimesheetId == timesheetId && t.UserId == staffId, cancellationToken);
-
-        if (timesheet == null)
-            return false;
-
-        if (string.Equals(timesheet.Status, "LOCKED", StringComparison.OrdinalIgnoreCase) || string.Equals(timesheet.Status, "REVIEWED", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Cannot confirm: Timesheet is already reviewed or locked.");
-
-        if (string.Equals(timesheet.StaffReviewStatus, "CONFIRMED", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("This timesheet has already been confirmed.");
-
-        if (string.Equals(timesheet.StaffReviewStatus, "ADJUSTMENT_PENDING", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Cannot confirm: You have pending adjustment requests under review by your manager.");
-
-        if (string.Equals(timesheet.StaffReviewStatus, "NO_RESPONSE", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("Cannot confirm: The review deadline has expired and this timesheet is marked as NO_RESPONSE.");
-
-        var reviewDeadlineUtc = timesheet.ReviewDeadline ?? (timesheet.GeneratedAt ?? timesheet.CreatedAt).AddHours(24);
-        if (DateTime.UtcNow >= reviewDeadlineUtc)
-        {
-            timesheet.StaffReviewStatus = "NO_RESPONSE";
-            timesheet.UpdatedAt = DateTime.UtcNow;
-            await _context.SaveChangesAsync(cancellationToken);
-            throw new InvalidOperationException("Cannot confirm: The review deadline has expired and this timesheet is marked as NO_RESPONSE.");
-        }
-
-        var now = DateTime.UtcNow;
-        timesheet.StaffReviewStatus = "CONFIRMED";
-        timesheet.StaffReviewedAt = now;
-        timesheet.StaffReviewNote = note;
-        timesheet.UpdatedAt = now;
-
-        var week = timesheet.PayrollPeriod?.ScheduleWeek;
-        if (week != null)
-        {
-            var branchId = week.BranchId;
-            var managerIds = await _context.Users
-                .Where(u => u.BranchId == branchId && u.Role.RoleName == "MANAGER" && u.Status == "ACTIVE")
-                .Select(u => u.UserId)
-                .ToListAsync(cancellationToken);
-
-            if (managerIds.Any())
-            {
-                var staffUser = await _context.Users.FirstOrDefaultAsync(u => u.UserId == staffId, cancellationToken);
-                var staffName = staffUser?.FullName ?? "Staff member";
-                var notif = new WorkShiftManagement.DAL.Entities.Notification
-                {
-                    Title = "Timesheet Confirmed by Staff",
-                    Content = $"{staffName} has confirmed their timesheet for week {week.WeekStartDate:dd/MM/yyyy} – {week.WeekEndDate:dd/MM/yyyy}.",
-                    NotificationType = "TIMESHEET",
-                    CreatedBy = staffId,
-                    CreatedAt = now,
-                    UpdatedAt = now,
-                    IsDeleted = false,
-                    TargetType = "Custom",
-                    Channels = new List<string> { "InApp" },
-                    TargetRoles = new List<string> { "MANAGER" }
-                };
-
-                foreach (var mId in managerIds)
-                {
-                    notif.UserNotifications.Add(new UserNotification
-                    {
-                        UserId = mId,
-                        IsRead = false,
-                        CreatedAt = now
-                    });
-                }
-
-                _context.Notifications.Add(notif);
-            }
-        }
-
-        await _context.SaveChangesAsync(cancellationToken);
-        return true;
     }
 
     public async Task<bool> SubmitAdjustmentRequestsAsync(
@@ -611,12 +536,12 @@ public sealed class StaffTimesheetRepo : IStaffTimesheetRepo
         return true;
     }
 
-    public async Task<(TimesheetAdjustmentRequest Request, int ScheduleWeekId)> CancelAdjustmentRequestAsync(
+    public async Task<TimesheetAdjustmentRequest?> GetAdjustmentRequestForCancellationAsync(
         int adjustmentRequestId,
         Guid staffId,
         CancellationToken cancellationToken = default)
     {
-        var request = await _context.TimesheetAdjustmentRequests
+        return await _context.TimesheetAdjustmentRequests
             .Include(r => r.User)
             .Include(r => r.Timesheet)
                 .ThenInclude(t => t.PayrollPeriod)
@@ -625,118 +550,53 @@ public sealed class StaffTimesheetRepo : IStaffTimesheetRepo
                 .ThenInclude(a => a.Assignment)
                     .ThenInclude(ass => ass.Shift)
             .FirstOrDefaultAsync(r => r.AdjustmentRequestId == adjustmentRequestId && r.UserId == staffId, cancellationToken);
+    }
 
-        if (request == null)
-        {
-            throw new KeyNotFoundException($"Timesheet adjustment request #{adjustmentRequestId} was not found or does not belong to you.");
-        }
+    public async Task<List<ShiftAssignment>> GetActiveAssignmentsForWeekUserAsync(
+        int scheduleWeekId,
+        Guid staffId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _context.ShiftAssignments
+            .Include(a => a.Attendance)
+            .Where(a => a.UserId == staffId &&
+                        a.Shift.ScheduleWeekId == scheduleWeekId &&
+                        a.Status != "CANCELLED" &&
+                        a.Shift.Status != "CANCELLED")
+            .ToListAsync(cancellationToken);
+    }
 
-        if (!string.Equals(request.Status, "PENDING", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException($"Only PENDING adjustment requests can be cancelled. Current status is '{request.Status}'.");
-        }
+    public async Task<bool> HasOtherPendingAdjustmentsAsync(
+        int timesheetId,
+        int excludeAdjustmentRequestId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _context.TimesheetAdjustmentRequests
+            .AnyAsync(
+                r => r.TimesheetId == timesheetId &&
+                     r.AdjustmentRequestId != excludeAdjustmentRequestId &&
+                     r.Status == "PENDING",
+                cancellationToken);
+    }
 
-        var timesheet = request.Timesheet;
-        var week = timesheet?.PayrollPeriod?.ScheduleWeek;
-        var now = DateTime.UtcNow;
-
-        if (timesheet != null)
-        {
-            var reviewDeadlineUtc = timesheet.ReviewDeadline ?? (timesheet.GeneratedAt ?? timesheet.CreatedAt).AddHours(24);
-            if (now >= reviewDeadlineUtc)
-            {
-                throw new InvalidOperationException("The review deadline has expired. You can no longer cancel this adjustment request.");
-            }
-
-            if (string.Equals(timesheet.Status, "REVIEWED", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(timesheet.Status, "LOCKED", StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException("This timesheet has already been reviewed or locked.");
-            }
-        }
-
-        request.Status = "CANCELLED";
-        request.UpdatedAt = now;
-
-        bool attNormalized = false;
-        if (request.Attendance != null &&
-            (!request.Attendance.CheckInTime.HasValue ||
-             !request.Attendance.CheckOutTime.HasValue ||
-             string.Equals(request.Attendance.Status, "INCOMPLETE", StringComparison.OrdinalIgnoreCase)))
-        {
-            attNormalized = ApplyAbsentState(request.Attendance, now);
-        }
-
-        if (timesheet != null)
-        {
-            if ((attNormalized || timesheet.IncompleteShiftCount != 0) && week != null)
-            {
-                var assignments = await _context.ShiftAssignments
-                    .Include(a => a.Attendance)
-                    .Where(a => a.UserId == staffId &&
-                                a.Shift.ScheduleWeekId == week.ScheduleWeekId &&
-                                a.Status != "CANCELLED" &&
-                                a.Shift.Status != "CANCELLED")
-                    .ToListAsync(cancellationToken);
-
-                await RecalculateTimesheetAggregatesAsync(timesheet, assignments, now);
-            }
-
-            bool hasOtherPending = await _context.TimesheetAdjustmentRequests
-                .AnyAsync(r => r.TimesheetId == timesheet.TimesheetId && r.AdjustmentRequestId != adjustmentRequestId && r.Status == "PENDING", cancellationToken);
-
-            if (!hasOtherPending)
-            {
-                timesheet.StaffReviewStatus = "PENDING";
-                timesheet.UpdatedAt = now;
-            }
-        }
-
-        var staffName = request.User?.FullName ?? "Staff member";
-        var shiftName = request.Attendance?.Assignment?.Shift?.ShiftNameSnapshot ?? "Shift";
-        var shiftDate = request.Attendance?.ShiftStartAtSnapshot ?? DateTime.UtcNow;
-        var scheduleWeekId = week?.ScheduleWeekId ?? 0;
-        var branchId = week?.BranchId ?? request.User?.BranchId ?? 0;
-
-        var managerIds = await _context.Users
+    public async Task<List<Guid>> GetActiveManagerIdsByBranchAsync(
+        int branchId,
+        CancellationToken cancellationToken = default)
+    {
+        return await _context.Users
             .Where(u => u.BranchId == branchId && u.Role.RoleName == "MANAGER" && u.Status == "ACTIVE")
             .Select(u => u.UserId)
             .ToListAsync(cancellationToken);
+    }
 
-        string notificationContent = $"Staff {staffName} has cancelled their adjustment request for shift '{shiftName}' on {shiftDate:dd/MM/yyyy}.";
+    public void AddNotification(WorkShiftManagement.DAL.Entities.Notification notification)
+    {
+        _context.Notifications.Add(notification);
+    }
 
-        if (managerIds.Any())
-        {
-            var notif = new WorkShiftManagement.DAL.Entities.Notification
-            {
-                Title = "Adjustment Request Cancelled",
-                Content = notificationContent,
-                NotificationType = "TIMESHEET",
-                CreatedBy = staffId,
-                CreatedAt = now,
-                UpdatedAt = now,
-                IsDeleted = false,
-                TargetType = "Custom",
-                Channels = new List<string> { "InApp" },
-                TargetRoles = new List<string> { "MANAGER" }
-            };
-
-            foreach (var mId in managerIds)
-            {
-                notif.UserNotifications.Add(new UserNotification
-                {
-                    UserId = mId,
-                    IsRead = false,
-                    CreatedAt = now
-                });
-            }
-
-            _context.Notifications.Add(notif);
-        }
-
+    public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
         await _context.SaveChangesAsync(cancellationToken);
-
-        return (request, scheduleWeekId);
     }
 
     public async Task<AttendanceRule?> GetActiveAttendanceRuleAsync(CancellationToken cancellationToken = default)
