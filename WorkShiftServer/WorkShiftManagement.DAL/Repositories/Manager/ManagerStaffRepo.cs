@@ -89,8 +89,14 @@ public class ManagerStaffRepo : IManagerStaffRepo
             .Include(u => u.EmployeeType)
             .FirstOrDefaultAsync(u =>
                 u.UserId == staffId &&
-                (u.BranchId == managerBranchId || _context.EmploymentContracts.Any(c => c.UserId == u.UserId && c.BranchId == managerBranchId && c.Status == "ACTIVE")) &&
-                u.Role.RoleName == "STAFF");
+                u.Role.RoleName == "STAFF" &&
+                (
+                    _context.EmploymentContracts.Any(c =>
+                        c.UserId == u.UserId && c.BranchId == managerBranchId && c.Status == "ACTIVE")
+                    || (!_context.EmploymentContracts.Any(c =>
+                            c.UserId == u.UserId && c.Status == "ACTIVE")
+                        && u.BranchId == managerBranchId)
+                ));
     }
 
     public async Task<bool> ExistsByEmailAsync(string email)
