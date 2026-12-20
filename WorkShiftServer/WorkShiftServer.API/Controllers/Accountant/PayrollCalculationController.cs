@@ -17,14 +17,27 @@ public sealed class PayrollCalculationController(IPayrollCalculationService serv
         try
         {
             var value = User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub");
-            if (!Guid.TryParse(value, out var id) || id == Guid.Empty) throw new UnauthorizedAccessException("Invalid user account.");
+            if (!Guid.TryParse(value, out var id) || id == Guid.Empty)
+                throw new UnauthorizedAccessException("Invalid user account.");
             return await action(id);
         }
         catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException or KeyNotFoundException or InvalidOperationException)
         {
-            var status = ex switch { UnauthorizedAccessException => 403, KeyNotFoundException => 404, ArgumentException => 400, _ => 409 };
-            var problem = new ProblemDetails { Status = status, Detail = ex.Message, Instance = Request.Path };
-            if (ex is PayrollCalculationBlockedException blocked) problem.Extensions["readiness"] = blocked.Readiness;
+            var status = ex switch
+            {
+                UnauthorizedAccessException => 403,
+                KeyNotFoundException => 404,
+                ArgumentException => 400,
+                _ => 409
+            };
+            var problem = new ProblemDetails
+            {
+                Status = status,
+                Detail = ex.Message,
+                Instance = Request.Path
+            };
+            if (ex is PayrollCalculationBlockedException blocked)
+                problem.Extensions["readiness"] = blocked.Readiness;
             return StatusCode(status, problem);
         }
     }

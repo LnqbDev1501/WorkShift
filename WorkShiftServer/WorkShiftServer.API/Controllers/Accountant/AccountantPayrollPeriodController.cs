@@ -21,11 +21,25 @@ public sealed class AccountantPayrollPeriodController(IPayrollPeriodService serv
 
     private async Task<IActionResult> ExecuteAsync(Func<Guid, Task<IActionResult>> action)
     {
-        try { return await action(ActorId()); }
+        try
+        {
+            return await action(ActorId());
+        }
         catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException or KeyNotFoundException or InvalidOperationException)
         {
-            var status = ex switch { UnauthorizedAccessException => 403, KeyNotFoundException => 404, ArgumentException => 400, _ => 409 };
-            return StatusCode(status, new ProblemDetails { Status = status, Detail = ex.Message, Instance = Request.Path });
+            var status = ex switch
+            {
+                UnauthorizedAccessException => 403,
+                KeyNotFoundException => 404,
+                ArgumentException => 400,
+                _ => 409
+            };
+            return StatusCode(status, new ProblemDetails
+            {
+                Status = status,
+                Detail = ex.Message,
+                Instance = Request.Path
+            });
         }
     }
 
@@ -55,7 +69,11 @@ public sealed class AccountantPayrollPeriodController(IPayrollPeriodService serv
 
     [HttpDelete("{id:int}")]
     public Task<IActionResult> Delete(int id, CancellationToken ct)
-        => ExecuteAsync(async actor => { await service.DeleteAsync(actor, id, ct); return NoContent(); });
+        => ExecuteAsync(async actor =>
+    {
+        await service.DeleteAsync(actor, id, ct);
+        return NoContent();
+    });
 
     [HttpPost("{id:int}/publish")]
     [HttpPost("{id:int}/open")]

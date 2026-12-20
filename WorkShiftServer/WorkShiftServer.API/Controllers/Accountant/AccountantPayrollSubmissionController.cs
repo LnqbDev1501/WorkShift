@@ -46,11 +46,17 @@ namespace WorkShiftServer.API.Controllers.Accountant
                 return NotFound(new { message = ex.Message });
             }
             catch (UnauthorizedAccessException ex)
-            { return StatusCode(403, new { message = ex.Message }); }
+            {
+                return StatusCode(403, new { message = ex.Message });
+            }
             catch (ArgumentException ex)
-            { return BadRequest(new { message = ex.Message }); }
+            {
+                return BadRequest(new { message = ex.Message });
+            }
             catch (PayrollSourceChangedException ex)
-            { return Conflict(new { message = ex.Message, sourceImpact = ex.SourceImpact }); }
+            {
+                return Conflict(new { message = ex.Message, sourceImpact = ex.SourceImpact });
+            }
             catch (InvalidOperationException ex)
             {
                 return Conflict(new { message = ex.Message });
@@ -93,7 +99,9 @@ namespace WorkShiftServer.API.Controllers.Accountant
                 });
             }
             catch (UnauthorizedAccessException ex)
-            { return StatusCode(403, new { message = ex.Message }); }
+            {
+                return StatusCode(403, new { message = ex.Message });
+            }
             catch (KeyNotFoundException ex)
             {
                 return NotFound(new
@@ -102,7 +110,9 @@ namespace WorkShiftServer.API.Controllers.Accountant
                 });
             }
             catch (PayrollSourceChangedException ex)
-            { return Conflict(new { message = ex.Message, sourceImpact = ex.SourceImpact }); }
+            {
+                return Conflict(new { message = ex.Message, sourceImpact = ex.SourceImpact });
+            }
             catch (InvalidOperationException ex)
             {
                 return Conflict(new

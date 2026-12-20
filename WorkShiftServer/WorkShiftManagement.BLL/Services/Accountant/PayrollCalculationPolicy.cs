@@ -8,21 +8,28 @@ namespace WorkShiftManagement.BLL.Services.Accountant;
 public static class PayrollCalculationPolicy
 {
     private static readonly TimeSpan LocalOffset = TimeSpan.FromHours(7);
+
     private static DateOnly WorkDate(DateTime start) => DateOnly.FromDateTime(start.Add(LocalOffset));
 
     private static StaffSalaryHistory Salary(PayrollCalculationInputs input, Guid user, DateOnly date)
     {
         // Only ACTIVE or historical INACTIVE records are authoritative; never use unactivated SCHEDULED records.
-        var rawMatches = input.Salaries.Where(s => s.UserId == user
-            && s.Status is "ACTIVE" or "INACTIVE"
-            && s.EffectiveFrom <= date && (s.EffectiveTo == null || s.EffectiveTo >= date)).ToList();
+        var rawMatches = input.Salaries
+            .Where(s => s.UserId == user
+                && s.Status is "ACTIVE" or "INACTIVE"
+                && s.EffectiveFrom <= date
+                && (s.EffectiveTo == null || s.EffectiveTo >= date))
+            .ToList();
         var matches = WorkShiftManagement.DAL.Policies.Requests.StaffSalaryHistoryTimeline.FilterAuthoritativeForDate(rawMatches);
         if (matches.Count != 1)
             throw new InvalidOperationException($"Date {date:dd/MM/yyyy}: missing salary rate or overlapping salary intervals detected.");
         var salary = matches[0];
-        if (salary.HourlyRate <= 0 || salary.Contract.UserId != user || salary.Contract.BranchId != input.Period.BranchId
+        if (salary.HourlyRate <= 0
+            || salary.Contract.UserId != user
+            || salary.Contract.BranchId != input.Period.BranchId
             || salary.Contract.Status is "CANCELLED" or "REJECTED" or "DRAFT" or "PENDING_STAFF"
-            || salary.Contract.ApprovedAt == null || salary.Contract.StaffAcceptedAt == null
+            || salary.Contract.ApprovedAt == null
+            || salary.Contract.StaffAcceptedAt == null
             || salary.Contract.StartDate > date
             || (salary.Contract.EndDate.HasValue && salary.Contract.EndDate < date))
             throw new InvalidOperationException($"Date {date:dd/MM/yyyy}: invalid salary rate or contract for this employee and branch.");
@@ -34,7 +41,8 @@ public static class PayrollCalculationPolicy
     // The supplied database uses unconstrained NUMERIC. Preserve decimal results; do not round intermediate hours.
     private static decimal Money(decimal value)
     {
-        if (value < 0) throw new InvalidOperationException("Monetary amount cannot be negative.");
+        if (value < 0)
+            throw new InvalidOperationException("Monetary amount cannot be negative.");
         return value;
     }
 
@@ -53,10 +61,10 @@ public static class PayrollCalculationPolicy
 
         if (userAdjustments.Any(a =>
             (a.PayrollPeriodId.HasValue && a.PayrollPeriodId.Value != period.PayrollPeriodId)
-            || (a.User != null && a.User.BranchId != period.BranchId)
-            || a.Amount < 0
-            || a.AdjustmentType is not ("REWARD" or "PENALTY")
-            || a.RevisionNo < 1))
+                || (a.User != null && a.User.BranchId != period.BranchId)
+                || a.Amount < 0
+                || a.AdjustmentType is not ("REWARD" or "PENALTY")
+                || a.RevisionNo < 1))
         {
             throw new InvalidOperationException("Reward or compensation source record violates period, branch, type, amount, or revision invariants.");
         }
@@ -79,8 +87,8 @@ public static class PayrollCalculationPolicy
 
         if (penalties.Any(p =>
             p.RootCompensationId == p.RewardCompensationId
-            || (!p.RootCompensationId.HasValue && p.RevisionNo != 1)
-            || (p.RootCompensationId.HasValue && p.RevisionNo <= 1)))
+                || (!p.RootCompensationId.HasValue && p.RevisionNo != 1)
+                || (p.RootCompensationId.HasValue && p.RevisionNo <= 1)))
         {
             throw new InvalidOperationException("Compensation revision metadata is inconsistent.");
         }
@@ -129,11 +137,13 @@ public static class PayrollCalculationPolicy
     public static Payroll Build(PayrollCalculationInputs input, Guid user, Guid actor, DateTime now, bool refresh = false)
     {
         var period = input.Period;
-        if (period.Status is not ("OPEN" or "CALCULATED") && !(refresh && (period.Status is "REVISION_REQUIRED" or "SUBMITTED")))
+        if (period.Status is not ("OPEN" or "CALCULATED")
+            && !(refresh && (period.Status is "REVISION_REQUIRED" or "SUBMITTED")))
             throw new InvalidOperationException("Initial payroll calculation is only allowed when period is OPEN or CALCULATED.");
         if (period.ScheduleWeekId == null || period.StartDate > period.EndDate)
             throw new InvalidOperationException("Payroll period does not have a valid working schedule week or date range.");
-        if (!input.EmployeeIds.Contains(user)) throw new KeyNotFoundException("Staff member does not belong to this payroll period.");
+        if (!input.EmployeeIds.Contains(user))
+            throw new KeyNotFoundException("Staff member does not belong to this payroll period.");
         if (input.UnsettledPriorEmployees.Contains(user))
             throw new InvalidOperationException("Prior payroll period for this employee is not settled; official Carry Forward cannot be determined.");
         if (!refresh && input.Payrolls.Any(p => p.UserId == user))
@@ -142,16 +152,23 @@ public static class PayrollCalculationPolicy
         if (sheets.Count != 1 || sheets[0].Status != "REVIEWED" || sheets[0].ReviewedAt == null)
             throw new InvalidOperationException("Staff member must have exactly one REVIEWED timesheet with approval timestamp.");
         var sheet = sheets[0];
-        if (sheet.TimesheetAdjustmentRequests.Any(r => r.Status == "PENDING")) throw new InvalidOperationException("Pending timesheet adjustment requests exist that have not been processed by Manager.");
-        if (sheet.User.BranchId != period.BranchId || sheet.TotalWorkMinutes < 0 || sheet.IncompleteShiftCount != 0)
+        if (sheet.TimesheetAdjustmentRequests.Any(r => r.Status == "PENDING"))
+            throw new InvalidOperationException("Pending timesheet adjustment requests exist that have not been processed by Manager.");
+        if (sheet.User.BranchId != period.BranchId
+            || sheet.TotalWorkMinutes < 0
+            || sheet.IncompleteShiftCount != 0)
             throw new InvalidOperationException("Timesheet belongs to wrong branch, has invalid minutes, or contains incomplete shifts.");
-        var assignments = input.Assignments.Where(a => a.UserId == user)
-            .OrderBy(a => a.Shift.ScheduledStartAt).ThenBy(a => a.AssignmentId).ToList();
+        var assignments = input.Assignments
+            .Where(a => a.UserId == user)
+            .OrderBy(a => a.Shift.ScheduledStartAt)
+            .ThenBy(a => a.AssignmentId)
+            .ToList();
         if (assignments.Count != sheet.TotalAssignedShifts || assignments.Any(a => a.Attendance == null))
             throw new InvalidOperationException("Shift and attendance details are incomplete compared to approved Timesheet.");
         if (assignments.Any(a => a.Attendance!.ActualWorkingMinutes < 0
-            || a.Attendance.UpdatedAt > sheet.ReviewedAt || a.UpdatedAt > sheet.ReviewedAt
-            || a.Shift.UpdatedAt > sheet.ReviewedAt))
+                || a.Attendance.UpdatedAt > sheet.ReviewedAt
+                || a.UpdatedAt > sheet.ReviewedAt
+                || a.Shift.UpdatedAt > sheet.ReviewedAt))
             throw new InvalidOperationException("Shift or attendance data has changed after review or contains invalid minutes; cannot be used as snapshot.");
         if (assignments.Sum(a => (long)a.Attendance!.ActualWorkingMinutes) != sheet.TotalWorkMinutes
             || assignments.Sum(a => (long)a.Attendance!.TotalLateMinutes) != sheet.TotalLateMinutes
@@ -169,9 +186,12 @@ public static class PayrollCalculationPolicy
             DateOnly? fallbackDate = null;
             for (var d = period.StartDate; d <= period.EndDate; d = d.AddDays(1))
             {
-                if (input.Salaries.Any(s => s.UserId == user && s.Status is "ACTIVE" or "INACTIVE"
-                    && s.EffectiveFrom <= d && (s.EffectiveTo == null || s.EffectiveTo >= d)
-                    && s.Contract.StartDate <= d && (!s.Contract.EndDate.HasValue || s.Contract.EndDate >= d)))
+                if (input.Salaries.Any(s => s.UserId == user
+                        && s.Status is "ACTIVE" or "INACTIVE"
+                        && s.EffectiveFrom <= d
+                        && (s.EffectiveTo == null || s.EffectiveTo >= d)
+                        && s.Contract.StartDate <= d
+                        && (!s.Contract.EndDate.HasValue || s.Contract.EndDate >= d)))
                 {
                     fallbackDate = d;
                     break;
@@ -183,14 +203,23 @@ public static class PayrollCalculationPolicy
         var firstSalary = salaryByDate.OrderBy(x => x.Key).First().Value;
         var payroll = new Payroll
         {
-            UserId = user, PayrollPeriodId = period.PayrollPeriodId, BranchId = period.BranchId,
-            TimesheetId = sheet.TimesheetId, SalaryHistoryId = firstSalary.SalaryHistoryId,
-            EmployeeFullNameSnapshot = sheet.User.FullName, EmployeePositionSnapshot = firstSalary.Contract.EmployeePositionSnapshot,
-            BranchNameSnapshot = period.BranchNameSnapshot, HourlyRateSnapshot = firstSalary.HourlyRate,
+            UserId = user,
+            PayrollPeriodId = period.PayrollPeriodId,
+            BranchId = period.BranchId,
+            TimesheetId = sheet.TimesheetId,
+            SalaryHistoryId = firstSalary.SalaryHistoryId,
+            EmployeeFullNameSnapshot = sheet.User.FullName,
+            EmployeePositionSnapshot = firstSalary.Contract.EmployeePositionSnapshot,
+            BranchNameSnapshot = period.BranchNameSnapshot,
+            HourlyRateSnapshot = firstSalary.HourlyRate,
             // Hours/quantity are display summaries. All money uses the original integer minutes.
             TotalWorkHours = sheet.TotalWorkMinutes / 60m,
-            Status = "CALCULATED", VersionNo = 1, CalculatedBy = actor, CalculatedAt = now,
-            CreatedAt = now, UpdatedAt = now
+            Status = "CALCULATED",
+            VersionNo = 1,
+            CalculatedBy = actor,
+            CalculatedAt = now,
+            CreatedAt = now,
+            UpdatedAt = now
         };
         var workSnapshots = new List<object>();
         foreach (var (assignment, date) in dated)
@@ -207,24 +236,38 @@ public static class PayrollCalculationPolicy
             var amount = Money(attendance.ActualWorkingMinutes * salary.HourlyRate * multiplier / 60m);
             payroll.PayrollDetails.Add(new PayrollDetail
             {
-                Type = "WORK", ItemCode = $"WORK-{assignment.AssignmentId}",
+                Type = "WORK",
+                ItemCode = $"WORK-{assignment.AssignmentId}",
                 Description = $"{date:dd/MM/yyyy} - {assignment.Shift.ShiftNameSnapshot}",
-                SalaryHistoryId = salary.SalaryHistoryId, PublicHolidayId = holiday?.PublicHolidayId,
-                HolidayPayRuleId = rule?.HolidayPayRuleId, WorkFrom = date, WorkTo = date,
-                Quantity = attendance.ActualWorkingMinutes / 60m, Rate = salary.HourlyRate,
-                Multiplier = multiplier, Amount = amount, CreatedAt = now,
+                SalaryHistoryId = salary.SalaryHistoryId,
+                PublicHolidayId = holiday?.PublicHolidayId,
+                HolidayPayRuleId = rule?.HolidayPayRuleId,
+                WorkFrom = date,
+                WorkTo = date,
+                Quantity = attendance.ActualWorkingMinutes / 60m,
+                Rate = salary.HourlyRate,
+                Multiplier = multiplier,
+                Amount = amount,
+                CreatedAt = now,
                 Note = $"payable_minutes={attendance.ActualWorkingMinutes}; pay calculated directly from payable minutes"
             });
             workSnapshots.Add(new
             {
-                sourceAssignmentId = assignment.AssignmentId, sourceAttendanceId = attendance.AttendanceId,
-                workDate = date, shiftNameSnapshot = assignment.Shift.ShiftNameSnapshot,
-                scheduledStartAt = attendance.ShiftStartAtSnapshot, scheduledEndAt = attendance.ShiftEndAtSnapshot,
+                sourceAssignmentId = assignment.AssignmentId,
+                sourceAttendanceId = attendance.AttendanceId,
+                workDate = date,
+                shiftNameSnapshot = assignment.Shift.ShiftNameSnapshot,
+                scheduledStartAt = attendance.ShiftStartAtSnapshot,
+                scheduledEndAt = attendance.ShiftEndAtSnapshot,
                 breakMinutesSnapshot = 0,
-                checkInTime = attendance.CheckInTime, checkOutTime = attendance.CheckOutTime,
-                attendanceStatusSnapshot = attendance.Status, actualWorkingMinutes = attendance.ActualWorkingMinutes,
-                payableMinutes = attendance.ActualWorkingMinutes, totalLateMinutes = attendance.TotalLateMinutes,
-                excusedLateMinutes = attendance.ExcusedLateMinutes, chargeableLateMinutes = attendance.ChargeableLateMinutes,
+                checkInTime = attendance.CheckInTime,
+                checkOutTime = attendance.CheckOutTime,
+                attendanceStatusSnapshot = attendance.Status,
+                actualWorkingMinutes = attendance.ActualWorkingMinutes,
+                payableMinutes = attendance.ActualWorkingMinutes,
+                totalLateMinutes = attendance.TotalLateMinutes,
+                excusedLateMinutes = attendance.ExcusedLateMinutes,
+                chargeableLateMinutes = attendance.ChargeableLateMinutes,
                 totalEarlyLeaveMinutes = attendance.TotalEarlyLeaveMinutes,
                 excusedEarlyLeaveMinutes = attendance.ExcusedEarlyLeaveMinutes,
                 chargeableEarlyLeaveMinutes = attendance.ChargeableEarlyLeaveMinutes,
@@ -234,16 +277,24 @@ public static class PayrollCalculationPolicy
         }
         payroll.WorkInputSnapshot = JsonSerializer.Serialize(new
         {
-            schemaVersion = 1, timesheetId = sheet.TimesheetId, reviewedAt = sheet.ReviewedAt,
-            totalPayableMinutes = sheet.TotalWorkMinutes, workDetails = workSnapshots
+            schemaVersion = 1,
+            timesheetId = sheet.TimesheetId,
+            reviewedAt = sheet.ReviewedAt,
+            totalPayableMinutes = sheet.TotalWorkMinutes,
+            workDetails = workSnapshots
         });
         var resolvedAdjustments = ResolveAdjustments(input, user);
         foreach (var reward in resolvedAdjustments.Rewards)
             payroll.PayrollDetails.Add(new PayrollDetail
             {
-                Type = "REWARD", RewardCompensationId = reward.RewardCompensationId, ItemCode = $"REWARD-{reward.RewardCompensationId}",
-                Description = reward.AdjustmentName, Note = reward.Reason, Amount = Money(reward.Amount),
-                Multiplier = 1, CreatedAt = now
+                Type = "REWARD",
+                RewardCompensationId = reward.RewardCompensationId,
+                ItemCode = $"REWARD-{reward.RewardCompensationId}",
+                Description = reward.AdjustmentName,
+                Note = reward.Reason,
+                Amount = Money(reward.Amount),
+                Multiplier = 1,
+                CreatedAt = now
             });
         payroll.WorkPay = Money(payroll.PayrollDetails.Where(d => d.Type == "WORK").Sum(d => d.Amount));
         payroll.TotalReward = Money(payroll.PayrollDetails.Where(d => d.Type == "REWARD").Sum(d => d.Amount));
@@ -257,39 +308,59 @@ public static class PayrollCalculationPolicy
             detail.Amount = Money(detail.Amount);
             detail.AppliedAmount = Math.Min(available, detail.Amount);
             available -= detail.AppliedAmount.Value;
-            detail.Multiplier = 1; detail.CreatedAt = now;
+            detail.Multiplier = 1;
+            detail.CreatedAt = now;
             payroll.PayrollDetails.Add(detail);
         }
-        foreach (var carry in input.CarryForwards.Where(c => c.UserId == user
-            && c.Status is "OPEN" or "PARTIALLY_APPLIED" && c.RemainingAmount > 0)
-            .OrderBy(c => c.CreatedAt).ThenBy(c => c.CarryForwardId))
+        foreach (var carry in input.CarryForwards
+            .Where(c => c.UserId == user
+                && c.Status is "OPEN" or "PARTIALLY_APPLIED" && c.RemainingAmount > 0)
+            .OrderBy(c => c.CreatedAt)
+            .ThenBy(c => c.CarryForwardId))
         {
-            if (carry.SourcePayroll.UserId != user || carry.SourcePayroll.Status != "PAID"
+            if (carry.SourcePayroll.UserId != user
+                || carry.SourcePayroll.Status != "PAID"
                 || carry.SourcePayroll.PayrollPeriodId == period.PayrollPeriodId
                 || carry.SourcePayroll.PayrollPeriod.EndDate >= period.StartDate
                 || carry.SourcePayrollDetail.PayrollId != carry.SourcePayrollId
                 || carry.SourcePayrollDetail.PayrollDetailId != carry.SourcePayrollDetailId
                 || carry.RemainingAmount > carry.OriginalAmount)
                 throw new InvalidOperationException("Carry Forward record has mismatched employee/source payroll or invalid remaining balance.");
-            Deduct(new PayrollDetail { Type = "CARRY_FORWARD_DEDUCTION", CarryForwardId = carry.CarryForwardId,
-                ItemCode = $"CF-{carry.CarryForwardId}", Description = carry.Reason, Amount = carry.RemainingAmount });
+            Deduct(new PayrollDetail
+            {
+                Type = "CARRY_FORWARD_DEDUCTION",
+                CarryForwardId = carry.CarryForwardId,
+                ItemCode = $"CF-{carry.CarryForwardId}",
+                Description = carry.Reason,
+                Amount = carry.RemainingAmount
+            });
         }
         // Deterministic order within NEW deductions: Manager penalties (FIFO by root CreatedAt), then attendance penalties.
         foreach (var penalty in resolvedAdjustments.EffectivePenalties)
-            Deduct(new PayrollDetail { Type = "PENALTY", RewardCompensationId = penalty.RewardCompensationId,
-                ItemCode = $"PENALTY-{penalty.RewardCompensationId}", Description = penalty.AdjustmentName,
-                Note = penalty.Reason, Amount = penalty.Amount });
+            Deduct(new PayrollDetail
+            {
+                Type = "PENALTY",
+                RewardCompensationId = penalty.RewardCompensationId,
+                ItemCode = $"PENALTY-{penalty.RewardCompensationId}",
+                Description = penalty.AdjustmentName,
+                Note = penalty.Reason,
+                Amount = penalty.Amount
+            });
         payroll.TotalPenalty = Money(payroll.PayrollDetails.Where(d => d.Type == "PENALTY").Sum(d => d.Amount));
         payroll.AttendanceDeduction = Money(payroll.PayrollDetails.Where(d => d.Type == "ATTENDANCE_DEDUCTION").Sum(d => d.Amount));
-        payroll.CarryForwardDeduction = payroll.PayrollDetails.Where(d => d.Type == "CARRY_FORWARD_DEDUCTION").Sum(d => d.AppliedAmount ?? 0);
-        payroll.DeferredDeductionAmount = payroll.PayrollDetails.Where(d => d.Type is "PENALTY" or "ATTENDANCE_DEDUCTION")
+        payroll.CarryForwardDeduction = payroll.PayrollDetails
+            .Where(d => d.Type == "CARRY_FORWARD_DEDUCTION")
+            .Sum(d => d.AppliedAmount ?? 0);
+        payroll.DeferredDeductionAmount = payroll.PayrollDetails
+            .Where(d => d.Type is "PENALTY" or "ATTENDANCE_DEDUCTION")
             .Sum(d => d.Amount - (d.AppliedAmount ?? 0));
         payroll.TotalDeduction = payroll.PayrollDetails.Sum(d => d.AppliedAmount ?? 0);
         if (payroll.TotalDeduction > deductionBudget || payroll.TotalDeduction > payroll.GrossSalary)
             throw new InvalidOperationException("Calculated payroll deductions exceed Weekly Deduction Cap (30% of WorkPay) or GrossSalary.");
         payroll.NetSalary = Money(payroll.GrossSalary - payroll.TotalDeduction);
         var order = 0;
-        foreach (var detail in payroll.PayrollDetails) detail.DisplayOrder = ++order;
+        foreach (var detail in payroll.PayrollDetails)
+            detail.DisplayOrder = ++order;
         return payroll;
     }
 }

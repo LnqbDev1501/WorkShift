@@ -2,6 +2,7 @@
 using WorkShiftManagement.BLL.DTOs.Accountant.PayrollCalculation;
 using WorkShiftManagement.DAL.Entities;
 using WorkShiftManagement.DAL.Interfaces.Accountant;
+
 namespace WorkShiftManagement.BLL.Services.Accountant;
 
 public static class PayrollRevisionPolicy
@@ -28,6 +29,7 @@ public static class PayrollRevisionPolicy
         public int ChargeableEarlyLeaveMinutes { get; set; }
         public string? Note { get; set; }
     }
+
     public static List<FrozenWork> Work(Payroll previous)
     {
         try
@@ -44,6 +46,8 @@ public static class PayrollRevisionPolicy
             return rows;
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
-        { throw new InvalidOperationException("Payroll requires complete attendance snapshot to create correction; current Attendance table cannot be re-read.", ex); }
+        {
+            throw new InvalidOperationException("Payroll requires complete attendance snapshot to create correction; current Attendance table cannot be re-read.", ex);
+        }
     }
 }

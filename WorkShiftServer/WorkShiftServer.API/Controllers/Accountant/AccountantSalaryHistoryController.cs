@@ -47,16 +47,26 @@ public sealed class AccountantSalaryHistoryController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] SalaryHistoryListRequest request, CancellationToken ct)
     {
-        try { return Ok(await _service.GetAllAsync(request, CurrentUserId(), ct)); }
+        try
+        {
+            return Ok(await _service.GetAllAsync(request, CurrentUserId(), ct));
+        }
         catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException)
-        { return ErrorResponse(ex); }
+        {
+            return ErrorResponse(ex);
+        }
     }
 
     [HttpGet("{id:int}")]
     public async Task<IActionResult> GetById(int id, CancellationToken ct)
     {
-        try { return Ok(await _service.GetByIdAsync(id, CurrentUserId(), ct)); }
+        try
+        {
+            return Ok(await _service.GetByIdAsync(id, CurrentUserId(), ct));
+        }
         catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException or KeyNotFoundException)
-        { return ErrorResponse(ex); }
+        {
+            return ErrorResponse(ex);
+        }
     }
 }

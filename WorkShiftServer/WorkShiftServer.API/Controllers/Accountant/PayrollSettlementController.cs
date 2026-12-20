@@ -13,14 +13,26 @@ public sealed class PayrollSettlementController(IPayrollSettlementService servic
     {
         try
         {
-            if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub"), out var actor) || actor == Guid.Empty)
+            if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub"), out var actor)
+                || actor == Guid.Empty)
                 throw new UnauthorizedAccessException("Invalid user account.");
             return Ok(await action(actor));
         }
         catch (Exception ex) when (ex is ArgumentException or UnauthorizedAccessException or KeyNotFoundException or InvalidOperationException)
         {
-            var status = ex switch { ArgumentException => 400, UnauthorizedAccessException => 403, KeyNotFoundException => 404, _ => 409 };
-            return StatusCode(status, new ProblemDetails { Status = status, Detail = ex.Message, Instance = Request.Path });
+            var status = ex switch
+            {
+                ArgumentException => 400,
+                UnauthorizedAccessException => 403,
+                KeyNotFoundException => 404,
+                _ => 409
+            };
+            return StatusCode(status, new ProblemDetails
+            {
+                Status = status,
+                Detail = ex.Message,
+                Instance = Request.Path
+            });
         }
     }
 
